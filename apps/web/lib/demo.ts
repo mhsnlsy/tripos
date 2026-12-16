@@ -282,7 +282,7 @@ export async function demoApi(path: string, method: string, body: unknown): Prom
     a.errorCode = found.length ? null : "demo_examples_only";
     a.candidates = found.map(({ m, said }) => ({
       id: newId(), name: said, category: m.category, city: m.city, country: m.country, confidenceLevel: "high", status: "pending",
-      evidence: [{ type: "caption", description: `Named in the text: “${sentenceWith(text, said).slice(0, 160)}”` }],
+      evidence: [{ type: "caption", description: sentenceWith(text, said).slice(0, 160) }],
       matches: m.name === "Manteigaria" ? [m, byKey("manteigaria-tom")] : [m], placeId: null,
     }));
     return analysisOut(a);
