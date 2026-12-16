@@ -3,10 +3,12 @@ import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Bookmark, Check, ChevronRight, Link2, ListChecks, Plus, Route, Share2 } from "lucide-react";
 import { Composer } from "../components/capture";
+import { DemoButton } from "../components/demo";
 import { PlaceMap } from "../components/place-map";
 import { CategoryIcon, ErrorNote, LoadingState } from "../components/ui";
 import { api, type Analysis, type Collection, type HomeData, type Trip } from "../lib/api";
 import { dateParts, dateRange, plural, timeAgo, tripTiming } from "../lib/format";
+import { useDemo } from "../lib/demo";
 import { useSession } from "../lib/supabase";
 
 const SAMPLE = [
@@ -26,7 +28,8 @@ function Welcome() {
           <p className="lead">Share a reel, a video or a friend’s list. TripOS picks out the places, shows you why it thinks so, checks each one on the map and keeps the ones you confirm.</p>
           <div className="cta">
             <Link className="button primary lg" href="/profile?mode=signup">Create an account <ArrowRight size={16} /></Link>
-            <Link className="button secondary lg" href="/profile">Sign in</Link>
+            <DemoButton size="lg" />
+            <Link className="button ghost lg" href="/profile">Sign in</Link>
           </div>
         </div>
         <div className="preview" aria-label="Example: a TikTok about Karaköy turned into four places">
@@ -77,6 +80,7 @@ function Dashboard() {
   const trips = useQuery({ queryKey: ["trips"], queryFn: () => api<{ items: Trip[] }>("/trips") });
   const upcoming = trips.data?.items.filter((t) => tripTiming(t.startsOn, t.endsOn).state !== "past").slice(0, 3) ?? [];
   const analyses = home.data?.analyses ?? [];
+  const demo = useDemo();
   return (
     <div className="page">
       <header className="head">
@@ -91,7 +95,7 @@ function Dashboard() {
       </header>
       <div className="home-grid">
         <div className="section" style={{ gap: 28 }}>
-          <Composer examples={home.data?.analyses.length === 0} catchPaste />
+          <Composer examples={demo || home.data?.analyses.length === 0} catchPaste />
           <section className="section">
             <div className="section-head"><h2>Recent finds</h2>{!!analyses.length && <span className="meta">{analyses.length} latest</span>}</div>
             <ErrorNote error={home.error} />

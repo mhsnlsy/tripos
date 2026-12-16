@@ -1,5 +1,6 @@
 "use client";
 import { config } from "./config";
+import { demoApi, isDemo } from "./demo";
 import { supabase } from "./supabase";
 
 export type Confidence = "high" | "medium" | "low";
@@ -35,6 +36,8 @@ export interface TripDetail {
 }
 
 export async function api<T = void>(path: string, method = "GET", body?: unknown, headers: Record<string, string> = {}): Promise<T> {
+  // The demo never reaches the API, so a visitor can't touch real data.
+  if (isDemo()) return (await demoApi(path, method, body)) as T;
   const token = (await supabase.auth.getSession()).data.session?.access_token;
   let res: Response;
   try {

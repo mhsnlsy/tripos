@@ -17,6 +17,7 @@ const why: Record<string, string> = {
   no_places_found: "TripOS read it, but no place is named. If you know where it is, write the name below.",
   extraction_unavailable: "Place detection is unavailable right now. Your link is saved, so you can try again shortly.",
   unexpected: "Something broke on our side. Your link is saved, so you can try again.",
+  demo_examples_only: "The demo only knows its sample places, so it can’t read this one. Try an example on Home, or create an account to use your own links.",
 };
 const WORKING = ["received", "resolving", "extracting", "matching"];
 const stepOf: Record<string, number> = { received: 0, resolving: 0, extracting: 1, matching: 2 };

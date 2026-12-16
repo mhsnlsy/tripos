@@ -7,6 +7,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useSession } from "../lib/supabase";
+import { DemoButton } from "./demo";
 
 type Variant = "primary" | "secondary" | "ghost" | "danger" | "accent";
 export const Button = ({ variant = "primary", size, block, className, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: "sm" | "lg"; block?: boolean }) => (
@@ -70,6 +71,7 @@ export function SignedIn({ children, title }: { children: ReactNode; title: stri
         <EmptyState icon={MapPin} title="Sign in to see this" body="Your places, collections and trips are saved to your TripOS account and only you can see them.">
           <Link className="button primary" href="/profile">Sign in</Link>
           <Link className="button secondary" href="/profile?mode=signup">Create account</Link>
+          <DemoButton variant="ghost" />
         </EmptyState>
       </div>
     );

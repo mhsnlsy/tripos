@@ -5,6 +5,7 @@ import "@fontsource-variable/geist-mono";
 import "./globals.css";
 import { themes, space, radius, type Palette } from "@tripos/design-system";
 import { CaptureProvider } from "../components/capture";
+import { DemoBanner } from "../components/demo";
 import { Sidebar, Tabbar, Topbar } from "../components/nav";
 import { Providers } from "../components/providers";
 
@@ -31,6 +32,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
               <Sidebar />
               <div className="canvas">
                 <Topbar />
+                <DemoBanner />
                 <main style={{ display: "contents" }}>{children}</main>
               </div>
               <Tabbar />

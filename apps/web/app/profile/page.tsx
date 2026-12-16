@@ -2,10 +2,12 @@
 import { useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState, type FormEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { LogOut } from "lucide-react";
+import { Compass, LogOut } from "lucide-react";
 import { Mark } from "../../components/brand";
+import { DemoButton } from "../../components/demo";
 import { Button, ErrorNote, LoadingState, Sheet, TextField } from "../../components/ui";
 import { api } from "../../lib/api";
+import { exitDemo, useDemo } from "../../lib/demo";
 import { supabase, useSession } from "../../lib/supabase";
 
 type Mode = "signin" | "signup" | "reset";
@@ -93,6 +95,32 @@ function Account({ email }: { email: string | undefined }) {
   );
 }
 
+function DemoSettings() {
+  return (
+    <div className="page narrow">
+      <header className="head"><div><h1>Settings</h1></div></header>
+      <section className="section">
+        <h2>Demo</h2>
+        <div className="settings">
+          <div className="setting">
+            <div style={{ display: "flex", gap: 12, alignItems: "center", flexDirection: "row" }}>
+              <span className="avatar lg"><Compass size={18} /></span>
+              <div style={{ display: "grid", minWidth: 0 }}><h3>You’re exploring the demo</h3><p>The places, collections and trips here are samples. Whatever you change stays in this tab and resets when you reload.</p></div>
+            </div>
+          </div>
+          <div className="setting">
+            <div><h3>Keep your own places</h3><p>Create an account to save what you find. The demo’s sample data doesn’t come with you.</p></div>
+            <div className="actions">
+              <Button onClick={() => exitDemo("/profile?mode=signup")}>Create account</Button>
+              <Button variant="secondary" onClick={() => exitDemo()}><LogOut size={14} /> Exit demo</Button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}
+
 function Auth() {
   const params = useSearchParams();
   const [mode, setMode] = useState<Mode>(params.get("mode") === "signup" ? "signup" : "signin");
@@ -156,6 +184,12 @@ function Auth() {
             {message && <p className={message.error ? "error" : "notice"} role="status">{message.text}</p>}
             {mode === "reset" && <button type="button" className="linkish" style={{ justifySelf: "start" }} onClick={() => go("signin")}>Back to sign in</button>}
           </form>
+          {mode !== "reset" && (
+            <div className="demo-entry">
+              <span>Want to look around first?</span>
+              <DemoButton variant="ghost" size="sm" label="Explore the demo without an account" />
+            </div>
+          )}
         </div>
       </div>
     </div>
@@ -164,7 +198,9 @@ function Auth() {
 
 function Profile() {
   const session = useSession();
+  const demo = useDemo();
   if (session === undefined) return <div className="page"><LoadingState /></div>;
+  if (demo) return <DemoSettings />;
   if (session) return <Account email={session.user.email} />;
   return <Auth />;
 }
