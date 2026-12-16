@@ -25,16 +25,16 @@ function Welcome() {
           <h1>Saw a place online? <span>Put it on your map.</span></h1>
           <p className="lead">Share a reel, a video or a friend’s list. TripOS picks out the places, shows you why it thinks so, checks each one on the map and keeps the ones you confirm.</p>
           <div className="cta">
-            <Link className="button primary lg" href="/profile?mode=signup">Create a free account <ArrowRight size={16} /></Link>
+            <Link className="button primary lg" href="/profile?mode=signup">Create an account <ArrowRight size={16} /></Link>
             <Link className="button secondary lg" href="/profile">Sign in</Link>
           </div>
         </div>
         <div className="preview" aria-label="Example: a TikTok about Karaköy turned into four places">
           <PlaceMap places={SAMPLE} />
           <div className="preview-card">
-            <header><Link2 size={13} /> <b>tiktok.com/@istanbul.eats</b> · 4 places</header>
+            <header><Link2 size={13} /> <b>A TikTok about Karaköy</b> · {SAMPLE.length} places</header>
             <ul>
-              {SAMPLE.slice(0, 3).map((p) => (
+              {SAMPLE.map((p) => (
                 <li key={p.id} className="row">
                   <CategoryIcon category={p.category} />
                   <span className="rowtext"><strong>{p.name}</strong><small>{p.address}</small></span>

@@ -11,7 +11,7 @@ import { supabase, useSession } from "../../lib/supabase";
 type Mode = "signin" | "signup" | "reset";
 const copy = {
   signin: { title: "Sign in to TripOS", sub: "Pick up where you left off.", action: "Sign in" },
-  signup: { title: "Create your account", sub: "Free while in beta. Everything you save stays private to you.", action: "Create account" },
+  signup: { title: "Create your account", sub: "Everything you save stays private to you.", action: "Create account" },
   reset: { title: "Reset your password", sub: "We’ll email you a link to choose a new one.", action: "Send reset link" },
 };
 

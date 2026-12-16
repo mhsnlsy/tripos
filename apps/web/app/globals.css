@@ -353,7 +353,7 @@ button.row { width: 100%; border: 0; background: transparent; text-align: left; 
 }
 @media (min-width: 1101px) { .split .list-pane.hide { display: grid; } }
 @media (max-width: 820px) {
-  body { font-size: 15px; }
+  body { font-size: 15px; background: var(--surface); }
   .shell { display: block; padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
   .sidebar { display: none; }
   .canvas { margin: 0; border: 0; border-radius: 0; min-height: calc(100dvh - 116px); }
