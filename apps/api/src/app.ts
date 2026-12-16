@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
 import { z } from "zod";
 import type { JWTVerifyGetKey } from "jose";
@@ -9,14 +9,18 @@ import { HttpError, errorResponse } from "./errors";
 import { requireAuth } from "./middleware/auth";
 import { checkDatabase } from "./repositories/health";
 import { postgresShares, type ShareRepository } from "./repositories/shares";
+import { supabaseShares } from "./repositories/shares-supabase";
 import { detectPlatform, normalizeUrl, sourceHash } from "./services/source";
 
 export function createApp(
-  deps: { resolveKeys?: (issuer: string) => JWTVerifyGetKey; shares?: (databaseUrl: string) => ShareRepository } = {},
+  deps: { resolveKeys?: (issuer: string) => JWTVerifyGetKey } = {},
 ) {
-  const shares = (databaseUrl: string | undefined) => {
-    if (!databaseUrl) throw new HttpError(503, "database_not_configured", "Database is not configured");
-    return (deps.shares ?? postgresShares)(databaseUrl);
+  const shares = (c: Context<AppEnv>): ShareRepository => {
+    const { DATABASE_URL, SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } = c.env;
+    if (DATABASE_URL) return postgresShares(DATABASE_URL);
+    const token = c.req.header("Authorization")?.replace(/^Bearer\s+/i, "");
+    if (SUPABASE_URL && SUPABASE_PUBLISHABLE_KEY && token) return supabaseShares(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, token);
+    throw new HttpError(503, "database_not_configured", "Database is not configured");
   };
   const app = new Hono<AppEnv>().basePath("/v1");
 
@@ -55,7 +59,7 @@ export function createApp(
     const sourceUrl = parsed.data.sourceUrl ?? null;
     const normalizedUrl = sourceUrl ? normalizeUrl(sourceUrl) : null;
     const sharedText = parsed.data.sharedText?.trim() || null;
-    const result = await shares(c.env.DATABASE_URL).create({
+    const result = await shares(c).create({
       userId: c.get("userId"),
       idempotencyKey: key.data,
       sourceUrl,
@@ -72,7 +76,7 @@ export function createApp(
   app.get("/analyses/:id", async (c) => {
     const id = z.uuid().safeParse(c.req.param("id"));
     if (!id.success) throw new HttpError(404, "not_found", "Analysis not found");
-    const status = await shares(c.env.DATABASE_URL).getStatus(c.get("userId"), id.data);
+    const status = await shares(c).getStatus(c.get("userId"), id.data);
     if (!status) throw new HttpError(404, "not_found", "Analysis not found");
     return c.json(status);
   });

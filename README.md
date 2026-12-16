@@ -52,3 +52,7 @@ Not built yet: Google/Apple sign-in, account deletion, native share, analysis, p
 2. `curl http://127.0.0.1:8787/v1/health` returns JSON with `status`.
 3. `curl -X POST http://127.0.0.1:8787/v1/shares` returns a 401 JSON error.
 4. In `apps/mobile`, `pnpm android` on a machine with the Android SDK: five tabs open.
+
+## Deployment
+
+Cloudflare Pages project `tripos`, connected to this repository; every push to `main` deploys. Configuration is in `wrangler.jsonc`: the static web export (`apps/web/out`) and the `/v1` API (`functions/`) are served from one origin. Build command: `pnpm --filter @tripos/web build`.

@@ -1,0 +1,13 @@
+// Production: Cloudflare Pages serves the static web app and the /v1 API (functions/) from one origin.
+// Every value here is public.
+{
+  "name": "tripos",
+  "pages_build_output_dir": "apps/web/out",
+  "compatibility_date": "2026-06-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "vars": {
+    "APP_ENV": "production",
+    "SUPABASE_URL": "https://kfohgadecdhhzwmikgwo.supabase.co",
+    "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_6g--19waAF2x4g9cuqxg2Q_gK6ZN2Qw"
+  }
+}

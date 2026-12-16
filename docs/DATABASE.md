@@ -22,3 +22,9 @@ Migrations are in `database/migrations`, applied in filename order.
 - 0002 before commit of real data: reversible by restoring the two single-column FKs and old defaults. Its cleanup `UPDATE`s null out any cross-user cover references; that step is not reversible.
 - 0001: rolling back means dropping the tables. **That destroys user data and is not a safe rollback.** On a disposable dev project, reset the project instead.
 - Timestamps written before 0002 by a non-UTC session stay shifted; 0002 does not rewrite history.
+
+## Share intake in production
+
+The deployed API has no privileged database credential. It calls Supabase's Data API with the signed-in user's own token: reads are limited by RLS, and writes go through `public.create_share()` (migration 0004), a `SECURITY DEFINER` function that takes the user id from `auth.uid()`. Supabase's advisor flags this function as callable by signed-in users; that is intended.
+
+This differs from the kit's "writes by trusted service role" plan. When the analysis worker arrives (Sprint 04) it will still need its own server-side credential for writing candidates and job status. When `DATABASE_URL` is set (local integration tests), the API uses a direct Postgres connection instead.

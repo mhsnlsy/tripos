@@ -57,4 +57,29 @@ begin
   assert not has_table_privilege('authenticated', 'public.analysis_jobs', 'insert,update,delete'), 'jobs are written by the API only';
   assert has_table_privilege('authenticated', 'public.trips', 'insert'), 'users can create their own trips';
 end $$;
+do $$
+begin
+  assert not has_function_privilege('anon', 'public.create_share(text,text,public.share_platform,text,text,text)', 'execute'), 'anon must not call create_share';
+end $$;
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+do $$
+declare r1 jsonb; r2 jsonb; h text := repeat('a', 64);
+begin
+  r1 := create_share('key-12345', h, 'youtube', 'https://youtu.be/x', 'https://youtu.be/x', null);
+  assert r1->>'kind' = 'created';
+  r2 := create_share('key-12345', h, 'youtube', 'https://youtu.be/x', 'https://youtu.be/x', null);
+  assert r2->>'kind' = 'reused' and r2->>'id' = r1->>'id', 'retry must return the same job';
+  assert create_share('key-12345', repeat('b', 64), 'other', null, null, 'different')->>'kind' = 'conflict';
+  assert (select count(*) from analysis_jobs) = 1;
+  begin
+    perform create_share('key-67890', h, 'other', 'http://insecure.test', null, null);
+    raise 'non-https accepted';
+  exception when invalid_parameter_value then null; end;
+end $$;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
+do $$ begin
+  assert (select count(*) from analysis_jobs) = 0, 'B must not see jobs created by A';
+end $$;
+reset role;
 select 'all database assertions passed' as result;
