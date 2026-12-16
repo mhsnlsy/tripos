@@ -82,4 +82,91 @@ do $$ begin
   assert (select count(*) from analysis_jobs) = 0, 'B must not see jobs created by A';
 end $$;
 reset role;
+
+-- ---- 0005: MVP functions ----
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+do $$
+declare job uuid; cand uuid; res jsonb; col uuid; trip uuid; day uuid; place uuid; items jsonb;
+  pj jsonb := '{"provider":"osm","providerPlaceId":"N1","name":"Kariye","category":"historic","city":"Istanbul","country":"Turkey","latitude":41.0312,"longitude":28.9390}';
+begin
+  select id into job from analysis_jobs limit 1;
+  assert (start_analysis(job))->>'kind' = 'run';
+  assert (start_analysis(job))->>'kind' = 'running', 'a second run must not start in parallel';
+  perform complete_analysis(job, 'completed', null, '{"title":"A day"}', '[{"name":"Kariye","category":"historic","confidenceLevel":"high","evidence":[],"matches":[]},{"name":"Nope","confidenceLevel":"low"}]');
+  assert (start_analysis(job))->>'kind' = 'done';
+  res := get_analysis(job);
+  assert jsonb_array_length(res->'candidates') = 2 and res->'source'->>'title' = 'A day';
+  select id into cand from analysis_candidates where name = 'Kariye';
+  res := decide_candidate(cand, 'save', pj, null);
+  col := (res->>'collectionId')::uuid; place := (res->>'placeId')::uuid;
+  assert (select status from analysis_candidates where id = cand) = 'confirmed';
+  assert (get_collection(col))->>'title' = 'Saved';
+  assert round(((get_collection(col))->'places'->0->>'latitude')::numeric, 4) = 41.0312;
+  assert jsonb_array_length(saved_places()) = 1;
+  perform save_place(pj, col);
+  assert jsonb_array_length(saved_places()) = 1, 'saving the same place twice must not duplicate it';
+  perform edit_collection_place(col, place, 'go early', false);
+  assert (get_collection(col))->'places'->0->>'note' = 'go early';
+  select id into cand from analysis_candidates where name = 'Nope';
+  perform decide_candidate(cand, 'reject', null, null);
+  assert ((get_home())->'analyses'->0->>'placeCount')::int = 1;
+
+  trip := save_trip(null, 'Istanbul', 'Istanbul', '2027-05-01', '2027-05-03', null);
+  assert jsonb_array_length((get_trip(trip))->'days') = 3;
+  day := ((get_trip(trip))->'days'->0->>'id')::uuid;
+  perform add_trip_place(day, place);
+  res := save_place(pj || '{"providerPlaceId":"N2","name":"Pierre Loti"}', col);
+  perform add_trip_place(day, (res->>'placeId')::uuid);
+  items := (get_trip(trip))->'days'->0->'places';
+  assert items->0->>'name' = 'Kariye' and items->1->>'name' = 'Pierre Loti';
+  perform edit_trip_place((items->1->>'itemId')::uuid, 'up', null);
+  assert (get_trip(trip))->'days'->0->'places'->0->>'name' = 'Pierre Loti';
+  perform add_trip_day(trip);
+  assert jsonb_array_length((get_trip(trip))->'days') = 4;
+  begin
+    perform upsert_own_place(pj);
+    raise exception 'internal helper is callable';
+  exception when insufficient_privilege then null; end;
+end $$;
+
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
+do $$
+declare t uuid; c uuid; cand uuid; job uuid;
+begin
+  assert jsonb_array_length(saved_places()) = 0, 'B must not see A''s places';
+  assert not exists (select 1 from places), 'B must not read A''s place rows';
+  assert jsonb_array_length(list_collections()) = 0 and jsonb_array_length(list_trips()) = 0;
+  assert ((get_home())->>'placeCount')::int = 0;
+end $$;
+reset role;
+select id as a_trip from trips limit 1 \gset
+select id as a_col from collections where is_favorite limit 1 \gset
+select id as a_cand from analysis_candidates limit 1 \gset
+select id as a_job from analysis_jobs limit 1 \gset
+set role authenticated;
+select set_config('test.trip', :'a_trip', false), set_config('test.col', :'a_col', false), set_config('test.cand', :'a_cand', false), set_config('test.job', :'a_job', false);
+do $$
+declare ok int := 0;
+  pj jsonb := '{"provider":"osm","providerPlaceId":"N9","name":"x"}';
+begin
+  assert get_trip(current_setting('test.trip')::uuid) is null;
+  assert get_collection(current_setting('test.col')::uuid) is null;
+  assert get_analysis(current_setting('test.job')::uuid) is null;
+  assert (start_analysis(current_setting('test.job')::uuid))->>'kind' = 'not_found';
+  begin perform delete_trip(current_setting('test.trip')::uuid); exception when no_data_found then ok := ok + 1; end;
+  begin perform delete_collection(current_setting('test.col')::uuid); exception when no_data_found then ok := ok + 1; end;
+  begin perform save_place(pj, current_setting('test.col')::uuid); exception when no_data_found then ok := ok + 1; end;
+  begin perform decide_candidate(current_setting('test.cand')::uuid, 'reject', null, null); exception when no_data_found then ok := ok + 1; end;
+  begin perform add_trip_day(current_setting('test.trip')::uuid); exception when no_data_found then ok := ok + 1; end;
+  assert ok = 5, 'B reached one of A''s rows';
+end $$;
+
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select delete_my_account();
+reset role;
+do $$ begin
+  assert not exists (select 1 from auth.users where id = '00000000-0000-0000-0000-00000000000a');
+  assert not exists (select 1 from places) and not exists (select 1 from trips where user_id = '00000000-0000-0000-0000-00000000000a');
+end $$;
 select 'all database assertions passed' as result;

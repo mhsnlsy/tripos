@@ -28,7 +28,7 @@ describe("health", () => {
   it("is public and reports a missing database honestly", async () => {
     const res = await createApp().request("/v1/health", {}, {});
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ status: "ok", version: "0.1.0", database: "not_configured" });
+    expect(await res.json()).toEqual({ status: "ok", version: "0.2.0", database: "not_configured" });
   });
 });
 describe("auth", () => {

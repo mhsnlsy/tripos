@@ -83,165 +83,245 @@ paths:
               schema: { $ref: '#/components/schemas/AnalysisResults' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
-  /analyses/{analysisId}/confirm:
+  /home:
+    get:
+      summary: Recent analyses and saved place count
+      operationId: getHome
+      responses:
+        '200': { description: Success }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /analyses/{analysisId}/run:
     post:
-      tags: [Analyses]
-      summary: Confirm or reject candidate places
-      operationId: confirmAnalysisCandidates
+      summary: Read the shared content, extract place candidates and look them up
+      operationId: runAnalysis
       parameters:
-        - $ref: '#/components/parameters/AnalysisId'
+        - { in: path, name: analysisId, required: true, schema: { type: string, format: uuid } }
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/ConfirmCandidatesRequest' }
+            schema: { type: object, properties: { extraText: { type: [string, 'null'] } } }
       responses:
-        '200':
-          description: Candidate decisions saved
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/ConfirmCandidatesResponse' }
-        '400': { $ref: '#/components/responses/BadRequest' }
+        '200': { description: Success }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
-  /places/{placeId}:
-    get:
-      tags: [Places]
-      summary: Get a verified place
-      operationId: getPlace
+  /candidates/{candidateId}:
+    post:
+      summary: Save, reject or restore one candidate
+      operationId: decideCandidate
       parameters:
-        - in: path
-          name: placeId
-          required: true
-          schema: { type: string, format: uuid }
+        - { in: path, name: candidateId, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, properties: { decision: { type: string, enum: [save, reject, restore] }, place: { type: object }, collectionId: { type: [string, 'null'] } } }
       responses:
-        '200':
-          description: Place details
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Place' }
+        '200': { description: Success }
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /places:
+    get:
+      summary: List the user's saved places
+      operationId: listPlaces
+      responses:
+        '200': { description: Success }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      summary: Save a place picked from search
+      operationId: savePlace
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, properties: { place: { type: object }, collectionId: { type: [string, 'null'] } } }
+      responses:
+        '201': { description: Success }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /places/search:
+    get:
+      summary: Search OpenStreetMap for a place
+      operationId: searchPlaces
+      parameters:
+        - { in: query, name: q, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Success }
+        '401': { $ref: '#/components/responses/Unauthorized' }
   /collections:
     get:
-      tags: [Collections]
-      summary: List the current user's collections
+      summary: List the user's collections
       operationId: listCollections
       responses:
-        '200':
-          description: Collections
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items: { $ref: '#/components/schemas/Collection' }
+        '200': { description: Success }
+        '401': { $ref: '#/components/responses/Unauthorized' }
     post:
-      tags: [Collections]
       summary: Create a collection
       operationId: createCollection
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              required: [title]
-              properties:
-                title: { type: string, minLength: 1, maxLength: 80 }
-                description: { type: [string, 'null'], maxLength: 1000 }
+            schema: { type: object, properties: { title: { type: string }, description: { type: [string, 'null'] } } }
       responses:
-        '201':
-          description: Collection created
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Collection' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-  /collections/{collectionId}/places:
-    post:
-      tags: [Collections]
-      summary: Add a verified place to a collection
-      operationId: addPlaceToCollection
+        '201': { description: Success }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /collections/{collectionId}:
+    get:
+      summary: Get a collection with its places
+      operationId: getCollection
       parameters:
-        - in: path
-          name: collectionId
-          required: true
-          schema: { type: string, format: uuid }
+        - { in: path, name: collectionId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Success }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      summary: Rename a collection
+      operationId: updateCollection
+      parameters:
+        - { in: path, name: collectionId, required: true, schema: { type: string, format: uuid } }
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              required: [placeId]
-              properties:
-                placeId: { type: string, format: uuid }
-                note: { type: [string, 'null'], maxLength: 1000 }
+            schema: { type: object, properties: { title: { type: string }, description: { type: [string, 'null'] } } }
       responses:
-        '201': { description: Place added }
+        '200': { description: Success }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      summary: Delete a collection
+      operationId: deleteCollection
+      parameters:
+        - { in: path, name: collectionId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204': { description: Success }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /collections/{collectionId}/places/{placeId}:
+    patch:
+      summary: Set the note on a saved place
+      operationId: setPlaceNote
+      parameters:
+        - { in: path, name: collectionId, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: placeId, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, properties: { note: { type: [string, 'null'] } } }
+      responses:
+        '204': { description: Success }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      summary: Remove a place from a collection
+      operationId: removeCollectionPlace
+      parameters:
+        - { in: path, name: collectionId, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: placeId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204': { description: Success }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /trips:
     get:
-      tags: [Trips]
-      summary: List current user's trips
+      summary: List the user's trips
       operationId: listTrips
       responses:
-        '200':
-          description: Trips
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items:
-                    type: array
-                    items: { $ref: '#/components/schemas/Trip' }
+        '200': { description: Success }
+        '401': { $ref: '#/components/responses/Unauthorized' }
     post:
-      tags: [Trips]
-      summary: Create a trip
+      summary: Create a trip; dates create one day each
       operationId: createTrip
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/CreateTripRequest' }
+            schema: { type: object, properties: { title: { type: string }, destination: { type: [string, 'null'] }, startsOn: { type: [string, 'null'] }, endsOn: { type: [string, 'null'] }, notes: { type: [string, 'null'] } } }
       responses:
-        '201':
-          description: Trip created
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Trip' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-  /trips/{tripId}/days:
-    post:
-      tags: [Trips]
-      summary: Add a day to a trip
-      operationId: createTripDay
+        '201': { description: Success }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /trips/{tripId}:
+    get:
+      summary: Get a trip with days and stops
+      operationId: getTrip
       parameters:
-        - in: path
-          name: tripId
-          required: true
-          schema: { type: string, format: uuid }
+        - { in: path, name: tripId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Success }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      summary: Update a trip
+      operationId: updateTrip
+      parameters:
+        - { in: path, name: tripId, required: true, schema: { type: string, format: uuid } }
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              required: [dayNumber]
-              properties:
-                dayNumber: { type: integer, minimum: 1 }
-                dayDate: { type: [string, 'null'], format: date }
-                title: { type: [string, 'null'], maxLength: 120 }
+            schema: { type: object, properties: { title: { type: string }, destination: { type: [string, 'null'] }, startsOn: { type: [string, 'null'] }, endsOn: { type: [string, 'null'] }, notes: { type: [string, 'null'] } } }
       responses:
-        '201': { description: Trip day created }
+        '200': { description: Success }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      summary: Delete a trip
+      operationId: deleteTrip
+      parameters:
+        - { in: path, name: tripId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204': { description: Success }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /trips/{tripId}/days:
+    post:
+      summary: Add the next day to a trip
+      operationId: createTripDay
+      parameters:
+        - { in: path, name: tripId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '201': { description: Success }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /trip-days/{dayId}/places:
+    post:
+      summary: Add a saved place to a day
+      operationId: addTripPlace
+      parameters:
+        - { in: path, name: dayId, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, properties: { placeId: { type: string } } }
+      responses:
+        '201': { description: Success }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /trip-items/{itemId}:
+    patch:
+      summary: Move, annotate or remove a stop
+      operationId: editTripItem
+      parameters:
+        - { in: path, name: itemId, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, properties: { action: { type: string, enum: [up, down, remove, note] }, note: { type: [string, 'null'] } } }
+      responses:
+        '204': { description: Success }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /account:
+    delete:
+      summary: Permanently delete the account and its data
+      operationId: deleteAccount
+      responses:
+        '204': { description: Success }
+        '401': { $ref: '#/components/responses/Unauthorized' }
 components:
   securitySchemes:
     bearerAuth:

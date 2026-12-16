@@ -1,0 +1,21 @@
+import { HttpError } from "../errors";
+
+export type Rpc = <T = unknown>(fn: string, args?: Record<string, unknown>) => Promise<T>;
+
+/** Calls a database function through Supabase's Data API as the signed-in user. */
+export function supabaseRpc(url: string, publishableKey: string, accessToken: string): Rpc {
+  return async <T>(fn: string, args: Record<string, unknown> = {}) => {
+    const res = await fetch(`${url.replace(/\/+$/, "")}/rest/v1/rpc/${fn}`, {
+      method: "POST",
+      headers: { apikey: publishableKey, Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+      body: JSON.stringify(args),
+    });
+    const body = await res.text();
+    if (res.ok) return (body ? JSON.parse(body) : null) as T;
+    let code = "";
+    try { code = (JSON.parse(body) as { code?: string }).code ?? ""; } catch { /* not JSON */ }
+    if (code === "P0002") throw new HttpError(404, "not_found", "Not found");
+    if (code === "22023" || code === "23514" || code === "22P02") throw new HttpError(400, "invalid_request", "That request isn't valid");
+    throw new Error(`rpc ${fn} failed: ${res.status} ${body.slice(0, 300)}`);
+  };
+}

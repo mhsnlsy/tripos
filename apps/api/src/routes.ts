@@ -1,0 +1,166 @@
+import type { Context, Hono } from "hono";
+import { z } from "zod";
+import type { AppEnv } from "./env";
+import { HttpError } from "./errors";
+import { supabaseRpc, type Rpc } from "./repositories/rpc";
+import { analyze } from "./services/analyze";
+import type { Fetcher } from "./services/content";
+import { workersAiExtractor, type PlaceExtractor } from "./services/extract";
+import { searchPlaces } from "./services/geocode";
+
+export interface RouteDeps {
+  fetcher?: Fetcher;
+  extractor?: PlaceExtractor;
+  rpc?: (token: string) => Rpc;
+  pause?: (ms: number) => Promise<void>;
+}
+
+const text = (max: number) => z.string().trim().max(max);
+const optional = (max: number) => text(max).nullish().transform((v) => v || null);
+const date = z.iso.date().nullish().transform((v) => v ?? null);
+const place = z.object({
+  provider: z.literal("osm"),
+  providerPlaceId: text(200).min(1),
+  name: text(200).min(1),
+  category: text(40).default("other"),
+  address: optional(500),
+  city: optional(200),
+  country: optional(200),
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+});
+const collectionBody = z.object({ title: text(80).min(1), description: optional(1000) });
+const tripBody = z
+  .object({ title: text(120).min(1), destination: optional(200), startsOn: date, endsOn: date, notes: optional(5000) })
+  .refine((t) => !t.startsOn || !t.endsOn || t.endsOn >= t.startsOn, { message: "End date must not be before start date" });
+
+export function mountRoutes(app: Hono<AppEnv>, deps: RouteDeps) {
+  const rpc = (c: Context<AppEnv>): Rpc => {
+    const token = c.req.header("Authorization")!.replace(/^Bearer\s+/i, "");
+    if (deps.rpc) return deps.rpc(token);
+    const { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } = c.env;
+    if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY) throw new HttpError(503, "database_not_configured", "Database is not configured");
+    return supabaseRpc(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, token);
+  };
+  const id = (c: Context<AppEnv>, name = "id") => {
+    const r = z.uuid().safeParse(c.req.param(name));
+    if (!r.success) throw new HttpError(404, "not_found", "Not found");
+    return r.data;
+  };
+  const body = async <S extends z.ZodType>(c: Context<AppEnv>, schema: S): Promise<z.output<S>> => {
+    const r = schema.safeParse(await c.req.json().catch(() => null));
+    if (!r.success) throw new HttpError(400, "invalid_request", r.error.issues.map((i) => i.message).join("; "));
+    return r.data;
+  };
+  const found = <T>(v: T | null): T => {
+    if (v === null) throw new HttpError(404, "not_found", "Not found");
+    return v;
+  };
+
+  app.get("/home", async (c) => c.json(await rpc(c)("get_home")));
+
+  app.get("/analyses/:id/results", async (c) => c.json(found(await rpc(c)("get_analysis", { p_job: id(c) }))));
+  app.post("/analyses/:id/run", async (c) => {
+    const job = id(c);
+    const { extraText } = await body(c, z.object({ extraText: optional(10000) }));
+    const db = rpc(c);
+    const extractor = deps.extractor ?? (c.env.AI ? workersAiExtractor(c.env.AI) : null);
+    if (!extractor) throw new HttpError(503, "analysis_not_configured", "Place detection is not configured");
+    const start = await db<{ kind: string; url: string | null; text: string | null; platform: string }>("start_analysis", { p_job: job });
+    if (start.kind === "not_found") throw new HttpError(404, "not_found", "Not found");
+    if (start.kind === "rate_limited") throw new HttpError(429, "rate_limited", "You've reached today's analysis limit. Try again tomorrow.");
+    if (start.kind === "run") {
+      const out = await analyze(
+        { fetcher: deps.fetcher ?? ((u, i) => fetch(u, i)), extractor, pause: deps.pause },
+        { url: start.url, platform: start.platform, texts: [start.text, extraText] },
+      ).catch((err) => {
+        console.error(c.get("requestId"), err);
+        return { status: "failed" as const, error: "unexpected", source: {}, candidates: [] };
+      });
+      await db("complete_analysis", { p_job: job, p_status: out.status, p_error: out.error, p_source: out.source, p_candidates: out.candidates });
+    }
+    return c.json(found(await db("get_analysis", { p_job: job })));
+  });
+
+  app.post("/candidates/:id", async (c) => {
+    const b = await body(c, z.discriminatedUnion("decision", [
+      z.object({ decision: z.literal("save"), place, collectionId: z.uuid().nullish() }),
+      z.object({ decision: z.enum(["reject", "restore"]) }),
+    ]));
+    return c.json(await rpc(c)("decide_candidate", {
+      p_candidate: id(c), p_decision: b.decision,
+      p_place: b.decision === "save" ? b.place : null,
+      p_collection: b.decision === "save" ? (b.collectionId ?? null) : null,
+    }));
+  });
+
+  app.get("/places/search", async (c) => {
+    const q = c.req.query("q")?.trim() ?? "";
+    if (q.length < 2 || q.length > 200) throw new HttpError(400, "invalid_request", "Type at least two characters");
+    try {
+      return c.json({ items: await searchPlaces(deps.fetcher ?? ((u, i) => fetch(u, i)), q) });
+    } catch {
+      throw new HttpError(503, "search_unavailable", "Place search is unavailable right now. Try again in a minute.");
+    }
+  });
+  app.get("/places", async (c) => c.json({ items: await rpc(c)("saved_places") }));
+  app.post("/places", async (c) => {
+    const b = await body(c, z.object({ place, collectionId: z.uuid().nullish() }));
+    return c.json(await rpc(c)("save_place", { p_place: b.place, p_collection: b.collectionId ?? null }), 201);
+  });
+
+  app.get("/collections", async (c) => c.json({ items: await rpc(c)("list_collections") }));
+  app.post("/collections", async (c) => {
+    const b = await body(c, collectionBody);
+    return c.json({ id: await rpc(c)("save_collection", { p_id: null, p_title: b.title, p_description: b.description }) }, 201);
+  });
+  app.get("/collections/:id", async (c) => c.json(found(await rpc(c)("get_collection", { p_id: id(c) }))));
+  app.put("/collections/:id", async (c) => {
+    const b = await body(c, collectionBody);
+    return c.json({ id: await rpc(c)("save_collection", { p_id: id(c), p_title: b.title, p_description: b.description }) });
+  });
+  app.delete("/collections/:id", async (c) => {
+    await rpc(c)("delete_collection", { p_id: id(c) });
+    return c.body(null, 204);
+  });
+  app.patch("/collections/:id/places/:placeId", async (c) => {
+    const b = await body(c, z.object({ note: optional(1000) }));
+    await rpc(c)("edit_collection_place", { p_collection: id(c), p_place: id(c, "placeId"), p_note: b.note, p_remove: false });
+    return c.body(null, 204);
+  });
+  app.delete("/collections/:id/places/:placeId", async (c) => {
+    await rpc(c)("edit_collection_place", { p_collection: id(c), p_place: id(c, "placeId"), p_note: null, p_remove: true });
+    return c.body(null, 204);
+  });
+
+  const tripArgs = (tripId: string | null, b: z.output<typeof tripBody>) => ({
+    p_id: tripId, p_title: b.title, p_destination: b.destination, p_starts: b.startsOn, p_ends: b.endsOn, p_notes: b.notes,
+  });
+  app.get("/trips", async (c) => c.json({ items: await rpc(c)("list_trips") }));
+  app.post("/trips", async (c) => c.json({ id: await rpc(c)("save_trip", tripArgs(null, await body(c, tripBody))) }, 201));
+  app.get("/trips/:id", async (c) => c.json(found(await rpc(c)("get_trip", { p_id: id(c) }))));
+  app.put("/trips/:id", async (c) => c.json({ id: await rpc(c)("save_trip", tripArgs(id(c), await body(c, tripBody))) }));
+  app.delete("/trips/:id", async (c) => {
+    await rpc(c)("delete_trip", { p_id: id(c) });
+    return c.body(null, 204);
+  });
+  app.post("/trips/:id/days", async (c) => {
+    await rpc(c)("add_trip_day", { p_trip: id(c) });
+    return c.body(null, 204);
+  });
+  app.post("/trip-days/:id/places", async (c) => {
+    const b = await body(c, z.object({ placeId: z.uuid() }));
+    await rpc(c)("add_trip_place", { p_day: id(c), p_place: b.placeId });
+    return c.body(null, 204);
+  });
+  app.patch("/trip-items/:id", async (c) => {
+    const b = await body(c, z.object({ action: z.enum(["up", "down", "remove", "note"]), note: optional(1000) }));
+    await rpc(c)("edit_trip_place", { p_item: id(c), p_action: b.action, p_note: b.note });
+    return c.body(null, 204);
+  });
+
+  app.delete("/account", async (c) => {
+    await rpc(c)("delete_my_account");
+    return c.body(null, 204);
+  });
+}

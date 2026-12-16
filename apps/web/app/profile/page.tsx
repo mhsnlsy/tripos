@@ -1,6 +1,8 @@
 "use client";
-import { useState, type FormEvent } from "react";
-import { Button, Card, LoadingState, TextField } from "../../components/ui";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useMutation } from "@tanstack/react-query";
+import { Button, Card, ErrorNote, LoadingState, Sheet, TextField } from "../../components/ui";
+import { api } from "../../lib/api";
 import { supabase, useSession } from "../../lib/supabase";
 
 type Mode = "signin" | "signup" | "reset";
@@ -9,6 +11,49 @@ const copy = {
   signup: { title: "Create your account", action: "Create account" },
   reset: { title: "Reset your password", action: "Send reset link" },
 };
+
+function Account({ email }: { email: string | undefined }) {
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState("");
+  const close = useCallback(() => setOpen(false), []);
+  const remove = useMutation({
+    mutationFn: () => api("/account", "DELETE"),
+    onSuccess: async () => { await supabase.auth.signOut({ scope: "local" }); window.location.replace("/"); },
+  });
+  useEffect(() => {
+    // Finish a share that was waiting for sign-in.
+    try { if (localStorage.getItem("tripos.pending-share")) window.location.replace("/share"); } catch { /* storage unavailable */ }
+  }, []);
+  return (
+    <div className="stack">
+      <h1>Profile</h1>
+      <Card>
+        <h2>Account</h2>
+        <p className="muted">{email}</p>
+        <div className="row"><Button variant="quiet" onClick={() => supabase.auth.signOut()}>Sign out</Button></div>
+      </Card>
+      <Card>
+        <h2>Share to TripOS from your phone</h2>
+        <p className="muted">On Android, open this site in Chrome, tap the ⋮ menu and choose “Add to Home screen” → “Install”. TripOS will then appear in the Share menu of TikTok, YouTube, Instagram and your browser.</p>
+      </Card>
+      <Card>
+        <h2>Privacy</h2>
+        <p className="muted">Your shares, places, collections and trips are visible only to you. To find places, the text of what you share is processed by Cloudflare Workers AI and place names are looked up on OpenStreetMap. Deleting your account removes all of it.</p>
+        <div className="row"><Button variant="danger" onClick={() => setOpen(true)}>Delete account</Button></div>
+      </Card>
+      {open && (
+        <Sheet title="Delete your account?" onClose={close}>
+          <p className="muted">Everything you saved in TripOS will be permanently deleted. Type DELETE to confirm.</p>
+          <form className="form" onSubmit={(e) => { e.preventDefault(); if (typed === "DELETE") remove.mutate(); }}>
+            <TextField value={typed} onChange={(e) => setTyped(e.target.value)} aria-label="Type DELETE to confirm" autoCapitalize="characters" />
+            <Button type="submit" variant="danger" disabled={typed !== "DELETE" || remove.isPending}>Delete my account</Button>
+            <ErrorNote error={remove.error} />
+          </form>
+        </Sheet>
+      )}
+    </div>
+  );
+}
 
 export default function Profile() {
   const session = useSession();
@@ -47,17 +92,7 @@ export default function Profile() {
   const go = (m: Mode) => { setMode(m); setMessage(null); };
 
   if (session === undefined) return <LoadingState />;
-  if (session)
-    return (
-      <div className="stack">
-        <h1>Profile</h1>
-        <Card>
-          <h2>Signed in</h2>
-          <p className="muted">{session.user.email}</p>
-          <div className="row"><Button onClick={() => supabase.auth.signOut()}>Sign out</Button></div>
-        </Card>
-      </div>
-    );
+  if (session) return <Account email={session.user.email} />;
   return (
     <div className="stack">
       <h1>{copy[mode].title}</h1>

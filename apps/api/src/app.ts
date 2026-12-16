@@ -10,10 +10,11 @@ import { requireAuth } from "./middleware/auth";
 import { checkDatabase } from "./repositories/health";
 import { postgresShares, type ShareRepository } from "./repositories/shares";
 import { supabaseShares } from "./repositories/shares-supabase";
+import { mountRoutes, type RouteDeps } from "./routes";
 import { detectPlatform, normalizeUrl, sourceHash } from "./services/source";
 
 export function createApp(
-  deps: { resolveKeys?: (issuer: string) => JWTVerifyGetKey } = {},
+  deps: { resolveKeys?: (issuer: string) => JWTVerifyGetKey } & RouteDeps = {},
 ) {
   const shares = (c: Context<AppEnv>): ShareRepository => {
     const { DATABASE_URL, SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } = c.env;
@@ -33,13 +34,13 @@ export function createApp(
     cors({
       origin: c.env.WEB_BASE_URL ?? "http://localhost:3000",
       allowHeaders: ["Authorization", "Content-Type", "Idempotency-Key"],
-      allowMethods: ["GET", "POST", "OPTIONS"],
+      allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     })(c, next),
   );
 
   app.get("/health", async (c) => {
     const database = await checkDatabase(c.env.DATABASE_URL);
-    return c.json<Health>({ status: database === "unreachable" ? "degraded" : "ok", version: "0.1.0", database });
+    return c.json<Health>({ status: database === "unreachable" ? "degraded" : "ok", version: "0.2.0", database });
   });
 
   app.use("*", requireAuth(deps.resolveKeys));
@@ -72,6 +73,8 @@ export function createApp(
       throw new HttpError(409, "idempotency_conflict", "This Idempotency-Key was already used for different content");
     return c.json(result.analysis, 202);
   });
+
+  mountRoutes(app, deps);
 
   app.get("/analyses/:id", async (c) => {
     const id = z.uuid().safeParse(c.req.param("id"));

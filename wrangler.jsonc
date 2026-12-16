@@ -5,6 +5,7 @@
   "pages_build_output_dir": "apps/web/out",
   "compatibility_date": "2026-06-01",
   "compatibility_flags": ["nodejs_compat"],
+  "ai": { "binding": "AI" },
   "vars": {
     "APP_ENV": "production",
     "SUPABASE_URL": "https://kfohgadecdhhzwmikgwo.supabase.co",
