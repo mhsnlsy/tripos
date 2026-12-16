@@ -1,4 +1,6 @@
 import { Hono } from "hono";
+import { cors } from "hono/cors";
+import { z } from "zod";
 import type { JWTVerifyGetKey } from "jose";
 import { createShareSchema, idempotencyKeySchema } from "@tripos/validation";
 import type { Health } from "@tripos/shared-types";
@@ -6,14 +8,30 @@ import type { AppEnv } from "./env";
 import { HttpError, errorResponse } from "./errors";
 import { requireAuth } from "./middleware/auth";
 import { checkDatabase } from "./repositories/health";
+import { postgresShares, type ShareRepository } from "./repositories/shares";
+import { detectPlatform, normalizeUrl, sourceHash } from "./services/source";
 
-export function createApp(deps: { resolveKeys?: (issuer: string) => JWTVerifyGetKey } = {}) {
+export function createApp(
+  deps: { resolveKeys?: (issuer: string) => JWTVerifyGetKey; shares?: (databaseUrl: string) => ShareRepository } = {},
+) {
+  const shares = (databaseUrl: string | undefined) => {
+    if (!databaseUrl) throw new HttpError(503, "database_not_configured", "Database is not configured");
+    return (deps.shares ?? postgresShares)(databaseUrl);
+  };
   const app = new Hono<AppEnv>().basePath("/v1");
 
   app.use(async (c, next) => {
     c.set("requestId", crypto.randomUUID());
     await next();
   });
+
+  app.use(async (c, next) =>
+    cors({
+      origin: c.env.WEB_BASE_URL ?? "http://localhost:3000",
+      allowHeaders: ["Authorization", "Content-Type", "Idempotency-Key"],
+      allowMethods: ["GET", "POST", "OPTIONS"],
+    })(c, next),
+  );
 
   app.get("/health", async (c) => {
     const database = await checkDatabase(c.env.DATABASE_URL);
@@ -22,17 +40,41 @@ export function createApp(deps: { resolveKeys?: (issuer: string) => JWTVerifyGet
 
   app.use("*", requireAuth(deps.resolveKeys));
 
-  // Sprint 01: the contract is validated, persistence and queueing arrive in a later sprint.
   app.post("/shares", async (c) => {
-    if (!idempotencyKeySchema.safeParse(c.req.header("Idempotency-Key")).success)
-      throw new HttpError(400, "invalid_request", "Idempotency-Key header must be 8-128 characters");
+    const key = idempotencyKeySchema.safeParse(c.req.header("Idempotency-Key"));
+    if (!key.success) throw new HttpError(400, "invalid_request", "Idempotency-Key header must be 8-128 characters");
     const body = await c.req.json().catch(() => {
       throw new HttpError(400, "invalid_request", "Body must be valid JSON");
     });
     const parsed = createShareSchema.safeParse(body);
     if (!parsed.success)
       throw new HttpError(400, "invalid_request", parsed.error.issues.map((i) => i.message).join("; "));
-    throw new HttpError(501, "not_implemented", "Share intake is not implemented yet");
+    if (parsed.data.mediaAssetIds?.length)
+      throw new HttpError(501, "not_implemented", "Media shares are not implemented yet");
+
+    const sourceUrl = parsed.data.sourceUrl ?? null;
+    const normalizedUrl = sourceUrl ? normalizeUrl(sourceUrl) : null;
+    const sharedText = parsed.data.sharedText?.trim() || null;
+    const result = await shares(c.env.DATABASE_URL).create({
+      userId: c.get("userId"),
+      idempotencyKey: key.data,
+      sourceUrl,
+      normalizedUrl,
+      sharedText,
+      platform: sourceUrl ? detectPlatform(sourceUrl) : (parsed.data.platform ?? "other"),
+      sourceHash: await sourceHash(normalizedUrl, sharedText),
+    });
+    if (result.kind === "conflict")
+      throw new HttpError(409, "idempotency_conflict", "This Idempotency-Key was already used for different content");
+    return c.json(result.analysis, 202);
+  });
+
+  app.get("/analyses/:id", async (c) => {
+    const id = z.uuid().safeParse(c.req.param("id"));
+    if (!id.success) throw new HttpError(404, "not_found", "Analysis not found");
+    const status = await shares(c.env.DATABASE_URL).getStatus(c.get("userId"), id.data);
+    if (!status) throw new HttpError(404, "not_found", "Analysis not found");
+    return c.json(status);
   });
 
   app.notFound((c) => errorResponse(c, 404, "not_found", "Route not found"));

@@ -23,35 +23,32 @@ pnpm dev
 
 ## Environment variables
 
-See `.env.example` for the full list. Sprint 01 reads only two, both server-side:
+See `.env.example` for the full list.
 
-- `SUPABASE_URL`: needed for token verification (protected routes return 503 without it)
-- `DATABASE_URL`: optional, used by `/v1/health`
+- API (server-side): `SUPABASE_URL`, `DATABASE_URL`, `WEB_BASE_URL` (CORS origin, defaults to `http://localhost:3000`). Locally, copy `apps/api/.dev.vars.example` to `apps/api/.dev.vars`.
+- Web: `NEXT_PUBLIC_*`, see `apps/web/.env.example`. Public values, defaulting to the `tripos-dev` project.
+- Mobile: `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. Same defaults.
 
-Locally, copy `apps/api/.dev.vars.example` to `apps/api/.dev.vars`.
+## Status after Sprint 02 (2026-12-16)
 
-## Status after Sprint 01
+Verified:
 
-Verified (2026-12-16):
-
-- lint, typecheck, unit tests, OpenAPI validation
-- web production build; all five routes return 200
-- mobile Android JS bundle builds; shell renders in a browser via react-native-web
-- Worker boots locally and `/v1/health` reaches PostgreSQL
-- migrations and RLS assertions on local PostgreSQL 16 + PostGIS
+- lint, typecheck, unit tests, builds, OpenAPI validation
+- migrations on local PostgreSQL 16 + PostGIS and on the hosted `tripos-dev` project, including cross-user RLS
+- API integration tests against PostgreSQL: idempotent retries, concurrent retries, ownership
+- end to end in headless Chrome with a local stand-in for Supabase Auth: sign in, save a link through the Worker into PostgreSQL, sign out
 
 Not verified:
 
-- mobile app on an Android device/emulator or iOS simulator
-- migrations on a hosted Supabase project
-- token verification against a real Supabase project (tested with locally generated keys)
+- sign-up, confirmation email and password reset against hosted Supabase Auth
+- mobile app on a device or emulator (it compiles; sign-in has not been run)
 - any deployment
 
-Not built yet: sign-in, share intake persistence, analysis, places, collections, map, trips.
+Not built yet: Google/Apple sign-in, account deletion, native share, analysis, places, collections, map, trips.
 
 ## Manual test steps
 
-1. `pnpm dev`, open the web app: five nav items work, "Find places" is disabled with a not-connected note.
+1. `pnpm dev`, open the web app: create an account under Profile, then paste a link on Home and press "Save link".
 2. `curl http://127.0.0.1:8787/v1/health` returns JSON with `status`.
 3. `curl -X POST http://127.0.0.1:8787/v1/shares` returns a 401 JSON error.
 4. In `apps/mobile`, `pnpm android` on a machine with the Android SDK: five tabs open.

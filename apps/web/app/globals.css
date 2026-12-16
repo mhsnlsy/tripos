@@ -38,3 +38,6 @@ main { padding: var(--space-xxl); max-width: 980px; width: 100%; }
   .grid { grid-template-columns: 1fr; }
   .row { flex-direction: column; }
 }
+.form { display: grid; gap: var(--space-md); max-width: 400px; }
+.linkish { background: none; border: 0; padding: 8px 0; color: var(--accent); font: inherit; cursor: pointer; text-align: left; }
+a:not(.nav a) { color: var(--accent); }

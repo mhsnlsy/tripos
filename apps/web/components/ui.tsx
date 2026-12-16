@@ -1,5 +1,5 @@
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from "react";
-export const Button = (p: ButtonHTMLAttributes<HTMLButtonElement>) => <button type="button" {...p} className="button" />;
+export const Button = (p: ButtonHTMLAttributes<HTMLButtonElement>) => <button type="button" {...p} className={p.className ?? "button"} />;
 export const TextField = (p: InputHTMLAttributes<HTMLInputElement>) => <input {...p} className="field" />;
 export const Card = ({ children }: { children: ReactNode }) => <section className="card">{children}</section>;
 export const PlaceRow = ({ name, detail, confidence }: { name: string; detail: string; confidence: "High" | "Medium" | "Low" }) => (

@@ -44,4 +44,17 @@ delete from media_assets where object_key = 'a/own.jpg';
 do $$ begin
   assert (select count(*) from collections where cover_media_id is null) = 1, 'deleting a cover nulls only cover_media_id';
 end $$;
+reset role;
+do $$
+declare t text;
+begin
+  assert not has_function_privilege('anon', 'public.handle_new_user()', 'execute'), 'anon must not execute handle_new_user';
+  assert not has_function_privilege('authenticated', 'public.handle_new_user()', 'execute'), 'authenticated must not execute handle_new_user';
+  foreach t in array array['profiles','sources','analysis_jobs','analysis_candidates','places','collections','collection_places','trips','trip_days','trip_places','media_assets','subscriptions'] loop
+    assert not has_table_privilege('anon', 'public.'||t, 'insert,update,delete,truncate'), 'anon must not write '||t;
+    assert not has_table_privilege('authenticated', 'public.'||t, 'truncate'), 'authenticated must not truncate '||t;
+  end loop;
+  assert not has_table_privilege('authenticated', 'public.analysis_jobs', 'insert,update,delete'), 'jobs are written by the API only';
+  assert has_table_privilege('authenticated', 'public.trips', 'insert'), 'users can create their own trips';
+end $$;
 select 'all database assertions passed' as result;

@@ -44,8 +44,12 @@ describe("auth", () => {
 describe("validation and errors", () => {
   it("requires Idempotency-Key", async () => expect((await share(await token(), { sharedText: "hi" }, null)).status).toBe(400));
   it("rejects an empty payload", async () => expect((await share(await token(), {})).status).toBe(400));
-  it("returns 501 for a valid share until intake is built", async () => {
+  it("returns 503 for a valid share when no database is configured", async () => {
     const res = await share(await token(), { sourceUrl: "https://www.youtube.com/shorts/abc" });
+    expect(res.status).toBe(503);
+  });
+  it("returns 501 for media shares until uploads exist", async () => {
+    const res = await share(await token(), { mediaAssetIds: ["3f2b8c1e-5d4a-4b6f-9c2e-1a7d8e9f0b1c"] });
     expect(res.status).toBe(501);
     expect(await res.json()).toMatchObject({ error: "not_implemented", requestId: expect.any(String) });
   });

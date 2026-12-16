@@ -2,12 +2,13 @@
 
 The contract is `openapi/openapi.yaml`. TypeScript types are generated from it (`pnpm --filter @tripos/shared-types generate`); a test fails if they drift.
 
-## Implemented in Sprint 01
+## Implemented
 
 | Route | State |
 |---|---|
-| `GET /v1/health` | Implemented. Public. Reports `database: ok / unreachable / not_configured`. |
-| `POST /v1/shares` | Auth, `Idempotency-Key` check and payload validation implemented. Returns `501 not_implemented`: nothing is stored or queued yet. |
+| `GET /v1/health` | Public. Reports `database: ok / unreachable / not_configured`. |
+| `POST /v1/shares` | Stores the source and a `received` analysis job in one transaction. Same key + same content returns the same job; same key + different content is `409`. Media shares return `501`. Nothing processes the job yet. |
+| `GET /v1/analyses/{id}` | Status of the caller's own job; anyone else's is `404`. |
 | Everything else in the contract | Not implemented. |
 
 ## Conventions

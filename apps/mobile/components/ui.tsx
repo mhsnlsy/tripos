@@ -37,9 +37,9 @@ export function TextField(props: TextInputProps) {
   const c = usePalette();
   return <TextInput placeholderTextColor={c.textMuted} {...props} style={{ minHeight: 48, borderRadius: radius.md, borderWidth: 1, borderColor: c.border, paddingHorizontal: space.md, color: c.text, backgroundColor: c.background }} />;
 }
-export function Body({ children, muted }: { children: ReactNode; muted?: boolean }) {
+export function Body({ children, muted, onPress }: { children: ReactNode; muted?: boolean; onPress?: () => void }) {
   const c = usePalette();
-  return <Text style={{ color: muted ? c.textMuted : c.text, fontSize: type.body.size, lineHeight: type.body.line }}>{children}</Text>;
+  return <Text onPress={onPress} accessibilityRole={onPress ? "button" : undefined} style={{ color: onPress ? c.accent : muted ? c.textMuted : c.text, fontSize: type.body.size, lineHeight: type.body.line }}>{children}</Text>;
 }
 export function Heading({ children }: { children: ReactNode }) {
   const c = usePalette();

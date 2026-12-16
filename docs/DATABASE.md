@@ -7,9 +7,15 @@ Migrations are in `database/migrations`, applied in filename order.
   1. `collections.cover_media_id` / `trips.cover_media_id` could reference another user's `media_assets` row (FK checks bypass RLS). Now a composite FK on `(cover_media_id, user_id)`.
   2. `timezone('utc', now())` assigned to `timestamptz` shifts values by the session offset (3 hours in Europe/Istanbul). Now plain `now()`.
 
+- `0003_tighten_privileges.sql`: revokes `EXECUTE` on the signup trigger function and trims Supabase's default table grants.
+
+## Environments
+
+- `tripos-dev`: Supabase project `kfohgadecdhhzwmikgwo`, eu-central-1, free plan. All three migrations applied on 2026-12-16; signup trigger and cross-user RLS checked there; security advisor clean.
+
 ## Testing
 
-`pnpm test:db` creates a throwaway database on a local PostgreSQL 15+ with PostGIS, applies a minimal stub of Supabase's `auth` schema and all migrations, then runs `database/tests/10_assertions.sql`. It has not been applied to a hosted Supabase project yet.
+`pnpm test:db` creates a throwaway database on a local PostgreSQL 15+ with PostGIS, applies a minimal stub of Supabase's `auth` schema and all migrations, then runs `database/tests/10_assertions.sql`. `bash database/tests/run-api.sh` does the same and runs the API integration tests against the result.
 
 ## Rollback notes
 
