@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { Share2 } from "lucide-react";
 import { EmptyState, ErrorNote, LoadingState } from "../../components/ui";
 import { createShare, parseShared } from "../../lib/api";
 import { useSession } from "../../lib/supabase";
@@ -39,11 +40,14 @@ export default function SharePage() {
 
   if (session === null)
     return (
-      <EmptyState title="One step first" body="Sign in and we’ll pick up what you just shared.">
-        <Link className="button primary" href="/profile?next=share">Sign in</Link>
-      </EmptyState>
+      <div className="page narrow">
+        <EmptyState icon={Share2} title="One step first" body="Sign in and TripOS will pick up what you just shared.">
+          <Link className="button primary" href="/profile?next=share">Sign in</Link>
+          <Link className="button secondary" href="/profile?mode=signup&next=share">Create account</Link>
+        </EmptyState>
+      </div>
     );
-  if (error) return <div className="stack"><h1>That didn’t save</h1><ErrorNote error={error} /><p><Link href="/">Back to home</Link></p></div>;
-  if (empty) return <EmptyState title="Nothing was shared" body="Share a link or a caption to TripOS from another app."><Link className="button primary" href="/">Back to home</Link></EmptyState>;
-  return <LoadingState label="Saving your share" />;
+  if (error) return <div className="page narrow"><h1>That didn’t save</h1><ErrorNote error={error} /><p><Link href="/">Back to home</Link></p></div>;
+  if (empty) return <div className="page narrow"><EmptyState icon={Share2} title="Nothing was shared" body="Share a link or a caption to TripOS from another app."><Link className="button primary" href="/">Back to home</Link></EmptyState></div>;
+  return <div className="page narrow"><LoadingState label="Saving your share" /></div>;
 }

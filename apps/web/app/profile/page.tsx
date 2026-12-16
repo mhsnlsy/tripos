@@ -1,15 +1,18 @@
 "use client";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useEffect, useState, type FormEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { Button, Card, ErrorNote, LoadingState, Sheet, TextField } from "../../components/ui";
+import { LogOut } from "lucide-react";
+import { Mark } from "../../components/brand";
+import { Button, ErrorNote, LoadingState, Sheet, TextField } from "../../components/ui";
 import { api } from "../../lib/api";
 import { supabase, useSession } from "../../lib/supabase";
 
 type Mode = "signin" | "signup" | "reset";
 const copy = {
-  signin: { title: "Welcome back", action: "Sign in" },
-  signup: { title: "Create your account", action: "Create account" },
-  reset: { title: "Reset your password", action: "Send reset link" },
+  signin: { title: "Sign in to TripOS", sub: "Pick up where you left off.", action: "Sign in" },
+  signup: { title: "Create your account", sub: "Free while in beta. Everything you save stays private to you.", action: "Create account" },
+  reset: { title: "Reset your password", sub: "We’ll email you a link to choose a new one.", action: "Send reset link" },
 };
 
 function Account({ email }: { email: string | undefined }) {
@@ -25,28 +28,63 @@ function Account({ email }: { email: string | undefined }) {
     try { if (localStorage.getItem("tripos.pending-share")) window.location.replace("/share"); } catch { /* storage unavailable */ }
   }, []);
   return (
-    <div className="stack">
-      <h1>Profile</h1>
-      <Card>
+    <div className="page narrow">
+      <header className="head"><div><h1>Settings</h1></div></header>
+      <section className="section">
         <h2>Account</h2>
-        <p className="muted">{email}</p>
-        <div className="row"><Button variant="quiet" onClick={() => supabase.auth.signOut()}>Sign out</Button></div>
-      </Card>
-      <Card>
-        <h2>Share to TripOS from your phone</h2>
-        <p className="muted">On Android, open this site in Chrome, tap the ⋮ menu and choose “Add to Home screen” → “Install”. TripOS will then appear in the Share menu of TikTok, YouTube, Instagram and your browser.</p>
-      </Card>
-      <Card>
+        <div className="settings">
+          <div className="setting">
+            <div style={{ display: "flex", gap: 12, alignItems: "center", flexDirection: "row" }}>
+              <span className="avatar lg">{email?.[0] ?? "?"}</span>
+              <div style={{ display: "grid", minWidth: 0 }}><h3 style={{ overflowWrap: "anywhere" }}>{email}</h3><p>Signed in with email</p></div>
+            </div>
+            <Button variant="secondary" onClick={() => supabase.auth.signOut()}><LogOut size={14} /> Sign out</Button>
+          </div>
+        </div>
+      </section>
+      <section className="section">
+        <h2>Share from your phone</h2>
+        <div className="settings">
+          <div className="setting">
+            <div>
+              <h3>Android</h3>
+              <p>Install TripOS once and it shows up in the Share menu of TikTok, YouTube, Instagram and your browser.</p>
+              <ol className="steps-list">
+                <li>Open this site in Chrome.</li>
+                <li>Tap the ⋮ menu, then “Add to Home screen” and “Install”.</li>
+                <li>In any app, tap Share and choose TripOS.</li>
+              </ol>
+            </div>
+          </div>
+          <div className="setting">
+            <div>
+              <h3>iPhone</h3>
+              <p>The share sheet isn’t available on iPhone yet. Copy the link in the app, then paste it here with ⌘V or the Paste button on Home.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section className="section">
         <h2>Privacy</h2>
-        <p className="muted">Your shares, places, collections and trips are visible only to you. To find places, the text of what you share is processed by Cloudflare Workers AI and place names are looked up on OpenStreetMap. Deleting your account removes all of it.</p>
-        <div className="row"><Button variant="danger" onClick={() => setOpen(true)}>Delete account</Button></div>
-      </Card>
+        <div className="settings">
+          <div className="setting">
+            <div>
+              <h3>Who can see your data</h3>
+              <p>Your shares, places, collections and trips are visible only to you. To find places, the text of what you share is processed by Cloudflare Workers AI and place names are looked up on OpenStreetMap.</p>
+            </div>
+          </div>
+          <div className="setting danger">
+            <div><h3>Delete account</h3><p>Permanently removes your account and everything you saved.</p></div>
+            <Button variant="secondary" onClick={() => setOpen(true)}>Delete account</Button>
+          </div>
+        </div>
+      </section>
       {open && (
         <Sheet title="Delete your account?" onClose={close}>
           <p className="muted">Everything you saved in TripOS will be permanently deleted. Type DELETE to confirm.</p>
           <form className="form" onSubmit={(e) => { e.preventDefault(); if (typed === "DELETE") remove.mutate(); }}>
-            <TextField value={typed} onChange={(e) => setTyped(e.target.value)} aria-label="Type DELETE to confirm" autoCapitalize="characters" />
-            <Button type="submit" variant="danger" disabled={typed !== "DELETE" || remove.isPending}>Delete my account</Button>
+            <TextField value={typed} onChange={(e) => setTyped(e.target.value)} aria-label="Type DELETE to confirm" autoCapitalize="characters" autoFocus />
+            <Button type="submit" variant="danger" size="lg" disabled={typed !== "DELETE" || remove.isPending}>Delete my account</Button>
             <ErrorNote error={remove.error} />
           </form>
         </Sheet>
@@ -55,13 +93,13 @@ function Account({ email }: { email: string | undefined }) {
   );
 }
 
-export default function Profile() {
-  const session = useSession();
-  const [mode, setMode] = useState<Mode>("signin");
+function Auth() {
+  const params = useSearchParams();
+  const [mode, setMode] = useState<Mode>(params.get("mode") === "signup" ? "signup" : "signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -75,45 +113,62 @@ export default function Profile() {
       } else if (mode === "signup") {
         const { data, error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: `${origin}/profile` } });
         if (error) throw error;
-        if (!data.session) setMessage("Check your inbox to confirm your email address.");
+        if (!data.session) setMessage({ text: "Check your inbox to confirm your email address.", error: false });
       } else {
         const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${origin}/reset-password` });
         if (error) throw error;
-        setMessage("If that address has an account, a reset link is on its way.");
+        setMessage({ text: "If that address has an account, a reset link is on its way.", error: false });
       }
       setPassword("");
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : "Something went wrong. Please try again.");
+      setMessage({ text: err instanceof Error ? err.message : "Something went wrong. Please try again.", error: true });
     } finally {
       setBusy(false);
     }
   }
-
   const go = (m: Mode) => { setMode(m); setMessage(null); };
-
-  if (session === undefined) return <LoadingState />;
-  if (session) return <Account email={session.user.email} />;
   return (
-    <div className="stack">
-      <h1>{copy[mode].title}</h1>
-      <form className="form" onSubmit={submit}>
-        <TextField type="email" required autoComplete="email" placeholder="Email" aria-label="Email" value={email} onChange={(e) => setEmail(e.target.value)} />
-        {mode !== "reset" && (
-          <TextField type="password" required minLength={mode === "signup" ? 8 : undefined} autoComplete={mode === "signup" ? "new-password" : "current-password"}
-            placeholder="Password" aria-label="Password" value={password} onChange={(e) => setPassword(e.target.value)} />
-        )}
-        <Button type="submit" disabled={busy}>{copy[mode].action}</Button>
-        {message && <p className="muted" role="status">{message}</p>}
-        <div>
-          {mode !== "signin" && <button type="button" className="linkish" onClick={() => go("signin")}>I already have an account</button>}
-          {mode === "signin" && (
-            <>
-              <button type="button" className="linkish" onClick={() => go("signup")}>Create an account</button><br />
-              <button type="button" className="linkish" onClick={() => go("reset")}>Forgot your password?</button>
-            </>
+    <div className="page">
+      <div className="auth">
+        <div className="auth-card">
+          <div style={{ display: "grid", gap: 14 }}>
+            <Mark size={36} />
+            <div style={{ display: "grid", gap: 4 }}><h1>{copy[mode].title}</h1><p className="muted">{copy[mode].sub}</p></div>
+          </div>
+          {mode !== "reset" && (
+            <div className="segmented" role="tablist" style={{ width: "100%" }}>
+              <button type="button" role="tab" aria-selected={mode === "signin"} onClick={() => go("signin")}>Sign in</button>
+              <button type="button" role="tab" aria-selected={mode === "signup"} onClick={() => go("signup")}>Create account</button>
+            </div>
           )}
+          <form className="form" onSubmit={submit}>
+            <label>Email<TextField type="email" required autoComplete="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+            {mode !== "reset" && (
+              <label>
+                <span style={{ display: "flex", justifyContent: "space-between" }}>Password
+                  {mode === "signin" && <button type="button" className="linkish" style={{ fontSize: 12.5, fontWeight: 400, color: "var(--textMuted)" }} onClick={() => go("reset")}>Forgot?</button>}
+                </span>
+                <TextField type="password" required minLength={mode === "signup" ? 8 : undefined} autoComplete={mode === "signup" ? "new-password" : "current-password"}
+                  placeholder={mode === "signup" ? "At least 8 characters" : ""} value={password} onChange={(e) => setPassword(e.target.value)} />
+              </label>
+            )}
+            <Button type="submit" size="lg" block disabled={busy}>{busy ? "One moment…" : copy[mode].action}</Button>
+            {message && <p className={message.error ? "error" : "notice"} role="status">{message.text}</p>}
+            {mode === "reset" && <button type="button" className="linkish" style={{ justifySelf: "start" }} onClick={() => go("signin")}>Back to sign in</button>}
+          </form>
         </div>
-      </form>
+      </div>
     </div>
   );
+}
+
+function Profile() {
+  const session = useSession();
+  if (session === undefined) return <div className="page"><LoadingState /></div>;
+  if (session) return <Account email={session.user.email} />;
+  return <Auth />;
+}
+
+export default function Page() {
+  return <Suspense fallback={<div className="page"><LoadingState /></div>}><Profile /></Suspense>;
 }

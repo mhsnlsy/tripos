@@ -12,7 +12,7 @@ The user's decisions are fixed unless the user explicitly changes them:
 - Platforms: Android, iOS, web
 - Capture: operating-system Share on mobile
 - Analysis result: places list
-- Design: premium editorial
+- Design: calm, product-first interface. Geist type, neutral greys with one orange accent (#F0531C), ink buttons, list + map split views. Tokens live in packages/design-system; no serif display type, no uppercase eyebrows.
 - Market: global, English-first
 
 Work only on Sprint 01 unless explicitly instructed otherwise. Inspect the repository before editing. If an existing implementation conflicts with these docs, explain the conflict and propose a safe migration rather than deleting working code.
