@@ -8,7 +8,7 @@
   "ai": { "binding": "AI" },
   "vars": {
     "APP_ENV": "production",
-    "SUPABASE_URL": "https://kfohgadecdhhzwmikgwo.supabase.co",
-    "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_6g--19waAF2x4g9cuqxg2Q_gK6ZN2Qw"
+    "SUPABASE_URL": "https://mmeiojixawycljfipney.supabase.co",
+    "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_gBfYLi0wsuhZuMtgaOx7PA_09xqGKpB"
   }
 }

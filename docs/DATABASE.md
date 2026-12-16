@@ -11,7 +11,7 @@ Migrations are in `database/migrations`, applied in filename order.
 
 ## Environments
 
-- `tripos-dev`: Supabase project `kfohgadecdhhzwmikgwo`, eu-central-1, free plan. All three migrations applied on 2026-12-16; signup trigger and cross-user RLS checked there; security advisor clean.
+- `tripos`: Supabase project `mmeiojixawycljfipney` (organization mhsnlsy), eu-west-2, free plan. Migrations 0001–0005 applied through the SQL editor on 2026-12-16; checked there: RLS on all 12 tables, signup trigger present, `get_home` executable by `authenticated` and not `anon`, `upsert_own_place` not exposed. It replaces the earlier project `kfohgadecdhhzwmikgwo`, which is no longer used.
 
 ## Testing
 

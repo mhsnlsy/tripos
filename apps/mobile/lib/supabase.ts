@@ -3,9 +3,9 @@ import { useEffect, useState } from "react";
 import { AppState, Platform } from "react-native";
 import { createClient, type Session } from "@supabase/supabase-js";
 
-// Public values. Defaults point at the tripos-dev Supabase project.
-const url = process.env.EXPO_PUBLIC_SUPABASE_URL || "https://kfohgadecdhhzwmikgwo.supabase.co";
-const key = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "sb_publishable_6g--19waAF2x4g9cuqxg2Q_gK6ZN2Qw";
+// Public values. Defaults point at the tripos Supabase project.
+const url = process.env.EXPO_PUBLIC_SUPABASE_URL || "https://mmeiojixawycljfipney.supabase.co";
+const key = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "sb_publishable_gBfYLi0wsuhZuMtgaOx7PA_09xqGKpB";
 
 export const supabase = createClient(url, key, {
   auth: { storage: localStorage, autoRefreshToken: true, persistSession: true, detectSessionInUrl: false },
