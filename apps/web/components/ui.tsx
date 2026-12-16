@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Bed, Binoculars, Coffee, Landmark, MapPin, Martini, Mountain, ShoppingBag, Sparkles, Umbrella, UtensilsCrossed, X, Building2, type LucideIcon } from "lucide-react";
 import { useSession } from "../lib/supabase";
 
@@ -35,13 +36,16 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
-  return (
+  // Rendered into <body>: inside a page's animated container, position:fixed is relative to that
+  // container, which puts the dialog in the middle of a long list and off the screen.
+  return createPortal(
     <div className="scrim" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div className="sheet" role="dialog" aria-modal="true" aria-label={title}>
         <div className="sheet-head"><h2>{title}</h2><button type="button" className="icon-btn" onClick={onClose} aria-label="Close"><X size={20} /></button></div>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
