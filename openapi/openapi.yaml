@@ -1,0 +1,406 @@
+openapi: 3.1.0
+info:
+  title: TripOS API
+  version: 1.0.0
+  description: Versioned API for sharing travel content, discovering places, collections and trips.
+servers:
+  - url: https://api.tripos.app/v1
+    description: Production (reserved)
+  - url: http://127.0.0.1:8787/v1
+    description: Local Worker development
+security:
+  - bearerAuth: []
+tags:
+  - name: Shares
+  - name: Analyses
+  - name: Places
+  - name: Collections
+  - name: Trips
+paths:
+  /shares:
+    post:
+      tags: [Shares]
+      summary: Accept a shared URL, text or user-selected media reference
+      operationId: createShare
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string, minLength: 8, maxLength: 128 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateShareRequest' }
+      responses:
+        '202':
+          description: Share accepted and analysis queued
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AnalysisAccepted' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /analyses/{analysisId}:
+    get:
+      tags: [Analyses]
+      summary: Get analysis status
+      operationId: getAnalysis
+      parameters:
+        - $ref: '#/components/parameters/AnalysisId'
+      responses:
+        '200':
+          description: Analysis status
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AnalysisStatus' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /analyses/{analysisId}/results:
+    get:
+      tags: [Analyses]
+      summary: Get extracted place candidates
+      operationId: getAnalysisResults
+      parameters:
+        - $ref: '#/components/parameters/AnalysisId'
+      responses:
+        '200':
+          description: Analysis candidates
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AnalysisResults' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /analyses/{analysisId}/confirm:
+    post:
+      tags: [Analyses]
+      summary: Confirm or reject candidate places
+      operationId: confirmAnalysisCandidates
+      parameters:
+        - $ref: '#/components/parameters/AnalysisId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConfirmCandidatesRequest' }
+      responses:
+        '200':
+          description: Candidate decisions saved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConfirmCandidatesResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /places/{placeId}:
+    get:
+      tags: [Places]
+      summary: Get a verified place
+      operationId: getPlace
+      parameters:
+        - in: path
+          name: placeId
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Place details
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Place' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /collections:
+    get:
+      tags: [Collections]
+      summary: List the current user's collections
+      operationId: listCollections
+      responses:
+        '200':
+          description: Collections
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Collection' }
+    post:
+      tags: [Collections]
+      summary: Create a collection
+      operationId: createCollection
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title]
+              properties:
+                title: { type: string, minLength: 1, maxLength: 80 }
+                description: { type: [string, 'null'], maxLength: 1000 }
+      responses:
+        '201':
+          description: Collection created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Collection' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+  /collections/{collectionId}/places:
+    post:
+      tags: [Collections]
+      summary: Add a verified place to a collection
+      operationId: addPlaceToCollection
+      parameters:
+        - in: path
+          name: collectionId
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [placeId]
+              properties:
+                placeId: { type: string, format: uuid }
+                note: { type: [string, 'null'], maxLength: 1000 }
+      responses:
+        '201': { description: Place added }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /trips:
+    get:
+      tags: [Trips]
+      summary: List current user's trips
+      operationId: listTrips
+      responses:
+        '200':
+          description: Trips
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Trip' }
+    post:
+      tags: [Trips]
+      summary: Create a trip
+      operationId: createTrip
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateTripRequest' }
+      responses:
+        '201':
+          description: Trip created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Trip' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+  /trips/{tripId}/days:
+    post:
+      tags: [Trips]
+      summary: Add a day to a trip
+      operationId: createTripDay
+      parameters:
+        - in: path
+          name: tripId
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [dayNumber]
+              properties:
+                dayNumber: { type: integer, minimum: 1 }
+                dayDate: { type: [string, 'null'], format: date }
+                title: { type: [string, 'null'], maxLength: 120 }
+      responses:
+        '201': { description: Trip day created }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    AnalysisId:
+      in: path
+      name: analysisId
+      required: true
+      schema: { type: string, format: uuid }
+  responses:
+    BadRequest:
+      description: Invalid request
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthorized:
+      description: Missing or invalid authentication
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Conflict:
+      description: Idempotency conflict or duplicate relationship
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    RateLimited:
+      description: Request limit exceeded
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+  schemas:
+    CreateShareRequest:
+      type: object
+      properties:
+        sourceUrl: { type: [string, 'null'], format: uri, maxLength: 2048 }
+        sharedText: { type: [string, 'null'], maxLength: 10000 }
+        platform: { type: string, enum: [instagram, tiktok, youtube, other] }
+        locale: { type: string, default: en }
+        mediaAssetIds:
+          type: array
+          maxItems: 10
+          items: { type: string, format: uuid }
+      anyOf:
+        - required: [sourceUrl]
+        - required: [sharedText]
+        - required: [mediaAssetIds]
+    AnalysisAccepted:
+      type: object
+      required: [analysisId, status]
+      properties:
+        analysisId: { type: string, format: uuid }
+        status: { type: string, enum: [received, resolving] }
+        reusedExistingJob: { type: boolean, default: false }
+    AnalysisStatus:
+      type: object
+      required: [analysisId, status]
+      properties:
+        analysisId: { type: string, format: uuid }
+        status: { type: string, enum: [received, resolving, extracting, matching, completed, partial, needs_input, failed] }
+        stage: { type: [string, 'null'] }
+        errorCode: { type: [string, 'null'] }
+        updatedAt: { type: string, format: date-time }
+    AnalysisResults:
+      type: object
+      required: [analysisId, status, places]
+      properties:
+        analysisId: { type: string, format: uuid }
+        status: { type: string }
+        places:
+          type: array
+          items: { $ref: '#/components/schemas/PlaceCandidate' }
+    PlaceCandidate:
+      type: object
+      required: [candidateId, name, confidenceLevel, status, evidence]
+      properties:
+        candidateId: { type: string, format: uuid }
+        name: { type: string }
+        category: { type: string }
+        city: { type: [string, 'null'] }
+        country: { type: [string, 'null'] }
+        address: { type: [string, 'null'] }
+        confidence: { type: [number, 'null'], minimum: 0, maximum: 1 }
+        confidenceLevel: { type: string, enum: [high, medium, low] }
+        status: { type: string, enum: [pending, confirmed, rejected, needs_review] }
+        evidence:
+          type: array
+          items:
+            type: object
+            properties:
+              type: { type: string, enum: [caption, metadata, ocr, visual, transcript, user_input] }
+              description: { type: string }
+              timestampSeconds: { type: [number, 'null'], minimum: 0 }
+    ConfirmCandidatesRequest:
+      type: object
+      required: [decisions]
+      properties:
+        decisions:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            type: object
+            required: [candidateId, decision]
+            properties:
+              candidateId: { type: string, format: uuid }
+              decision: { type: string, enum: [save, reject, needs_review] }
+              collectionId: { type: [string, 'null'], format: uuid }
+    ConfirmCandidatesResponse:
+      type: object
+      required: [savedPlaceIds, rejectedCandidateIds]
+      properties:
+        savedPlaceIds:
+          type: array
+          items: { type: string, format: uuid }
+        rejectedCandidateIds:
+          type: array
+          items: { type: string, format: uuid }
+    Place:
+      type: object
+      required: [id, name, category]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        category: { type: string }
+        formattedAddress: { type: [string, 'null'] }
+        city: { type: [string, 'null'] }
+        country: { type: [string, 'null'] }
+        latitude: { type: [number, 'null'], minimum: -90, maximum: 90 }
+        longitude: { type: [number, 'null'], minimum: -180, maximum: 180 }
+    Collection:
+      type: object
+      required: [id, title]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        description: { type: [string, 'null'] }
+        placeCount: { type: integer, minimum: 0 }
+        createdAt: { type: string, format: date-time }
+    CreateTripRequest:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 120 }
+        destinationCity: { type: [string, 'null'] }
+        destinationCountry: { type: [string, 'null'] }
+        startsOn: { type: [string, 'null'], format: date }
+        endsOn: { type: [string, 'null'], format: date }
+    Trip:
+      type: object
+      required: [id, title, status]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        destinationCity: { type: [string, 'null'] }
+        destinationCountry: { type: [string, 'null'] }
+        startsOn: { type: [string, 'null'], format: date }
+        endsOn: { type: [string, 'null'], format: date }
+        status: { type: string, enum: [planning, upcoming, in_progress, completed, archived] }
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+        message: { type: string }
+        requestId: { type: string }
