@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { Bookmark, Home, Map, Plus, Route, UserRound } from "lucide-react";
 import { Logo } from "./brand";
 import { useCapture } from "./capture";
+import { useDemo } from "../lib/demo";
 import { useSession } from "../lib/supabase";
 
 const items = [
@@ -21,12 +22,13 @@ const useActive = () => {
 
 function Me() {
   const session = useSession();
+  const demo = useDemo();
   const email = session?.user.email ?? "";
   if (session === undefined) return null;
   return (
     <Link href="/profile" className="me">
       <span className="avatar">{session ? email[0] : <UserRound size={15} />}</span>
-      <span>{session ? <><strong>{email}</strong><small>Account</small></> : <><strong>Sign in</strong><small>or create an account</small></>}</span>
+      <span>{demo ? <><strong>Demo traveller</strong><small>No account needed</small></> : session ? <><strong>{email}</strong><small>Account</small></> : <><strong>Sign in</strong><small>or create an account</small></>}</span>
     </Link>
   );
 }

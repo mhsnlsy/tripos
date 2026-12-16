@@ -7,6 +7,7 @@ import { ArrowUp, ClipboardPaste, FileText, Link2, MapPinned, Music2, Camera, Pl
 import { createShare, parseShared } from "../lib/api";
 import { detectPlatform } from "../lib/format";
 import { useSession } from "../lib/supabase";
+import { DemoButton } from "./demo";
 import { Button, ErrorNote, Sheet } from "./ui";
 
 const sources: Record<string, { label: string; Icon: typeof Link2 }> = {
@@ -107,7 +108,7 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
           {session ? <Composer autoFocus onDone={close} /> : (
             <>
               <p className="muted">Sign in first, then paste a link or a caption and TripOS will pick out the places in it.</p>
-              <div className="actions"><Link className="button primary" href="/profile" onClick={close}>Sign in</Link><Link className="button secondary" href="/profile?mode=signup" onClick={close}>Create account</Link></div>
+              <div className="actions"><Link className="button primary" href="/profile" onClick={close}>Sign in</Link><Link className="button secondary" href="/profile?mode=signup" onClick={close}>Create account</Link><DemoButton variant="ghost" /></div>
             </>
           )}
         </Sheet>
