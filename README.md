@@ -56,3 +56,7 @@ Not built yet: Google/Apple sign-in, account deletion, native share, analysis, p
 ## Deployment
 
 Cloudflare Pages project `tripos`, connected to this repository; every push to `main` deploys. Configuration is in `wrangler.jsonc`: the static web export (`apps/web/out`) and the `/v1` API (`functions/`) are served from one origin. Build command: `pnpm --filter @tripos/web build`.
+
+### Custom domain
+
+`tripos.muhsinulusoy.dev` is attached to the Pages project (proxied CNAME to `tripos-3ia.pages.dev`). The `muhsinulusoy.dev` Worker custom domain has preview routing enabled, which claims `*.muhsinulusoy.dev`, so the zone also has a route `tripos.muhsinulusoy.dev/*` pointing at a small proxy Worker, `tripos-domain`, that forwards to the Pages project. If preview routing is turned off for the apex, that route and Worker can be deleted.
