@@ -1,19 +1,35 @@
+// TripOS design tokens, shared by web and mobile.
+// Neutral surfaces, ink for primary actions, one signal colour (pin) for places and focus.
 export interface Palette {
-  background: string; surface: string; surfaceMuted: string;
-  text: string; textMuted: string; border: string;
-  accent: string; onAccent: string;
+  background: string; surface: string; surfaceMuted: string; surfaceSunken: string;
+  text: string; textMuted: string; textFaint: string; border: string; borderStrong: string;
+  ink: string; onInk: string;
+  accent: string; onAccent: string; accentSoft: string;
+  positive: string; positiveSoft: string; caution: string; cautionSoft: string; negative: string; negativeSoft: string;
 }
 export const themes: Record<"light" | "dark", Palette> = {
-  light: { background: "#F6F2EA", surface: "#FFFDF9", surfaceMuted: "#ECE5D8", text: "#1D1B17", textMuted: "#625C51", border: "#E0D8C9", accent: "#9C3F24", onAccent: "#FFFDF9" },
-  dark: { background: "#141310", surface: "#1E1C18", surfaceMuted: "#2A2721", text: "#F3EEE3", textMuted: "#B4AC9D", border: "#35312A", accent: "#E58A6B", onAccent: "#1D1008" },
+  light: {
+    background: "#F6F6F4", surface: "#FFFFFF", surfaceMuted: "#EFEFEC", surfaceSunken: "#E9E9E5",
+    text: "#141416", textMuted: "#62626A", textFaint: "#9A9AA1", border: "#E4E4E0", borderStrong: "#D3D3CE",
+    ink: "#141416", onInk: "#FFFFFF",
+    accent: "#F0531C", onAccent: "#FFFFFF", accentSoft: "#FDE9E0",
+    positive: "#1D7A4C", positiveSoft: "#E2F2E8", caution: "#9A6400", cautionSoft: "#FBF0D9", negative: "#C0331E", negativeSoft: "#FBE6E2",
+  },
+  dark: {
+    background: "#0D0D0E", surface: "#161618", surfaceMuted: "#1F1F22", surfaceSunken: "#0A0A0B",
+    text: "#EDEDEF", textMuted: "#9C9CA4", textFaint: "#6A6A72", border: "#26262A", borderStrong: "#34343A",
+    ink: "#EDEDEF", onInk: "#0D0D0E",
+    accent: "#FF6A3A", onAccent: "#140702", accentSoft: "#3A1A0F",
+    positive: "#5CC98E", positiveSoft: "#12281C", caution: "#E5B55A", cautionSoft: "#2B2210", negative: "#FF8A78", negativeSoft: "#311613",
+  },
 };
 export const space = { xs: 4, sm: 8, md: 16, lg: 24, xl: 32, xxl: 48 } as const;
-export const radius = { sm: 8, md: 14, lg: 22, full: 999 } as const;
+export const radius = { sm: 6, md: 10, lg: 14, full: 999 } as const;
 export const type = {
-  display: { size: 34, line: 40 }, title: { size: 24, line: 30 },
-  body: { size: 16, line: 24 }, label: { size: 14, line: 20 }, caption: { size: 12, line: 16 },
+  display: { size: 30, line: 36 }, title: { size: 20, line: 26 },
+  body: { size: 15, line: 22 }, label: { size: 13, line: 18 }, caption: { size: 12, line: 16 },
 } as const;
 export const elevation = {
   none: { y: 0, blur: 0, opacity: 0 },
-  raised: { y: 6, blur: 20, opacity: 0.08 },
+  raised: { y: 1, blur: 3, opacity: 0.06 },
 } as const;

@@ -16,7 +16,7 @@ export function TripForm({ initial, action, busy, error, onSubmit }: { initial?:
         <label>To<TextField type="date" value={t.endsOn ?? ""} min={t.startsOn ?? undefined} onChange={set("endsOn")} /></label>
       </div>
       <label>Notes<textarea className="field" rows={3} value={t.notes ?? ""} onChange={set("notes")} maxLength={5000} placeholder="Flight times, ideas, people to call" /></label>
-      <Button type="submit" disabled={!t.title.trim() || busy}>{action}</Button>
+      <Button type="submit" size="lg" disabled={!t.title.trim() || busy}>{busy ? "Saving…" : action}</Button>
       <ErrorNote error={error} />
     </form>
   );

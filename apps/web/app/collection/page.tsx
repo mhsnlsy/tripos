@@ -3,11 +3,12 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Pencil, Plus, StickyNote, Trash2 } from "lucide-react";
+import { ArrowLeft, Bookmark, ExternalLink, MapPin, Pencil, Plus, StickyNote, Trash2, X } from "lucide-react";
 import { PlaceMap } from "../../components/place-map";
 import { PlaceSearch } from "../../components/place-search";
 import { Button, CategoryIcon, EmptyState, ErrorNote, LoadingState, Sheet, SignedIn, TextField } from "../../components/ui";
 import { api, type CollectionDetail, type Place, type PlaceMatch } from "../../lib/api";
+import { categoryLabel, mapsPlaceUrl, plural } from "../../lib/format";
 
 function View() {
   const id = useSearchParams().get("id");
@@ -16,6 +17,7 @@ function View() {
   const q = useQuery({ queryKey: ["collection", id], enabled: !!id, queryFn: () => api<CollectionDetail>(`/collections/${id}`) });
   const [sheet, setSheet] = useState<"add" | "edit" | "delete" | { note: Place } | { remove: Place } | null>(null);
   const [view, setView] = useState<"list" | "map">("list");
+  const [focus, setFocus] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [text, setText] = useState("");
   const close = useCallback(() => setSheet(null), []);
@@ -26,47 +28,65 @@ function View() {
       for (const k of ["collection", "collections", "places", "home", "trip"]) void qc.invalidateQueries({ queryKey: [k] });
     },
   });
-  if (!id) return <p className="muted">Nothing to show.</p>;
-  if (q.isPending) return <LoadingState />;
-  if (q.error) return <ErrorNote error={q.error} />;
+  if (!id) return <div className="page"><p className="muted">Nothing to show.</p></div>;
+  if (q.isPending) return <div className="page"><LoadingState /></div>;
+  if (q.error) return <div className="page"><ErrorNote error={q.error} /></div>;
   const c = q.data;
   const open = (s: typeof sheet) => { act.reset(); setSheet(s); };
+  const cities = [...new Set(c.places.map((p) => p.city).filter(Boolean))];
+  const pick = (pid: string) => { setFocus(pid); document.getElementById(`p-${pid}`)?.scrollIntoView({ behavior: "smooth", block: "nearest" }); };
   return (
-    <div className="stack">
-      <Link href="/collections" className="back"><ArrowLeft size={18} /> Collections</Link>
-      <header>
-        <div className="page-head">
-          <h1 className="smaller">{c.title}</h1>
-          <div className="icons">
-            <button type="button" className="icon-btn" aria-label="Edit collection" onClick={() => { setTitle(c.title); setText(c.description ?? ""); open("edit"); }}><Pencil size={19} /></button>
-            <button type="button" className="icon-btn" aria-label="Delete collection" onClick={() => open("delete")}><Trash2 size={19} /></button>
+    <div className="page">
+      <Link href="/collections" className="crumb"><ArrowLeft size={14} /> Collections</Link>
+      <header className="head">
+        <div>
+          <span className="meta">{plural(c.places.length, "place")}{cities.length ? ` · ${cities.slice(0, 3).join(", ")}${cities.length > 3 ? ` +${cities.length - 3}` : ""}` : ""}</span>
+          <h1>{c.title}</h1>
+          {c.description && <p className="muted">{c.description}</p>}
+        </div>
+        <div className="head-actions">
+          {!!c.places.length && (
+            <div className="segmented only-narrow" role="tablist">
+              {(["list", "map"] as const).map((v) => <button key={v} type="button" role="tab" aria-selected={view === v} onClick={() => setView(v)}>{v === "list" ? "List" : "Map"}</button>)}
+            </div>
+          )}
+          <button type="button" className="icon-btn bordered" aria-label="Edit collection" title="Edit" onClick={() => { setTitle(c.title); setText(c.description ?? ""); open("edit"); }}><Pencil size={15} /></button>
+          <button type="button" className="icon-btn bordered" aria-label="Delete collection" title="Delete" onClick={() => open("delete")}><Trash2 size={15} /></button>
+          <Button onClick={() => open("add")}><Plus size={15} /> Add place</Button>
+        </div>
+      </header>
+      {!c.places.length ? (
+        <EmptyState icon={Bookmark} title="Nothing saved here yet" body="Search for a place by name, or save places from a post you share with TripOS.">
+          <Button onClick={() => open("add")}><Plus size={15} /> Add a place</Button>
+        </EmptyState>
+      ) : (
+        <div className="split">
+          <ul className={view === "map" ? "places list-pane hide" : "places list-pane"}>
+            {c.places.map((p) => (
+              <li key={p.id} id={`p-${p.id}`} className={focus === p.id ? "place focus" : "place"}>
+                <div className="place-head">
+                  <CategoryIcon category={p.category} large />
+                  <button type="button" className="rowtext" onClick={() => setFocus(p.id)} disabled={p.latitude === null}>
+                    <strong>{p.name}</strong>
+                    <small>{categoryLabel[p.category] ?? "Place"}{p.city ? ` · ${p.city}` : ""}</small>
+                  </button>
+                  <div className="row-end reveal">
+                    <button type="button" className="icon-btn" aria-label={p.note ? "Edit note" : "Add note"} title={p.note ? "Edit note" : "Add note"} onClick={() => { setText(p.note ?? ""); open({ note: p }); }}><StickyNote size={15} /></button>
+                    <button type="button" className="icon-btn" aria-label="Remove from collection" title="Remove" onClick={() => open({ remove: p })}><X size={15} /></button>
+                  </div>
+                </div>
+                {p.address && <p className="address"><MapPin size={13} aria-hidden /><span>{p.address}</span></p>}
+                {p.note && <p className="note">{p.note}</p>}
+                <div className="actions">
+                  <a className="button ghost sm" href={mapsPlaceUrl(p)} target="_blank" rel="noreferrer"><ExternalLink size={13} /> Google Maps</a>
+                </div>
+              </li>
+            ))}
+          </ul>
+          <div className={view === "map" ? "map-pane show" : "map-pane"}>
+            <PlaceMap places={c.places} tall focus={focus} onSelect={pick} />
           </div>
         </div>
-        {c.description && <p className="muted">{c.description}</p>}
-      </header>
-      <div className="toolbar">
-        <div className="tabs" role="tablist">
-          {(["list", "map"] as const).map((v) => <button key={v} type="button" role="tab" aria-selected={view === v} onClick={() => setView(v)}>{v === "list" ? "List" : "Map"}</button>)}
-        </div>
-        <Button onClick={() => open("add")}><Plus size={18} /> Add place</Button>
-      </div>
-      {!c.places.length ? <EmptyState title="No places here yet" body="Add one by name, or confirm places from something you share." />
-        : view === "map" ? <PlaceMap places={c.places} tall /> : (
-        <ul className="candidates">
-          {c.places.map((p) => (
-            <li key={p.id} className="candidate">
-              <div className="candidate-head">
-                <CategoryIcon category={p.category} />
-                <div className="rowtext"><strong>{p.name}</strong><small>{p.address}</small></div>
-              </div>
-              {p.note && <blockquote>{p.note}</blockquote>}
-              <div className="actions">
-                <Button variant="quiet" onClick={() => { setText(p.note ?? ""); open({ note: p }); }}><StickyNote size={17} /> {p.note ? "Edit note" : "Add note"}</Button>
-                <Button variant="quiet" onClick={() => open({ remove: p })}>Remove</Button>
-              </div>
-            </li>
-          ))}
-        </ul>
       )}
       {sheet === "add" && (
         <Sheet title="Add a place" onClose={close}>
@@ -77,9 +97,9 @@ function View() {
       {sheet === "edit" && (
         <Sheet title="Edit collection" onClose={close}>
           <form className="form" onSubmit={(e) => { e.preventDefault(); if (title.trim()) act.mutate(() => api(`/collections/${id}`, "PUT", { title, description: text })); }}>
-            <TextField value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} aria-label="Name" />
-            <TextField value={text} onChange={(e) => setText(e.target.value)} maxLength={1000} placeholder="Description (optional)" aria-label="Description" />
-            <Button type="submit" disabled={!title.trim() || act.isPending}>Save</Button>
+            <label>Name<TextField value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} autoFocus /></label>
+            <label>Description<TextField value={text} onChange={(e) => setText(e.target.value)} maxLength={1000} placeholder="Optional" /></label>
+            <Button type="submit" size="lg" disabled={!title.trim() || act.isPending}>Save</Button>
             <ErrorNote error={act.error} />
           </form>
         </Sheet>
@@ -89,7 +109,7 @@ function View() {
           <p className="muted">The collection and its notes will be deleted. This can’t be undone.</p>
           <div className="actions">
             <Button variant="danger" disabled={act.isPending} onClick={() => act.mutate(async () => { await api(`/collections/${id}`, "DELETE"); router.replace("/collections"); })}>Delete collection</Button>
-            <Button variant="quiet" onClick={close}>Keep it</Button>
+            <Button variant="ghost" onClick={close}>Keep it</Button>
           </div>
           <ErrorNote error={act.error} />
         </Sheet>
@@ -97,8 +117,8 @@ function View() {
       {sheet && typeof sheet === "object" && "note" in sheet && (
         <Sheet title={sheet.note.name} onClose={close}>
           <form className="form" onSubmit={(e) => { e.preventDefault(); const p = sheet.note; act.mutate(() => api(`/collections/${id}/places/${p.id}`, "PATCH", { note: text })); }}>
-            <textarea className="field" rows={4} value={text} onChange={(e) => setText(e.target.value)} maxLength={1000} placeholder="What do you want to remember?" aria-label="Note" autoFocus />
-            <Button type="submit" disabled={act.isPending}>Save note</Button>
+            <textarea className="field" rows={4} value={text} onChange={(e) => setText(e.target.value)} maxLength={1000} placeholder="What to order, who told you about it, best time to go…" aria-label="Note" autoFocus />
+            <Button type="submit" size="lg" disabled={act.isPending}>Save note</Button>
             <ErrorNote error={act.error} />
           </form>
         </Sheet>
@@ -108,7 +128,7 @@ function View() {
           <p className="muted">It leaves this collection, together with its note here.</p>
           <div className="actions">
             <Button variant="danger" disabled={act.isPending} onClick={() => { const p = sheet.remove; act.mutate(() => api(`/collections/${id}/places/${p.id}`, "DELETE")); }}>Remove</Button>
-            <Button variant="quiet" onClick={close}>Keep it</Button>
+            <Button variant="ghost" onClick={close}>Keep it</Button>
           </div>
           <ErrorNote error={act.error} />
         </Sheet>
@@ -117,5 +137,5 @@ function View() {
   );
 }
 export default function Page() {
-  return <SignedIn title="Collection"><Suspense fallback={<LoadingState />}><View /></Suspense></SignedIn>;
+  return <SignedIn title="Collection"><Suspense fallback={<div className="page"><LoadingState /></div>}><View /></Suspense></SignedIn>;
 }
