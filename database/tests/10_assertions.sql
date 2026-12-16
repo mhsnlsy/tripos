@@ -1,0 +1,47 @@
+\set ON_ERROR_STOP on
+insert into auth.users(id) values ('00000000-0000-0000-0000-00000000000a'),('00000000-0000-0000-0000-00000000000b');
+do $$ begin
+  assert (select count(*) from profiles) = 2, 'signup trigger must create profiles';
+  assert (select count(*) from subscriptions where plan = 'free') = 2, 'signup trigger must create free subscriptions';
+  assert (select bool_and(relrowsecurity) from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r' and relname <> 'spatial_ref_sys'), 'RLS must be on for every table';
+  assert exists (select from pg_extension where extname = 'postgis'), 'postgis must be enabled';
+end $$;
+insert into media_assets(id,user_id,object_key,mime_type) values
+  ('00000000-0000-0000-0000-0000000000a1','00000000-0000-0000-0000-00000000000a','a/own.jpg','image/jpeg'),
+  ('00000000-0000-0000-0000-0000000000b1','00000000-0000-0000-0000-00000000000b','b/secret.jpg','image/jpeg');
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+do $$
+declare a uuid := '00000000-0000-0000-0000-00000000000a';
+        b uuid := '00000000-0000-0000-0000-00000000000b';
+begin
+  assert (select count(*) from media_assets) = 1, 'user sees only own media';
+  assert (select count(*) from profiles) = 1, 'user sees only own profile';
+  insert into collections(user_id,title,cover_media_id) values (a,'ok','00000000-0000-0000-0000-0000000000a1');
+  begin
+    insert into collections(user_id,title,cover_media_id) values (a,'bad','00000000-0000-0000-0000-0000000000b1');
+    raise 'foreign cover accepted on collections';
+  exception when foreign_key_violation then null; end;
+  begin
+    insert into trips(user_id,title,cover_media_id) values (a,'bad','00000000-0000-0000-0000-0000000000b1');
+    raise 'foreign cover accepted on trips';
+  exception when foreign_key_violation then null; end;
+  begin
+    insert into collections(user_id,title) values (b,'spoof');
+    raise 'insert as another user accepted';
+  exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+set timezone = 'Europe/Istanbul';
+update collections set title = 'touched';
+insert into trips(user_id,title) values ('00000000-0000-0000-0000-00000000000a','tz');
+do $$ begin
+  assert (select updated_at = now() from collections limit 1) is not null;
+  assert (select bool_and(abs(extract(epoch from now() - updated_at)) < 60) from collections), 'updated_at must not be shifted';
+  assert (select bool_and(abs(extract(epoch from now() - created_at)) < 60) from trips), 'created_at default must not be shifted';
+end $$;
+delete from media_assets where object_key = 'a/own.jpg';
+do $$ begin
+  assert (select count(*) from collections where cover_media_id is null) = 1, 'deleting a cover nulls only cover_media_id';
+end $$;
+select 'all database assertions passed' as result;

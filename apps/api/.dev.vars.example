@@ -1,0 +1,2 @@
+SUPABASE_URL=https://YOUR_PROJECT.supabase.co
+DATABASE_URL=postgresql://USER:PASSWORD@HOST:5432/postgres

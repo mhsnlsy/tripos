@@ -1,0 +1,16 @@
+node_modules
+.turbo
+.next
+dist
+.expo
+.wrangler
+.env
+.env.*
+!.env.example
+!.dev.vars.example
+.dev.vars
+*.tsbuildinfo
+next-env.d.ts
+apps/mobile/android
+apps/mobile/ios
+.DS_Store

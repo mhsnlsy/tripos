@@ -1,0 +1,8 @@
+name = "tripos-api"
+main = "src/index.ts"
+compatibility_date = "2026-06-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+APP_ENV = "local"
+# SUPABASE_URL and DATABASE_URL come from .dev.vars locally and Worker secrets when deployed.

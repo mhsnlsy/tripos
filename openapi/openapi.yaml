@@ -17,6 +17,17 @@ tags:
   - name: Collections
   - name: Trips
 paths:
+  /health:
+    get:
+      summary: Liveness and database connectivity
+      operationId: getHealth
+      security: []
+      responses:
+        '200':
+          description: Service health
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
   /shares:
     post:
       tags: [Shares]
@@ -270,6 +281,13 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
   schemas:
+    Health:
+      type: object
+      required: [status, version, database]
+      properties:
+        status: { type: string, enum: [ok, degraded] }
+        version: { type: string }
+        database: { type: string, enum: [ok, unreachable, not_configured] }
     CreateShareRequest:
       type: object
       properties:

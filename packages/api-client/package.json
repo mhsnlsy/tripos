@@ -1,0 +1,7 @@
+{
+  "name": "@tripos/api-client", "version": "0.0.0", "private": true, "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": { "typecheck": "tsc", "test": "vitest run" },
+  "dependencies": { "@tripos/shared-types": "workspace:*", "openapi-fetch": "^0.15.0" },
+  "devDependencies": { "vitest": "^4.0.0" }
+}

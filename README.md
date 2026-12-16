@@ -1,33 +1,57 @@
-# TripOS Starter Kit
+# TripOS
 
-This is the initial implementation package for TripOS. It contains product scope, technical architecture, a Supabase/PostgreSQL schema migration, OpenAPI contracts, environment variable names, Sprint 01 acceptance criteria and Claude Code instructions.
+Your entire trip. One intelligent system.
 
-## Important
+## Layout
 
-This package is a specification and backend contract starter, not a complete runnable application. It does not contain platform signing credentials, production secrets, paid provider credentials or a tested iOS/Android share extension.
+- `apps/api` Cloudflare Worker (Hono)
+- `apps/web` Next.js
+- `apps/mobile` Expo + Expo Router
+- `packages/*` shared types, Zod validation, API client, design tokens, config
+- `database/` migrations and database tests
+- `docs/` PRD, architecture, API, database, roadmap
 
-## Contents
+## Setup
 
-- `CLAUDE.md` — instructions for the coding agent
-- `docs/PRODUCT_SCOPE.md` — MVP scope and locked product decisions
-- `docs/ARCHITECTURE.md` — system boundaries and processing flow
-- `database/migrations/0001_initial.sql` — initial Supabase schema and RLS policies
-- `openapi/openapi.yaml` — versioned REST API contract
-- `.env.example` — required environment variable names
-- `backlog/SPRINT_01.md` — first sprint tasks and acceptance criteria
+Node 22 and pnpm 10.
 
-## Suggested order
+```sh
+pnpm install
+pnpm lint && pnpm typecheck && pnpm test && pnpm build
+pnpm dev
+```
 
-1. Create separate development Supabase and Cloudflare environments.
-2. Review and apply the SQL migration to the development database only.
-3. Validate the OpenAPI document.
-4. Give the repository and this package to Claude Code.
-5. Implement Sprint 01 and run tests before starting native share integration.
+## Environment variables
 
-## Configuration notes
+See `.env.example` for the full list. Sprint 01 reads only two, both server-side:
 
-- Never commit real values from `.env`.
-- Keep Supabase service role and AI/Places API credentials in Worker secrets only.
-- The R2 bucket must be private by default.
-- Confirm the installed PostGIS extension schema in the target Supabase project before applying the migration.
-- The migration enables `pg_trgm` before creating the trigram index. Confirm that your Supabase project permits extensions in the `extensions` schema.
+- `SUPABASE_URL`: needed for token verification (protected routes return 503 without it)
+- `DATABASE_URL`: optional, used by `/v1/health`
+
+Locally, copy `apps/api/.dev.vars.example` to `apps/api/.dev.vars`.
+
+## Status after Sprint 01
+
+Verified (2026-12-16):
+
+- lint, typecheck, unit tests, OpenAPI validation
+- web production build; all five routes return 200
+- mobile Android JS bundle builds; shell renders in a browser via react-native-web
+- Worker boots locally and `/v1/health` reaches PostgreSQL
+- migrations and RLS assertions on local PostgreSQL 16 + PostGIS
+
+Not verified:
+
+- mobile app on an Android device/emulator or iOS simulator
+- migrations on a hosted Supabase project
+- token verification against a real Supabase project (tested with locally generated keys)
+- any deployment
+
+Not built yet: sign-in, share intake persistence, analysis, places, collections, map, trips.
+
+## Manual test steps
+
+1. `pnpm dev`, open the web app: five nav items work, "Find places" is disabled with a not-connected note.
+2. `curl http://127.0.0.1:8787/v1/health` returns JSON with `status`.
+3. `curl -X POST http://127.0.0.1:8787/v1/shares` returns a 401 JSON error.
+4. In `apps/mobile`, `pnpm android` on a machine with the Android SDK: five tabs open.

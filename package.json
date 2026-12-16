@@ -1,0 +1,23 @@
+{
+  "name": "tripos",
+  "private": true,
+  "packageManager": "pnpm@10.28.0",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "dev": "turbo dev",
+    "build": "turbo build",
+    "lint": "eslint .",
+    "typecheck": "turbo typecheck",
+    "test": "turbo test",
+    "test:db": "bash database/tests/run.sh",
+    "openapi:check": "redocly lint openapi/openapi.yaml --extends=minimal"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.0",
+    "@redocly/cli": "^2.0.0",
+    "eslint": "^9.39.0",
+    "turbo": "^2.11.0",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.46.0"
+  }
+}

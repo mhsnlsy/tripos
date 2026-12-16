@@ -1,0 +1,18 @@
+# Database
+
+Migrations are in `database/migrations`, applied in filename order.
+
+- `0001_initial.sql`: the starter kit schema, unmodified.
+- `0002_fix_media_ownership_and_timestamps.sql`: fixes two defects found by running 0001:
+  1. `collections.cover_media_id` / `trips.cover_media_id` could reference another user's `media_assets` row (FK checks bypass RLS). Now a composite FK on `(cover_media_id, user_id)`.
+  2. `timezone('utc', now())` assigned to `timestamptz` shifts values by the session offset (3 hours in Europe/Istanbul). Now plain `now()`.
+
+## Testing
+
+`pnpm test:db` creates a throwaway database on a local PostgreSQL 15+ with PostGIS, applies a minimal stub of Supabase's `auth` schema and all migrations, then runs `database/tests/10_assertions.sql`. It has not been applied to a hosted Supabase project yet.
+
+## Rollback notes
+
+- 0002 before commit of real data: reversible by restoring the two single-column FKs and old defaults. Its cleanup `UPDATE`s null out any cross-user cover references; that step is not reversible.
+- 0001: rolling back means dropping the tables. **That destroys user data and is not a safe rollback.** On a disposable dev project, reset the project instead.
+- Timestamps written before 0002 by a non-UTC session stay shifted; 0002 does not rewrite history.

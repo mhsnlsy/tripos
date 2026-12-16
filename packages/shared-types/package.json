@@ -1,0 +1,10 @@
+{
+  "name": "@tripos/shared-types", "version": "0.0.0", "private": true, "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": {
+    "generate": "openapi-typescript ../../openapi/openapi.yaml -o src/generated.ts",
+    "typecheck": "tsc",
+    "test": "openapi-typescript ../../openapi/openapi.yaml -o /tmp/tripos-openapi-check.ts && diff -u src/generated.ts /tmp/tripos-openapi-check.ts"
+  },
+  "devDependencies": { "openapi-typescript": "^7.10.0" }
+}
