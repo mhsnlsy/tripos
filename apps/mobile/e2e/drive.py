@@ -62,6 +62,18 @@ def type_into(desc, value):
     adb("shell", "input", "text", value.replace(" ", "%s"))
     time.sleep(0.4)
 
+def swipe(up=True):
+    w, h = map(int, re.search(r"(\d+)x(\d+)", adb("shell", "wm", "size")).groups())
+    a, b = (int(h * 0.75), int(h * 0.30)) if up else (int(h * 0.30), int(h * 0.75))
+    adb("shell", "input", "swipe", str(w // 2), str(a), str(w // 2), str(b), "300"); time.sleep(0.8)
+
+def scroll_to(text, tries=4):
+    """Scrolls down until text is on screen; the composer can push lower sections below the fold."""
+    for _ in range(tries):
+        if next(nodes(dump(), text=text), None) is not None: return
+        swipe(up=True)
+    find(text=text)
+
 def hide_keyboard():
     if "mInputShown=true" in adb("shell", "dumpsys", "input_method"):
         adb("shell", "input", "keyevent", "4"); time.sleep(0.6)
@@ -99,7 +111,9 @@ def main():
     tap(desc="Sign in", last=True)  # the form also has a "Sign in" segment above its button
     find(desc="Sign out", timeout=40); find(text="e2e@tripos.test"); shot("settings")
 
-    tab("Home"); find(text="Recent finds"); find(text="Nothing here yet"); shot("home")
+    tab("Home")
+    scroll_to("Recent finds"); find(text="Nothing here yet"); shot("home")
+    swipe(up=False); swipe(up=False)
     tap(text="Breakfast in Karaköy"); tap(desc="Find places")
     find(text="2 places found", timeout=40); find(text="Namlı Gurme"); shot("analysis")
     tap(desc="Save all"); find(text="Save 2 places to"); tap(text="Saved")
