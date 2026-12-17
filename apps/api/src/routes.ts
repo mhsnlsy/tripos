@@ -214,6 +214,20 @@ export function mountRoutes(app: Hono<AppEnv>, deps: RouteDeps) {
     await rpc(c)("add_trip_place", { p_day: id(c), p_place: b.placeId });
     return c.body(null, 204);
   });
+  app.put("/trip-days/:id/order", async (c) => {
+    const b = await body(c, z.object({ itemIds: z.array(z.uuid()).min(1).max(200) }));
+    await rpc(c)("order_trip_day", { p_day: id(c), p_items: b.itemIds });
+    return c.body(null, 204);
+  });
+  app.patch("/trip-items/:id/plan", async (c) => {
+    const b = await body(c, z.object({
+      startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use a 24-hour time like 09:30").nullable(),
+      minutes: z.number().int().min(5).max(1440).nullable(),
+      dayId: z.uuid().nullish(),
+    }));
+    await rpc(c)("plan_trip_place", { p_item: id(c), p_start: b.startTime, p_minutes: b.minutes, p_day: b.dayId ?? null });
+    return c.body(null, 204);
+  });
   app.patch("/trip-items/:id", async (c) => {
     const b = await body(c, z.object({ action: z.enum(["up", "down", "remove", "note"]), note: optional(1000) }));
     await rpc(c)("edit_trip_place", { p_item: id(c), p_action: b.action, p_note: b.note });

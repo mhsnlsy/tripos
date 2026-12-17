@@ -9,13 +9,22 @@ import { PlaceSearch } from "../../components/place-search";
 import { ShareButton, ShareSheet } from "../../components/share-sheet";
 import { TripForm, type TripInput } from "../../components/trip-form";
 import {
-  Button, Card, CategoryIcon, EmptyState, ErrorNote, IconButton, LoadingState, Option, Screen, Segmented, Sheet, SignedIn, T, TextField, usePalette,
+  Button, Card, CategoryIcon, Chip, EmptyState, ErrorNote, Field, IconButton, LoadingState, Option, Screen, Segmented, Sheet, SignedIn, T, TextField, usePalette,
 } from "../../components/ui";
 import { api, type Place, type PlaceMatch, type TripDetail } from "../../lib/api";
 import { categoryLabel, dateParts, dateRange, mapsRouteUrl, plural, tripTiming } from "../../lib/format";
+import { bestOrder, distanceLabel, minutesLabel, pathLength } from "../../lib/route";
+
+const LENGTHS: [number | null, string][] = [[null, "No length"], [30, "30 min"], [60, "1 h"], [90, "1 h 30 min"], [120, "2 h"], [180, "3 h"]];
+const isTime = (v: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
+/** Reads "930", "9:30" or "09.30" as 09:30. */
+function normaliseTime(v: string): string {
+  const m = /^(\d{1,2})[:.]?(\d{2})$/.exec(v.trim());
+  return m ? `${m[1]!.padStart(2, "0")}:${m[2]}` : v.trim();
+}
 
 type Item = TripDetail["days"][number]["places"][number];
-type SheetState = "add" | "search" | "edit" | "delete" | "share" | { note: Item } | null;
+type SheetState = "add" | "search" | "edit" | "delete" | "share" | { note: Item } | { plan: Item } | null;
 
 function TripView({ id }: { id: string }) {
   const pal = usePalette();
@@ -28,6 +37,9 @@ function TripView({ id }: { id: string }) {
   const [filter, setFilter] = useState("");
   const [view, setView] = useState<"plan" | "map">("plan");
   const [focus, setFocus] = useState<string | null>(null);
+  const [start, setStart] = useState("");
+  const [length, setLength] = useState<number | null>(null);
+  const [moveTo, setMoveTo] = useState<string | null>(null);
   const close = () => setSheet(null);
   const act = useMutation({
     mutationFn: (fn: () => Promise<unknown>) => fn(),
@@ -54,6 +66,9 @@ function TripView({ id }: { id: string }) {
   const options = (saved.data?.items ?? []).filter((p) => !stops.some((x) => x.id === p.id)
     && (!needle || [p.name, p.city, p.address].some((v) => v?.toLocaleLowerCase().includes(needle))));
   const pins = stops.map((p) => ({ ...p, id: p.itemId }));
+  const walk = pathLength(stops);
+  const better = bestOrder(stops);
+  const planStop = (p: Item) => { setStart(p.startTime ?? ""); setLength(p.minutes ?? null); setMoveTo(null); open({ plan: p }); };
   return (
     <Screen back="Trips" title={t.title} onRefresh={() => void q.refetch()} refreshing={q.isRefetching}
       meta={[t.destination, dateRange(t.startsOn, t.endsOn), timing.state !== "undated" && timing.label].filter(Boolean).join(" · ")}
@@ -85,11 +100,18 @@ function TripView({ id }: { id: string }) {
       {day && (
         <>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-            <T size="title" weight="semibold" style={{ flex: 1 }}>Day {day.number} <T size="label" tone="muted">{plural(stops.length, "stop")}</T></T>
+            <T size="title" weight="semibold" style={{ flex: 1 }}>Day {day.number} <T size="label" tone="muted">{plural(stops.length, "stop")}{walk > 0 ? ` · ${distanceLabel(walk)}` : ""}</T></T>
             {route && <Button label="Directions" icon="navigation" size="sm" variant="secondary" onPress={() => { void Linking.openURL(route); }} />}
             <Button label="Add stop" icon="plus" size="sm" onPress={() => open("add")} />
           </View>
           {!sheet && <ErrorNote error={act.error} />}
+          {better && view === "plan" && (
+            <Card>
+              <T size="label">A different order cuts the straight-line distance from {distanceLabel(walk)} to {distanceLabel(pathLength(better))}.</T>
+              <Button label="Use best order" icon="shuffle" size="sm" variant="secondary" disabled={act.isPending}
+                onPress={() => act.mutate(() => api(`/trip-days/${day.id}/order`, "PUT", { itemIds: better.map((x) => x.itemId) }))} />
+            </Card>
+          )}
           {stops.length > 0 && <Segmented value={view} onChange={setView} options={[["plan", "Plan"], ["map", "Map"]]} />}
           {!stops.length ? (
             <EmptyState icon="calendar" title={`Nothing planned for day ${day.number}`} body="Pick from places you’ve saved, or search for a new one. Stops show up in order on the map." />
@@ -105,6 +127,11 @@ function TripView({ id }: { id: string }) {
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                     <CategoryIcon category={p.category} />
                     <View style={{ flex: 1, minWidth: 0 }}>
+                      {!!(p.startTime || p.minutes) && (
+                        <T size="label" weight="semibold" style={{ color: pal.accent }} onPress={() => planStop(p)}>
+                          {[p.startTime, p.minutes ? minutesLabel(p.minutes) : null].filter(Boolean).join(" · ")}
+                        </T>
+                      )}
                       <T weight="semibold" onPress={() => router.push(`/place/${p.id}`)}>{p.name}</T>
                       <T size="label" tone="muted" lines={2}>{categoryLabel[p.category] ?? "Place"}{p.address ? ` · ${p.address}` : ""}</T>
                     </View>
@@ -113,6 +140,7 @@ function TripView({ id }: { id: string }) {
                   <View style={{ flexDirection: "row", justifyContent: "flex-end" }}>
                     <IconButton icon="arrow-up" label={`Move ${p.name} up`} disabled={i === 0 || act.isPending} onPress={() => item(p, "up")} />
                     <IconButton icon="arrow-down" label={`Move ${p.name} down`} disabled={i === stops.length - 1 || act.isPending} onPress={() => item(p, "down")} />
+                    <IconButton icon="clock" label={`Time for ${p.name}`} disabled={act.isPending} onPress={() => planStop(p)} />
                     <IconButton icon="file-text" label={`Note for ${p.name}`} onPress={() => { setNote(p.note ?? ""); open({ note: p }); }} />
                     <IconButton icon="x" label={`Remove ${p.name} from this day`} disabled={act.isPending} onPress={() => item(p, "remove")} />
                   </View>
@@ -153,7 +181,35 @@ function TripView({ id }: { id: string }) {
           <ErrorNote error={act.error} />
         </Sheet>
       )}
-      {sheet && typeof sheet === "object" && (
+      {sheet && typeof sheet === "object" && "plan" in sheet && (
+        <Sheet title={sheet.plan.name} onClose={close}>
+          <Field label="Start time">
+            <TextField value={start} onChangeText={setStart} onBlur={() => setStart(normaliseTime(start))} placeholder="09:30"
+              keyboardType="numbers-and-punctuation" maxLength={5} accessibilityLabel="Start time" />
+          </Field>
+          <Field label="How long">
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+              {LENGTHS.map(([n, label]) => <Chip key={label} label={label} selected={length === n} onPress={() => setLength(n)} />)}
+            </View>
+          </Field>
+          {t.days.length > 1 && (
+            <Field label="Day">
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+                {t.days.map((d) => <Chip key={d.id} label={`Day ${d.number}`} selected={(moveTo ?? day?.id) === d.id} onPress={() => setMoveTo(d.id)} />)}
+              </View>
+            </Field>
+          )}
+          {!!start.trim() && !isTime(normaliseTime(start)) && <T size="label" tone="muted">Use a 24-hour time like 09:30.</T>}
+          <Button label="Save" size="lg" block disabled={act.isPending || (!!start.trim() && !isTime(normaliseTime(start)))}
+            onPress={() => {
+              const p = sheet.plan;
+              const time = start.trim() ? normaliseTime(start) : null;
+              act.mutate(() => api(`/trip-items/${p.itemId}/plan`, "PATCH", { startTime: time, minutes: length, dayId: moveTo && moveTo !== day?.id ? moveTo : null }));
+            }} />
+          <ErrorNote error={act.error} />
+        </Sheet>
+      )}
+      {sheet && typeof sheet === "object" && "note" in sheet && (
         <Sheet title={sheet.note.name} onClose={close}>
           <TextField multiline value={note} onChangeText={setNote} maxLength={1000} placeholder="Booked for 20:00, ask for the terrace…" accessibilityLabel="Note" autoFocus />
           <Button label="Save note" size="lg" block disabled={act.isPending} onPress={() => item(sheet.note, "note", note)} />

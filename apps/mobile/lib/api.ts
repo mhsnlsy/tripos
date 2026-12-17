@@ -40,7 +40,7 @@ export interface CollectionDetail { id: string; title: string; description: stri
 export interface Trip { id: string; title: string; destination: string | null; startsOn: string | null; endsOn: string | null; placeCount: number }
 export interface TripDetail {
   id: string; title: string; destination: string | null; startsOn: string | null; endsOn: string | null; notes: string | null;
-  days: { id: string; number: number; date: string | null; places: (Place & { itemId: string })[] }[];
+  days: { id: string; number: number; date: string | null; places: (Place & { itemId: string; startTime?: string | null; minutes?: number | null })[] }[];
 }
 
 export async function api<T = void>(path: string, method = "GET", body?: unknown, headers: Record<string, string> = {}): Promise<T> {

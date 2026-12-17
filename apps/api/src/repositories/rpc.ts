@@ -15,6 +15,7 @@ export function supabaseRpc(url: string, publishableKey: string, accessToken: st
     let code = "";
     try { code = (JSON.parse(body) as { code?: string }).code ?? ""; } catch { /* not JSON */ }
     if (code === "P0002") throw new HttpError(404, "not_found", "Not found");
+    if (code === "23505") throw new HttpError(409, "conflict", "That place is already planned for that day");
     if (code === "22023" || code === "23514" || code === "22P02") throw new HttpError(400, "invalid_request", "That request isn't valid");
     throw new Error(`rpc ${fn} failed: ${res.status} ${body.slice(0, 300)}`);
   };
