@@ -1,0 +1,35 @@
+name: Android signing key
+
+# Run once by hand. Makes the app's own release signing key on GitHub's machine, protects it with the
+# ANDROID_KEY_PASSWORD secret the owner set, and hands back only the encrypted file and the certificate
+# fingerprint. The plain key and the password never leave this job or reach the log.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  key:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - name: Make and encrypt the key
+        env:
+          PW: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          [ "${#PW}" -ge 12 ] || { echo "ANDROID_KEY_PASSWORD is missing or shorter than 12 characters"; exit 1; }
+          work=$(mktemp -d); out=$RUNNER_TEMP/release-key; mkdir -p "$out"
+          keytool -genkeypair -storetype PKCS12 -keystore "$work/release.p12" -alias tripos -keyalg RSA -keysize 4096 \
+            -validity 10000 -dname "CN=TripOS" -storepass:env PW -keypass:env PW > /dev/null 2>&1
+          openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -in "$work/release.p12" -out "$out/release.p12.enc" -pass env:PW
+          keytool -list -v -keystore "$work/release.p12" -alias tripos -storepass:env PW 2>/dev/null \
+            | sed -n 's/^[[:space:]]*SHA256: *//p' > "$out/sha256.txt"
+          # Check the encrypted file opens again with the same password before handing it back.
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in "$out/release.p12.enc" -pass env:PW | cmp - "$work/release.p12"
+          rm -rf "$work"
+          echo "certificate SHA-256: $(cat "$out/sha256.txt")"
+      - uses: actions/upload-artifact@v4
+        with: { name: release-key, path: "${{ runner.temp }}/release-key", retention-days: 1 }
