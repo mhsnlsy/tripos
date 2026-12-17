@@ -106,6 +106,11 @@ def share_video(uri):
     adb("shell", "am", "start", "-a", "android.intent.action.SEND", "-t", "video/mp4", "-d", uri,
         "--eu", "android.intent.extra.STREAM", uri, "--grant-read-uri-permission", "-n", f"{PKG}/.MainActivity")
 
+def fill_sign_in():
+    type_into("Email", "e2e@tripos.test"); type_into("Password", "correct-horse-1"); hide_keyboard()
+    # With "Continue with Google" above the form, the Sign in button can sit below the fold.
+    swipe(up=True)
+
 def tab(name):
     tap(desc=f"{name} tab")
 
@@ -114,8 +119,7 @@ def main():
     find(text="Saw a place online?", timeout=90); time.sleep(2); shot("welcome")
 
     tap(desc="Sign in"); find(text="Sign in to TripOS")
-    type_into("Email", "e2e@tripos.test"); type_into("Password", "correct-horse-1"); hide_keyboard()
-    shot("sign-in")
+    fill_sign_in(); shot("sign-in")
     tap(desc="Sign in", last=True)  # the form also has a "Sign in" segment above its button
     find(desc="Sign out", timeout=40); find(text="e2e@tripos.test"); shot("settings")
 
@@ -158,7 +162,7 @@ def main():
     find(text="Sign in to find these places"); shot("share-signed-out")
     assert not any(r["body"].get("sourceUrl", "").endswith("7300000000000000003") for r in requests("POST", "/v1/shares")), "sent before sign-in"
     tap(desc="Sign in"); find(text="Sign in to TripOS")
-    type_into("Email", "e2e@tripos.test"); type_into("Password", "correct-horse-1"); hide_keyboard()
+    fill_sign_in()
     tap(desc="Sign in", last=True)  # the form also has a "Sign in" segment above its button
     find(text="1 place found", timeout=60); shot("share-after-sign-in")
     assert any(r["body"].get("sourceUrl", "").endswith("7300000000000000003") for r in requests("POST", "/v1/shares")), "pending share not sent"
