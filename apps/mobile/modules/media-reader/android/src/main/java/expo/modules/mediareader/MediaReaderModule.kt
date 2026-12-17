@@ -8,6 +8,7 @@ import android.media.MediaMetadataRetriever
 import android.media.MediaMuxer
 import android.net.Uri
 import android.os.Build
+import android.util.Log
 import com.google.android.gms.common.moduleinstall.ModuleInstall
 import com.google.android.gms.common.moduleinstall.ModuleInstallRequest
 import com.google.android.gms.tasks.Tasks
@@ -45,6 +46,7 @@ class MediaReaderModule : Module() {
     try {
       val installer = ModuleInstall.getClient(context)
       val available = Tasks.await(installer.areModulesAvailable(client), 15, TimeUnit.SECONDS).areModulesAvailable()
+      Log.i(TAG, "text model on phone: $available")
       if (!available) {
         Tasks.await(installer.installModules(ModuleInstallRequest.newBuilder().addApi(client).build()), 30, TimeUnit.SECONDS)
         // The request finishes once the download is queued; wait for the model itself (up to 90 s).
@@ -55,6 +57,7 @@ class MediaReaderModule : Module() {
         }
       }
     } catch (e: Exception) {
+      Log.w(TAG, "text model unavailable", e)
       client.close()
       throw CodedException("TEXT_MODEL_UNAVAILABLE", "The text reader isn't ready on this phone yet", e)
     }
@@ -115,8 +118,10 @@ class MediaReaderModule : Module() {
           } finally {
             recognizer.close()
           }
+          Log.i(TAG, "video ${durationMs} ms: ${lines.size} lines of on-screen text")
         } catch (e: Exception) {
           // Speech can still be read, so a missing text model doesn't stop the whole video.
+          Log.w(TAG, "on-screen text not read", e)
           screenError = e.message ?: e.javaClass.simpleName
         }
         val audio = copyAudio(path)
@@ -245,6 +250,7 @@ class MediaReaderModule : Module() {
   private fun MediaFormat.getIntegerOrNull(key: String): Int? = if (containsKey(key)) getInteger(key) else null
 
   companion object {
+    private const val TAG = "MediaReader"
     private const val MAX_COPY = 500L * 1024 * 1024
     private const val MAX_AUDIO_US = 300L * 1_000_000
   }

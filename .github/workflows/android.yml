@@ -96,7 +96,7 @@ jobs:
         with:
           api-level: 34
           arch: x86_64
-          target: google_apis
+          target: google_apis_playstore  # like a real phone: Play services can fetch the text model
           # The default 2 GB left the emulator dropping frames and the app falling to the background.
           ram-size: 4096M
           cores: 4
