@@ -1,0 +1,130 @@
+import { useState } from "react";
+import { Linking, View } from "react-native";
+import { router, useLocalSearchParams } from "expo-router";
+import { Feather } from "@expo/vector-icons";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { PlaceMap } from "../../components/place-map";
+import { PlaceSearch } from "../../components/place-search";
+import { ShareButton, ShareSheet } from "../../components/share-sheet";
+import {
+  Button, Card, CategoryIcon, EmptyState, ErrorNote, Field, IconButton, LoadingState, Screen, Segmented, Sheet, SignedIn, T, TextField, usePalette,
+} from "../../components/ui";
+import { api, type CollectionDetail, type Place, type PlaceMatch } from "../../lib/api";
+import { categoryLabel, mapsPlaceUrl, plural } from "../../lib/format";
+
+type SheetState = "add" | "edit" | "delete" | "share" | { note: Place } | { remove: Place } | null;
+
+function CollectionView({ id }: { id: string }) {
+  const pal = usePalette();
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ["collection", id], queryFn: () => api<CollectionDetail>(`/collections/${id}`) });
+  const [sheet, setSheet] = useState<SheetState>(null);
+  const [view, setView] = useState<"list" | "map">("list");
+  const [focus, setFocus] = useState<string | null>(null);
+  const [title, setTitle] = useState("");
+  const [text, setText] = useState("");
+  const close = () => setSheet(null);
+  const act = useMutation({
+    mutationFn: (fn: () => Promise<unknown>) => fn(),
+    onSuccess: () => {
+      setSheet(null);
+      for (const k of ["collection", "collections", "places", "home", "trip"]) void qc.invalidateQueries({ queryKey: [k] });
+    },
+  });
+  if (q.isPending) return <Screen back="Collections"><LoadingState /></Screen>;
+  if (q.error) return <Screen back="Collections"><ErrorNote error={q.error} /></Screen>;
+  const c = q.data;
+  const open = (s: SheetState) => { act.reset(); setSheet(s); };
+  const cities = [...new Set(c.places.map((p) => p.city).filter(Boolean))];
+  return (
+    <Screen back="Collections" title={c.title} onRefresh={() => void q.refetch()} refreshing={q.isRefetching}
+      meta={`${plural(c.places.length, "place")}${cities.length ? ` · ${cities.slice(0, 3).join(", ")}${cities.length > 3 ? ` +${cities.length - 3}` : ""}` : ""}`}
+      actions={
+        <>
+          <ShareButton kind="collection" id={c.id} onPress={() => open("share")} />
+          <IconButton bordered icon="edit-2" label="Edit collection" onPress={() => { setTitle(c.title); setText(c.description ?? ""); open("edit"); }} />
+          <IconButton bordered icon="trash-2" label="Delete collection" onPress={() => open("delete")} />
+        </>
+      }>
+      {!!c.description && <T tone="muted">{c.description}</T>}
+      <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
+        {!!c.places.length && <View style={{ flex: 1 }}><Segmented value={view} onChange={setView} options={[["list", "List"], ["map", "Map"]]} /></View>}
+        <Button label="Add place" icon="plus" size="sm" onPress={() => open("add")} />
+      </View>
+      {!c.places.length ? (
+        <EmptyState icon="bookmark" title="Nothing saved here yet" body="Search for a place by name, or save places from a post you share with TripOS." />
+      ) : view === "map" ? (
+        <PlaceMap places={c.places} height={480} focus={focus} onSelect={(pid) => { setFocus(pid); setView("list"); }} />
+      ) : (
+        c.places.map((p) => (
+          <Card key={p.id} focused={focus === p.id}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+              <CategoryIcon category={p.category} large />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <T weight="semibold" onPress={p.latitude !== null ? () => { setFocus(p.id); setView("map"); } : undefined}>{p.name}</T>
+                <T size="label" tone="muted">{categoryLabel[p.category] ?? "Place"}{p.city ? ` · ${p.city}` : ""}</T>
+              </View>
+              <IconButton icon="file-text" label={p.note ? "Edit note" : "Add note"} onPress={() => { setText(p.note ?? ""); open({ note: p }); }} />
+              <IconButton icon="x" label="Remove from collection" onPress={() => open({ remove: p })} />
+            </View>
+            {!!p.address && (
+              <View style={{ flexDirection: "row", gap: 6 }}>
+                <Feather name="map-pin" size={13} color={pal.textMuted} style={{ marginTop: 3 }} />
+                <T size="label" tone="muted" style={{ flex: 1 }}>{p.address}</T>
+              </View>
+            )}
+            {!!p.note && <View style={{ backgroundColor: pal.surfaceMuted, borderRadius: 8, padding: 10 }}><T size="label">{p.note}</T></View>}
+            <Button label="Google Maps" icon="external-link" variant="ghost" size="sm" onPress={() => { void Linking.openURL(mapsPlaceUrl(p)); }} />
+          </Card>
+        ))
+      )}
+      {sheet === "add" && (
+        <Sheet title="Add a place" onClose={close}>
+          <PlaceSearch busy={act.isPending} onPick={(m: PlaceMatch) => act.mutate(() => api("/places", "POST", { place: m, collectionId: id }))} />
+          <ErrorNote error={act.error} />
+        </Sheet>
+      )}
+      {sheet === "edit" && (
+        <Sheet title="Edit collection" onClose={close}>
+          <Field label="Name"><TextField value={title} onChangeText={setTitle} maxLength={80} autoFocus /></Field>
+          <Field label="Description"><TextField value={text} onChangeText={setText} maxLength={1000} placeholder="Optional" /></Field>
+          <Button label="Save" size="lg" block disabled={!title.trim() || act.isPending} onPress={() => act.mutate(() => api(`/collections/${id}`, "PUT", { title: title.trim(), description: text }))} />
+          <ErrorNote error={act.error} />
+        </Sheet>
+      )}
+      {sheet === "share" && <ShareSheet kind="collection" id={c.id} title={c.title} onClose={close} />}
+      {sheet === "delete" && (
+        <Sheet title={`Delete “${c.title}”?`} onClose={close}>
+          <T tone="muted">The collection and its notes will be deleted. This can’t be undone.</T>
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            <Button label="Delete collection" variant="danger" disabled={act.isPending} onPress={() => act.mutate(async () => { await api(`/collections/${id}`, "DELETE"); router.replace("/collections"); })} />
+            <Button label="Keep it" variant="ghost" onPress={close} />
+          </View>
+          <ErrorNote error={act.error} />
+        </Sheet>
+      )}
+      {sheet && typeof sheet === "object" && "note" in sheet && (
+        <Sheet title={sheet.note.name} onClose={close}>
+          <TextField multiline value={text} onChangeText={setText} maxLength={1000} placeholder="What to order, who told you about it, best time to go…" accessibilityLabel="Note" autoFocus />
+          <Button label="Save note" size="lg" block disabled={act.isPending} onPress={() => { const p = sheet.note; act.mutate(() => api(`/collections/${id}/places/${p.id}`, "PATCH", { note: text })); }} />
+          <ErrorNote error={act.error} />
+        </Sheet>
+      )}
+      {sheet && typeof sheet === "object" && "remove" in sheet && (
+        <Sheet title={`Remove ${sheet.remove.name}?`} onClose={close}>
+          <T tone="muted">It leaves this collection, together with its note here.</T>
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            <Button label="Remove" variant="danger" disabled={act.isPending} onPress={() => { const p = sheet.remove; act.mutate(() => api(`/collections/${id}/places/${p.id}`, "DELETE")); }} />
+            <Button label="Keep it" variant="ghost" onPress={close} />
+          </View>
+          <ErrorNote error={act.error} />
+        </Sheet>
+      )}
+    </Screen>
+  );
+}
+
+export default function Page() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  return <SignedIn title="Collection">{id ? <CollectionView id={id} /> : null}</SignedIn>;
+}

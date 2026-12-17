@@ -1,0 +1,33 @@
+import type { ExpoConfig } from "expo/config";
+
+// CI sets GITHUB_RUN_NUMBER, so each Android build installs over the last one.
+const build = Number(process.env.GITHUB_RUN_NUMBER ?? 1);
+
+const config: ExpoConfig = {
+  name: "TripOS",
+  slug: "tripos",
+  version: "0.1.0",
+  scheme: "tripos",
+  orientation: "portrait",
+  userInterfaceStyle: "automatic",
+  icon: "./assets/icon.png",
+  android: {
+    package: "app.tripos.mobile",
+    versionCode: build,
+    adaptiveIcon: { foregroundImage: "./assets/adaptive-icon.png", backgroundColor: "#171717" },
+    // The app needs nothing from the phone beyond the network.
+    blockedPermissions: ["android.permission.RECORD_AUDIO", "android.permission.SYSTEM_ALERT_WINDOW"],
+  },
+  ios: { bundleIdentifier: "app.tripos.mobile", buildNumber: String(build) },
+  web: { bundler: "metro", output: "single" },
+  plugins: [
+    "expo-router",
+    "expo-font",
+    ["expo-splash-screen", { image: "./assets/splash.png", imageWidth: 96, backgroundColor: "#F6F6F4", dark: { backgroundColor: "#0D0D0E" } }],
+    "./plugins/with-share-intent",
+    "./plugins/with-local-cleartext",
+    "./plugins/with-abi-splits",
+  ],
+};
+
+export default config;

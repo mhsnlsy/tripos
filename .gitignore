@@ -15,3 +15,6 @@ next-env.d.ts
 apps/mobile/android
 apps/mobile/ios
 .DS_Store
+
+__pycache__/
+*.pyc

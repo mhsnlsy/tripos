@@ -1,0 +1,156 @@
+"""Drives the TripOS Android app on an emulator against mock-server.mjs and saves a screenshot per step.
+
+Usage: python3 drive.py <screenshot dir> <mock request log>
+Exits non-zero with a screenshot and a UI dump named fail-* when a step does not behave as expected.
+"""
+import json, re, subprocess, sys, time, xml.etree.ElementTree as ET
+from pathlib import Path
+
+OUT = Path(sys.argv[1]); OUT.mkdir(parents=True, exist_ok=True)
+LOG = Path(sys.argv[2])
+PKG = "app.tripos.mobile"
+step_no = 0
+
+def adb(*args, check=True):
+    return subprocess.run(["adb", *args], capture_output=True, text=True, check=check, timeout=60).stdout
+
+def dump():
+    for _ in range(6):
+        out = subprocess.run(["adb", "exec-out", "uiautomator", "dump", "/dev/tty"], capture_output=True, text=True, timeout=60).stdout
+        m = re.search(r"<\?xml.*</hierarchy>", out, re.S)
+        if m: return ET.fromstring(m.group(0))
+        time.sleep(1)
+    raise RuntimeError("uiautomator dump failed")
+
+def nodes(root, text=None, desc=None, contains=False):
+    for n in root.iter("node"):
+        t, d = n.get("text", ""), n.get("content-desc", "")
+        if text is not None and (text in t if contains else t == text): yield n
+        elif desc is not None and (desc in d if contains else d == desc): yield n
+
+def center(n):
+    x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
+    return (x1 + x2) // 2, (y1 + y2) // 2
+
+def find(text=None, desc=None, contains=False, timeout=25, last=False):
+    end = time.time() + timeout
+    while time.time() < end:
+        found = list(nodes(dump(), text, desc, contains))
+        hit = (found[-1] if last else found[0]) if found else None
+        if hit is not None: return hit
+        time.sleep(1)
+    focus = re.search(r"mCurrentFocus=.*", adb("shell", "dumpsys", "window", check=False))
+    where = focus.group(0) if focus else "unknown"
+    if PKG not in where: where = "APP NOT IN FOREGROUND: " + where
+    raise AssertionError(f"not on screen: text={text!r} desc={desc!r} ({where})")
+
+def gone(text=None, desc=None, timeout=20):
+    end = time.time() + timeout
+    while time.time() < end:
+        if next(nodes(dump(), text, desc), None) is None: return
+        time.sleep(1)
+    raise AssertionError(f"still on screen: text={text!r} desc={desc!r}")
+
+def tap(text=None, desc=None, contains=False, timeout=25, last=False):
+    x, y = center(find(text, desc, contains, timeout, last))
+    adb("shell", "input", "tap", str(x), str(y)); time.sleep(0.8)
+
+def type_into(desc, value):
+    # With the keyboard up the form can still be moving, and a tap from a stale dump lands on the field above.
+    hide_keyboard()
+    tap(desc=desc); time.sleep(0.6)
+    adb("shell", "input", "text", value.replace(" ", "%s"))
+    time.sleep(0.4)
+
+def hide_keyboard():
+    if "mInputShown=true" in adb("shell", "dumpsys", "input_method"):
+        adb("shell", "input", "keyevent", "4"); time.sleep(0.6)
+
+def shot(name):
+    global step_no
+    step_no += 1
+    path = OUT / f"{step_no:02d}-{name}.png"
+    path.write_bytes(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True, timeout=60).stdout)
+    print("screenshot", path.name, flush=True)
+
+def requests(method, path):
+    rows = [json.loads(l) for l in LOG.read_text().splitlines() if l.strip()] if LOG.exists() else []
+    return [r for r in rows if r["method"] == method and r["path"] == path]
+
+def share(text, cold=False):
+    if cold: adb("shell", "am", "force-stop", PKG); time.sleep(1)
+    adb("shell", "am", "start", "-a", "android.intent.action.SEND", "-t", "text/plain", "--es", "android.intent.extra.TEXT", f"'{text}'", "-n", f"{PKG}/.MainActivity")
+
+def tab(name):
+    tap(desc=f"{name} tab")
+
+def main():
+    adb("shell", "am", "start", "-n", f"{PKG}/.MainActivity")
+    find(text="Saw a place online?", timeout=90); time.sleep(2); shot("welcome")
+
+    tap(desc="Sign in"); find(text="Sign in to TripOS")
+    type_into("Email", "e2e@tripos.test"); type_into("Password", "correct-horse-1"); hide_keyboard()
+    shot("sign-in")
+    tap(desc="Sign in", last=True)  # the form also has a "Sign in" segment above its button
+    find(desc="Sign out", timeout=40); find(text="e2e@tripos.test"); shot("settings")
+
+    tab("Home"); find(text="Recent finds"); find(text="Nothing here yet"); shot("home")
+    tap(text="Breakfast in Karaköy"); tap(desc="Find places")
+    find(text="2 places found", timeout=40); find(text="Namlı Gurme"); shot("analysis")
+    tap(desc="Save all"); find(text="Save 2 places to"); tap(text="Saved")
+    gone(desc="Save all"); time.sleep(1); shot("saved")
+    assert len(requests("POST", "/v1/shares")) == 1, "composer did not create a share"
+
+    tap(desc="Back"); tab("Collections"); tap(text="Saved"); find(text="Karaköy Güllüoğlu"); shot("collection")
+    tap(desc="Share collection"); find(text="Anyone with the link can view"); tap(desc="Link sharing")
+    find(text="/s/e2eShareToken", contains=True); shot("share-link")
+    tap(desc="Close"); time.sleep(1)
+    tap(desc="Back")  # the collection page sits above the tabs
+
+    tab("Map"); find(desc="Filter places"); time.sleep(8); shot("map")
+
+    tab("Trips"); tap(desc="New"); find(text="New trip")
+    type_into("Trip name", "Istanbul weekend"); type_into("Destination", "Istanbul"); hide_keyboard()
+    tap(desc="Create trip"); find(text="Istanbul weekend"); find(text="Day 1")
+    tap(desc="Add stop"); tap(text="Namlı Gurme"); find(text="1 stop", contains=True); time.sleep(1); shot("trip")
+
+    # Share menu, app already open: the link arrives through onNewIntent.
+    share("Look at this https://www.tiktok.com/@istanbul/video/7300000000000000001")
+    find(text="1 place found", timeout=40); find(text="TikTok", contains=True); shot("share-while-open")
+    assert any(r["body"].get("sourceUrl", "").endswith("7300000000000000001") for r in requests("POST", "/v1/shares")), "warm share not sent"
+
+    # Share menu, app closed: the link arrives as the launch intent.
+    share("https://www.tiktok.com/@istanbul/video/7300000000000000002", cold=True)
+    find(text="1 place found", timeout=60); shot("share-from-cold")
+    assert any(r["body"].get("sourceUrl", "").endswith("7300000000000000002") for r in requests("POST", "/v1/shares")), "cold share not sent"
+
+    # Share while signed out: it waits, then goes through after sign-in.
+    adb("shell", "input", "keyevent", "4"); time.sleep(1)
+    tab("Settings"); tap(desc="Sign out"); find(text="Sign in to TripOS")
+    share("https://www.tiktok.com/@istanbul/video/7300000000000000003")
+    find(text="Sign in to find these places"); shot("share-signed-out")
+    assert not any(r["body"].get("sourceUrl", "").endswith("7300000000000000003") for r in requests("POST", "/v1/shares")), "sent before sign-in"
+    tap(desc="Sign in"); find(text="Sign in to TripOS")
+    type_into("Email", "e2e@tripos.test"); type_into("Password", "correct-horse-1"); hide_keyboard()
+    tap(desc="Sign in", last=True)  # the form also has a "Sign in" segment above its button
+    find(text="1 place found", timeout=60); shot("share-after-sign-in")
+    assert any(r["body"].get("sourceUrl", "").endswith("7300000000000000003") for r in requests("POST", "/v1/shares")), "pending share not sent"
+    assert all(r["auth"] for r in requests("POST", "/v1/shares")), "a share went out without a session"
+    print("E2E PASSED", flush=True)
+
+try:
+    main()
+except Exception as e:
+    print("E2E FAILED:", e, flush=True)
+    try:
+        root = dump()
+        seen = [n.get("text") or n.get("content-desc") for n in root.iter("node") if n.get("text") or n.get("content-desc")]
+        print("ON SCREEN:", " | ".join(seen)[:3000], flush=True)
+    except Exception as err:
+        print("could not read the screen:", err, flush=True)
+    try:
+        shot("fail")
+        (OUT / "fail-ui.xml").write_text(subprocess.run(["adb", "exec-out", "uiautomator", "dump", "/dev/tty"], capture_output=True, text=True).stdout)
+    except Exception:
+        pass
+    sys.exit(1)

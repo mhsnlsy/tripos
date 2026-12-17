@@ -1,0 +1,68 @@
+import { useRef, useState } from "react";
+import { View } from "react-native";
+import { router } from "expo-router";
+import { Feather } from "@expo/vector-icons";
+import * as Clipboard from "expo-clipboard";
+import { randomUUID } from "expo-crypto";
+import { useMutation } from "@tanstack/react-query";
+import { radius } from "@tripos/design-system";
+import { createShare, parseShared } from "../lib/api";
+import { detectPlatform, platformName } from "../lib/format";
+import { Button, Chip, ErrorNote, T, TextField, usePalette } from "./ui";
+
+export const EXAMPLES = [
+  { label: "Breakfast in Karaköy", text: "Best breakfast in Karaköy: Namlı Gurme for the spread, then baklava at Karaköy Güllüoğlu." },
+  { label: "A friend’s Lisbon tips", text: "Lisbon tips from Ana: Time Out Market for lunch, sunset at Miradouro da Senhora do Monte, pastéis at Manteigaria." },
+  { label: "Kyoto morning", text: "Get to Fushimi Inari before 7, then walk down to Vermillion Cafe." },
+];
+
+/** Same content => same key, so a retry after a dropped response cannot create a second job. */
+export function useSendShare(onDone?: () => void, { replace = false }: { replace?: boolean } = {}) {
+  const attempt = useRef<{ value: string; key: string } | null>(null);
+  return useMutation({
+    mutationFn: (raw: string) => {
+      if (attempt.current?.value !== raw) attempt.current = { value: raw, key: randomUUID() };
+      return createShare(parseShared(raw), attempt.current.key);
+    },
+    onSuccess: (id) => {
+      onDone?.();
+      // From the share screen, swap it for the results so Back leads Home, not to a finished "Sending…" page.
+      if (replace) router.replace(`/analysis/${id}`);
+      else router.push(`/analysis/${id}`);
+    },
+  });
+}
+
+/** The paste box: a link, a caption or a friend's notes go in, places come out. */
+export function Composer({ examples, autoFocus }: { examples?: boolean; autoFocus?: boolean }) {
+  const c = usePalette();
+  const [value, setValue] = useState("");
+  const send = useSendShare(() => setValue(""));
+  const kind = detectPlatform(value);
+  const submit = () => { if (value.trim() && !send.isPending) send.mutate(value.trim()); };
+  const paste = async () => { const t = await Clipboard.getStringAsync().catch(() => ""); if (t) setValue(t); };
+  return (
+    <View style={{ gap: 10 }}>
+      <View style={{ borderRadius: radius.lg, borderWidth: 1, borderColor: c.borderStrong, backgroundColor: c.surface, padding: 6, gap: 6 }}>
+        <TextField multiline value={value} onChangeText={setValue} maxLength={10000} editable={!send.isPending} autoFocus={autoFocus}
+          placeholder="Paste a TikTok, Instagram or YouTube link, an article, or a list of places" accessibilityLabel="Link or text to find places in"
+          style={{ borderWidth: 0, minHeight: 72, backgroundColor: "transparent", paddingHorizontal: 10 }} />
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 6, paddingBottom: 4 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 5, flex: 1 }}>
+            <Feather name={kind === "text" ? "file-text" : "link-2"} size={13} color={kind ? c.accent : c.textFaint} />
+            <T size="label" tone={kind ? "accent" : "faint"}>{kind ? platformName[kind] ?? "Web link" : "Link or text"}</T>
+          </View>
+          {!value && <Button label="Paste" icon="clipboard" size="sm" variant="ghost" onPress={() => { void paste(); }} />}
+          <Button label={send.isPending ? "Sending…" : "Find places"} icon="arrow-up" size="sm" disabled={!value.trim()} busy={send.isPending} onPress={submit} />
+        </View>
+      </View>
+      <ErrorNote error={send.error} />
+      {examples && !value && (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
+          <T size="label" tone="muted">Try one:</T>
+          {EXAMPLES.map((x) => <Chip key={x.label} label={x.label} onPress={() => setValue(x.text)} />)}
+        </View>
+      )}
+    </View>
+  );
+}

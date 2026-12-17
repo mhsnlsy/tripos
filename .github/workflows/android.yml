@@ -1,0 +1,139 @@
+name: Android
+
+on:
+  push:
+    branches: [main]
+    paths: ["apps/mobile/**", "packages/**", "pnpm-lock.yaml", ".github/workflows/android.yml"]
+  pull_request:
+    paths: ["apps/mobile/**", "packages/**", "pnpm-lock.yaml", ".github/workflows/android.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write # only to prove to the upload-apk function that this is main's build
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ARCHS: arm64-v8a,x86_64
+  PUBLIC_APK: https://mmeiojixawycljfipney.supabase.co/storage/v1/object/public/downloads/android/TripOS.apk
+  SUPABASE_FUNCTIONS: https://mmeiojixawycljfipney.supabase.co/functions/v1
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      # The runner image ships ~14 GB free; the native build plus an emulator
+      # system image needs more, so drop toolchains this job never uses.
+      - name: Free disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost \
+            /opt/hostedtoolcache/CodeQL /usr/local/share/powershell /usr/share/swift /usr/local/julia* || true
+          sudo docker image prune --all --force > /dev/null 2>&1 || true
+          df -h /
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: pnpm install --frozen-lockfile
+      - name: Typecheck and lint
+        run: pnpm --filter @tripos/mobile typecheck && pnpm lint
+
+      - name: Generate the Android project
+        working-directory: apps/mobile
+        run: npx expo prebuild --platform android --no-install
+
+      - name: Build the release APKs
+        working-directory: apps/mobile/android
+        run: ./gradlew :app:assembleRelease -PreactNativeArchitectures=$ARCHS --no-daemon
+      - name: Keep the real APKs
+        run: |
+          mkdir -p dist
+          ls -la apps/mobile/android/app/build/outputs/apk/release/
+          cp apps/mobile/android/app/build/outputs/apk/release/app-arm64-v8a-release.apk dist/TripOS.apk
+          cp apps/mobile/android/app/build/outputs/apk/release/app-x86_64-release.apk dist/TripOS-x86_64.apk
+          ls -la dist
+          size=$(stat -c %s dist/TripOS.apk); echo "phone APK: $size bytes"
+          [ "$size" -lt 52428800 ] || { echo "APK is over the 50 MB download limit"; exit 1; }
+          unzip -p dist/TripOS.apk assets/index.android.bundle | grep -aq "tripos.muhsinulusoy.dev" || { echo "real APK doesn't point at the live API"; exit 1; }
+          if unzip -p dist/TripOS.apk assets/index.android.bundle | grep -aq "127.0.0.1:8787"; then echo "real APK points at the mock"; exit 1; fi
+
+      - name: Build the test APK (same app, API pointed at a local mock server)
+        working-directory: apps/mobile/android
+        env:
+          EXPO_PUBLIC_API_URL: http://127.0.0.1:8787/v1
+          EXPO_PUBLIC_SUPABASE_URL: http://127.0.0.1:8787
+        run: |
+          rm -rf /tmp/metro-* ../node_modules/.cache ../.expo
+          ./gradlew :app:createBundleReleaseJsAndAssets --rerun :app:assembleRelease -PreactNativeArchitectures=$ARCHS --no-daemon
+          cp app/build/outputs/apk/release/app-x86_64-release.apk ../../../dist/TripOS-e2e.apk
+          unzip -p ../../../dist/TripOS-e2e.apk assets/index.android.bundle | grep -aq "127.0.0.1:8787" || { echo "test APK doesn't point at the mock"; exit 1; }
+
+      - name: Drop native build leftovers before the emulator
+        run: |
+          rm -rf apps/mobile/android/app/.cxx apps/mobile/android/app/build/intermediates \
+            apps/mobile/android/build node_modules/react-native/ReactAndroid/build
+          df -h /
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: End-to-end test on an Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          # The default 2 GB left the emulator dropping frames and the app falling to the background.
+          ram-size: 4096M
+          cores: 4
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: bash apps/mobile/e2e/run.sh dist/TripOS-x86_64.apk dist/TripOS-e2e.apk e2e-screens
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: e2e-screens, path: e2e-screens, if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        with: { name: apk, path: dist/TripOS.apk }
+
+      - name: Publish the APK to the download link
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          set -euo pipefail
+          oidc=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=tripos-apk-upload" | jq -r .value)
+          upload() { # path, file, content type
+            url=$(curl -sSf -X POST "$SUPABASE_FUNCTIONS/upload-apk" -H "x-github-oidc: $oidc" -H "content-type: application/json" -d "{\"path\":\"$1\"}" | jq -r .signedUrl)
+            curl -sSf -X PUT "$url" -H "content-type: $3" -H "x-upsert: true" -H "cache-control: max-age=60" --data-binary "@$2" > /dev/null
+          }
+          upload android/TripOS.apk dist/TripOS.apk application/vnd.android.package-archive
+          jq -n --arg sha "$GITHUB_SHA" --argjson code "$GITHUB_RUN_NUMBER" --arg at "$(date -u +%FT%TZ)" --arg sha256 "$(sha256sum dist/TripOS.apk | cut -d' ' -f1)" \
+            '{versionCode:$code, commit:$sha, builtAt:$at, sha256:$sha256}' > dist/version.json
+          upload android/version.json dist/version.json application/json
+      - name: Check the download link serves this build
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          set -euo pipefail
+          want=$(sha256sum dist/TripOS.apk | cut -d' ' -f1)
+          for i in $(seq 1 10); do
+            curl -sSfL "$PUBLIC_APK?v=$GITHUB_RUN_NUMBER" -o /tmp/got.apk && [ "$(sha256sum /tmp/got.apk | cut -d' ' -f1)" = "$want" ] && { echo "storage link OK"; break; }
+            [ "$i" = 10 ] && { echo "storage link doesn't serve this build"; exit 1; }
+            sleep 15
+          done
+          # The short link on the website comes with the Pages deploy of the same commit, which can take a few minutes.
+          for i in $(seq 1 40); do
+            loc=$(curl -sS -o /dev/null -w '%{redirect_url}' https://tripos.muhsinulusoy.dev/android || true)
+            if [ "${loc%%\?*}" = "$PUBLIC_APK" ]; then
+              curl -sSfL https://tripos.muhsinulusoy.dev/android -o /tmp/short.apk
+              [ "$(sha256sum /tmp/short.apk | cut -d' ' -f1)" = "$want" ] && { echo "short link OK"; exit 0; }
+            fi
+            sleep 15
+          done
+          echo "https://tripos.muhsinulusoy.dev/android doesn't lead to this build"; exit 1
