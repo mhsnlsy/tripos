@@ -13,4 +13,4 @@ export function LegalPage({ title, updated, children }: { title: string; updated
   );
 }
 
-export const CONTACT_EMAIL = "destek@muhsinulusoy.dev";
+export const CONTACT_EMAIL = "support@muhsinulusoy.dev";
