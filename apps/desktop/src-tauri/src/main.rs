@@ -5,6 +5,11 @@
 use tauri::{WebviewUrl, WebviewWindowBuilder};
 
 const HOME: &str = "https://tripos.muhsinulusoy.dev/";
+// Safari's own user agent plus a marker, so the site can tell it is inside the Mac app.
+const USER_AGENT: &str = concat!(
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15 TripOSDesktop/",
+    env!("CARGO_PKG_VERSION")
+);
 
 fn stays_in_app(url: &tauri::Url) -> bool {
     match url.scheme() {
@@ -24,6 +29,7 @@ fn main() {
         .setup(|app| {
             WebviewWindowBuilder::new(app, "main", WebviewUrl::External(HOME.parse()?))
                 .title("TripOS")
+                .user_agent(USER_AGENT)
                 .inner_size(1240.0, 820.0)
                 .min_inner_size(720.0, 560.0)
                 .on_navigation(|url| {
