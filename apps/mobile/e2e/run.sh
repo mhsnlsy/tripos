@@ -37,10 +37,31 @@ curl -sf http://127.0.0.1:8787/__ping || { echo "mock server did not start"; cat
 adb reverse tcp:8787 tcp:8787
 adb reverse --list
 adb install -r "$E2E_APK"
+
+# 3. A short clip like a reel: a place name on screen and an audio track, put in the emulator's gallery.
+VIDEO_URI=""
+FONT=$(fc-match -f '%{file}' 'DejaVu Sans:bold' 2>/dev/null || true)
+if command -v ffmpeg > /dev/null && [ -n "$FONT" ]; then
+  ffmpeg -loglevel error -y -f lavfi -i "color=c=black:s=720x1280:d=6" -f lavfi -i "sine=frequency=440:duration=6" \
+    -vf "drawtext=fontfile=$FONT:text='Galata Tower':fontcolor=white:fontsize=96:x=(w-text_w)/2:y=(h-text_h)/2" \
+    -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest /tmp/galata.mp4
+  adb push /tmp/galata.mp4 /sdcard/Movies/galata.mp4 > /dev/null
+  adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Movies/galata.mp4 > /dev/null
+  for i in $(seq 1 20); do
+    ID=$(adb shell content query --uri content://media/external/video/media --projection _id --where "_display_name=\'galata.mp4\'" | grep -o '_id=[0-9]*' | head -1 | cut -d= -f2)
+    [ -n "$ID" ] && { VIDEO_URI="content://media/external/video/media/$ID"; break; }
+    sleep 1
+  done
+  echo "test video: ${VIDEO_URI:-not in the gallery}"
+  [ -n "$VIDEO_URI" ] || { echo "the test video did not reach the gallery"; exit 1; }
+else
+  echo "ffmpeg or a font is missing, so the video share test cannot run"; exit 1
+fi
+
 status=0
-python3 apps/mobile/e2e/drive.py "$OUT" /tmp/mock.log || status=$?
+python3 apps/mobile/e2e/drive.py "$OUT" /tmp/mock.log "$VIDEO_URI" || status=$?
 cp /tmp/mock.log "$OUT/mock-requests.log" || true
-adb logcat -d | grep -E "ReactNativeJS|AndroidRuntime|ShareIntent|NetworkSecurity|cleartext|ActivityManager.*(tripos|ANR|crash)" \
+adb logcat -d | grep -E "ReactNativeJS|AndroidRuntime|ShareIntent|MediaReader|NetworkSecurity|cleartext|ActivityManager.*(tripos|ANR|crash)" \
   | grep -vE "uiautomator|RuntimeInit|default boot image|lock profiling|Shutting down VM" | tail -300 > "$OUT/logcat.txt" || true
 if [ "$status" != 0 ]; then
   # Artifacts aren't always reachable, so put what explains a failure in the job log too.

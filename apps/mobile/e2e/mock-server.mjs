@@ -45,6 +45,8 @@ const tripDetail = (t) => ({ ...t, days: t.days.map((d) => ({ id: d.id, number: 
 
 const routes = [
   ["GET", /^\/__ping$/, () => [200, { ok: true }]],
+  // The real API sends the audio to a speech model; the mock answers with a fixed transcript.
+  ["POST", /^\/v1\/media\/transcribe$/, () => [200, { text: "We stopped for baklava at Karaköy Güllüoğlu on the way up.", language: "en" }]],
   ["POST", /^\/auth\/v1\/token$/, () => [200, session()]],
   ["GET", /^\/auth\/v1\/user$/, () => [200, user]],
   ["POST", /^\/auth\/v1\/logout$/, () => [204]],
@@ -102,8 +104,12 @@ const routes = [
 
 createServer(async (req, res) => {
   const url = new URL(req.url, "http://127.0.0.1");
-  let raw = ""; for await (const chunk of req) raw += chunk;
-  let body = {}; try { body = raw ? JSON.parse(raw) : {}; } catch { /* form bodies */ }
+  const chunks = []; for await (const chunk of req) chunks.push(chunk);
+  const bytes = Buffer.concat(chunks);
+  const type = req.headers["content-type"] ?? "";
+  let body = {};
+  if (/json/.test(type) || !type) { try { body = bytes.length ? JSON.parse(bytes.toString("utf8")) : {}; } catch { /* form bodies */ } }
+  else body = { contentType: type, bytes: bytes.length, seconds: req.headers["x-audio-seconds"] ?? null };
   const route = routes.find(([m, re]) => m === req.method && re.test(url.pathname));
   const [status, out] = route ? route[2](url.pathname.match(route[1]).slice(1), body, url) : [404, { message: "No mock for this route" }];
   appendFileSync(LOG, JSON.stringify({ method: req.method, path: url.pathname, status, auth: !!req.headers.authorization, body }) + "\n");

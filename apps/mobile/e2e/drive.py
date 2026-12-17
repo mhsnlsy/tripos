@@ -81,6 +81,11 @@ def share(text, cold=False):
     if cold: adb("shell", "am", "force-stop", PKG); time.sleep(1)
     adb("shell", "am", "start", "-a", "android.intent.action.SEND", "-t", "text/plain", "--es", "android.intent.extra.TEXT", f"'{text}'", "-n", f"{PKG}/.MainActivity")
 
+def share_video(uri):
+    # The grant covers the intent's data URI; EXTRA_STREAM names the same URI, which is what a gallery app sends.
+    adb("shell", "am", "start", "-a", "android.intent.action.SEND", "-t", "video/mp4", "-d", uri,
+        "--eu", "android.intent.extra.STREAM", uri, "--grant-read-uri-permission", "-n", f"{PKG}/.MainActivity")
+
 def tab(name):
     tap(desc=f"{name} tab")
 
@@ -136,6 +141,20 @@ def main():
     find(text="1 place found", timeout=60); shot("share-after-sign-in")
     assert any(r["body"].get("sourceUrl", "").endswith("7300000000000000003") for r in requests("POST", "/v1/shares")), "pending share not sent"
     assert all(r["auth"] for r in requests("POST", "/v1/shares")), "a share went out without a session"
+
+    # Share a video file: the phone reads the words on screen, the server turns the speech into text.
+    video = sys.argv[3] if len(sys.argv) > 3 else ""
+    if video:
+        adb("shell", "input", "keyevent", "4"); time.sleep(1)
+        share_video(video)
+        find(text="2 places found", timeout=120); find(text="Galata Tower"); find(text="Karaköy Güllüoğlu"); shot("share-video")
+        audio = requests("POST", "/v1/media/transcribe")
+        assert audio and audio[-1]["auth"] and audio[-1]["body"]["bytes"] > 1000, f"audio not uploaded: {audio}"
+        assert audio[-1]["body"]["contentType"].startswith("audio/"), f"wrong audio type: {audio[-1]}"
+        sent = requests("POST", "/v1/shares")[-1]["body"].get("sharedText", "")
+        assert "[On screen in the video]" in sent and "Galata" in sent, f"screen text missing: {sent!r}"
+        assert "[Said in the video]" in sent and "Güllüoğlu" in sent, f"speech missing: {sent!r}"
+        print("video share text:", sent.replace("\n", " / ")[:400], flush=True)
     print("E2E PASSED", flush=True)
 
 try:

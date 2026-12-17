@@ -24,6 +24,8 @@ const config: ExpoConfig = {
     "expo-router",
     "expo-font",
     ["expo-splash-screen", { image: "./assets/splash.png", imageWidth: 96, backgroundColor: "#F6F6F4", dark: { backgroundColor: "#0D0D0E" } }],
+    // Only the system photo picker is used: no camera, no microphone, no gallery permission.
+    ["expo-image-picker", { cameraPermission: false, microphonePermission: false, photosPermission: false }],
     "./plugins/with-share-intent",
     "./plugins/with-local-cleartext",
     "./plugins/with-abi-splits",
