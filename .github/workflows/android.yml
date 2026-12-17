@@ -17,7 +17,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  ARCHS: arm64-v8a,x86_64
+  # Pull requests only need the emulator's build; main also builds the phone's (arm64) APK it publishes.
+  ARCHS: ${{ github.event_name == 'pull_request' && 'x86_64' || 'arm64-v8a,x86_64' }}
   PUBLIC_APK: https://mmeiojixawycljfipney.supabase.co/storage/v1/object/public/downloads/android/TripOS.apk
   SUPABASE_FUNCTIONS: https://mmeiojixawycljfipney.supabase.co/functions/v1
 
@@ -52,13 +53,15 @@ jobs:
 
       - name: Build the release APKs
         working-directory: apps/mobile/android
-        run: ./gradlew :app:assembleRelease -PreactNativeArchitectures=$ARCHS --no-daemon
+        run: ./gradlew :app:assembleRelease -PreactNativeArchitectures=$ARCHS --no-daemon --build-cache
       - name: Keep the real APKs
         run: |
           mkdir -p dist
           ls -la apps/mobile/android/app/build/outputs/apk/release/
-          cp apps/mobile/android/app/build/outputs/apk/release/app-arm64-v8a-release.apk dist/TripOS.apk
-          cp apps/mobile/android/app/build/outputs/apk/release/app-x86_64-release.apk dist/TripOS-x86_64.apk
+          out=apps/mobile/android/app/build/outputs/apk/release
+          cp $out/app-x86_64-release.apk dist/TripOS-x86_64.apk
+          # On pull requests there is no arm64 build; run the same checks on the emulator's APK.
+          if [ -f $out/app-arm64-v8a-release.apk ]; then cp $out/app-arm64-v8a-release.apk dist/TripOS.apk; else cp $out/app-x86_64-release.apk dist/TripOS.apk; fi
           ls -la dist
           size=$(stat -c %s dist/TripOS.apk); echo "phone APK: $size bytes"
           [ "$size" -lt 52428800 ] || { echo "APK is over the 50 MB download limit"; exit 1; }
@@ -81,7 +84,7 @@ jobs:
           EXPO_PUBLIC_SUPABASE_URL: http://127.0.0.1:8787
         run: |
           rm -rf /tmp/metro-* ../node_modules/.cache ../.expo
-          ./gradlew :app:createBundleReleaseJsAndAssets --rerun :app:assembleRelease -PreactNativeArchitectures=$ARCHS --no-daemon
+          ./gradlew :app:createBundleReleaseJsAndAssets --rerun :app:assembleRelease -PreactNativeArchitectures=$ARCHS --no-daemon --build-cache
           cp app/build/outputs/apk/release/app-x86_64-release.apk ../../../dist/TripOS-e2e.apk
           unzip -p ../../../dist/TripOS-e2e.apk assets/index.android.bundle | grep -aq "127.0.0.1:8787" || { echo "test APK doesn't point at the mock"; exit 1; }
 
