@@ -8,7 +8,11 @@ import android.media.MediaMetadataRetriever
 import android.media.MediaMuxer
 import android.net.Uri
 import android.os.Build
+import com.google.android.gms.common.moduleinstall.ModuleInstall
+import com.google.android.gms.common.moduleinstall.ModuleInstallRequest
 import com.google.android.gms.tasks.Tasks
+import com.google.mlkit.vision.text.TextRecognizer
+import java.util.concurrent.TimeUnit
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
@@ -34,6 +38,28 @@ import java.util.UUID
 class MediaReaderModule : Module() {
   private val context get() = appContext.reactContext ?: throw CodedException("NO_CONTEXT", "App context is gone", null)
   private val dir get() = File(context.cacheDir, "shared-media").apply { mkdirs() }
+
+  /** The Play services text recognizer, after making sure its model is on the phone (fetched once). */
+  private fun recognizer(): TextRecognizer {
+    val client = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+    try {
+      val installer = ModuleInstall.getClient(context)
+      val available = Tasks.await(installer.areModulesAvailable(client), 15, TimeUnit.SECONDS).areModulesAvailable()
+      if (!available) {
+        Tasks.await(installer.installModules(ModuleInstallRequest.newBuilder().addApi(client).build()), 30, TimeUnit.SECONDS)
+        // The request finishes once the download is queued; wait for the model itself (up to 90 s).
+        val until = System.currentTimeMillis() + 90_000
+        while (!Tasks.await(installer.areModulesAvailable(client), 15, TimeUnit.SECONDS).areModulesAvailable()) {
+          if (System.currentTimeMillis() > until) throw IllegalStateException("text model download timed out")
+          Thread.sleep(2000)
+        }
+      }
+    } catch (e: Exception) {
+      client.close()
+      throw CodedException("TEXT_MODEL_UNAVAILABLE", "The text reader isn't ready on this phone yet", e)
+    }
+    return client
+  }
 
   override fun definition() = ModuleDefinition {
     Name("MediaReader")
@@ -73,24 +99,31 @@ class MediaReaderModule : Module() {
         retriever.setDataSource(path)
         val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
         val lines = LinkedHashMap<String, String>()
-        val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        var screenError: String? = null
         try {
-          // One frame every 1.5 s (at most 40), skipping the very first frame, which is often black.
-          val count = if (durationMs <= 0) 1 else minOf(40, maxOf(1, (durationMs / 1500).toInt()))
-          for (i in 0 until count) {
-            val atUs = if (durationMs <= 0) 0L else ((durationMs * 1000L) * (i * 2 + 1)) / (count * 2)
-            val frame = frameAt(retriever, atUs) ?: continue
-            val text = Tasks.await(recognizer.process(InputImage.fromBitmap(frame, 0)))
-            frame.recycle()
-            for (block in text.textBlocks) for (line in block.lines) addLine(lines, line.text)
+          val recognizer = recognizer()
+          try {
+            // One frame every 1.5 s (at most 40), skipping the very first frame, which is often black.
+            val count = if (durationMs <= 0) 1 else minOf(40, maxOf(1, (durationMs / 1500).toInt()))
+            for (i in 0 until count) {
+              val atUs = if (durationMs <= 0) 0L else ((durationMs * 1000L) * (i * 2 + 1)) / (count * 2)
+              val frame = frameAt(retriever, atUs) ?: continue
+              val text = Tasks.await(recognizer.process(InputImage.fromBitmap(frame, 0)), 20, TimeUnit.SECONDS)
+              frame.recycle()
+              for (block in text.textBlocks) for (line in block.lines) addLine(lines, line.text)
+            }
+          } finally {
+            recognizer.close()
           }
-        } finally {
-          recognizer.close()
+        } catch (e: Exception) {
+          // Speech can still be read, so a missing text model doesn't stop the whole video.
+          screenError = e.message ?: e.javaClass.simpleName
         }
         val audio = copyAudio(path)
         mapOf(
           "durationMs" to durationMs,
           "onScreenText" to lines.values.joinToString("\n").take(4000),
+          "onScreenError" to screenError,
           "audioPath" to audio?.first,
           "audioMime" to audio?.second,
           "audioSeconds" to audio?.third,
@@ -103,10 +136,10 @@ class MediaReaderModule : Module() {
     AsyncFunction("readImage") { path: String ->
       val bitmap = android.graphics.BitmapFactory.decodeFile(path, android.graphics.BitmapFactory.Options().apply { inSampleSize = 1 })
         ?: throw CodedException("UNREADABLE", "Couldn't open the picture", null)
-      val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+      val recognizer = recognizer()
       try {
         val lines = LinkedHashMap<String, String>()
-        val text = Tasks.await(recognizer.process(InputImage.fromBitmap(scaled(bitmap), 0)))
+        val text = Tasks.await(recognizer.process(InputImage.fromBitmap(scaled(bitmap), 0)), 20, TimeUnit.SECONDS)
         for (block in text.textBlocks) for (line in block.lines) addLine(lines, line.text)
         lines.values.joinToString("\n").take(4000)
       } finally {

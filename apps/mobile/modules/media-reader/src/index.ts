@@ -4,6 +4,8 @@ export interface VideoReading {
   durationMs: number;
   /** Distinct lines of text seen on screen, in the order they first appeared. */
   onScreenText: string;
+  /** Set when the on-screen text couldn't be read (for example, the text model isn't on the phone yet). */
+  onScreenError?: string | null;
   /** The sound track, copied out without re-encoding; null when the video has none the app can copy. */
   audioPath: string | null;
   audioMime: string | null;

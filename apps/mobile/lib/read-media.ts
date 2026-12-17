@@ -24,6 +24,7 @@ export async function readMedia(file: SharedFile, onStep: (s: MediaStep) => void
     }
     const video = await mediaReader.readVideo(file.path);
     out.onScreen = video.onScreenText;
+    if (video.onScreenError) out.problems.push("Couldn’t read the words on screen this time, so only the speech was used.");
     out.seconds = Math.round(video.durationMs / 1000) || null;
     if (!video.audioPath || !video.audioMime) {
       out.problems.push("This video has no sound TripOS can read, so only the on-screen text was used.");
