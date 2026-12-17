@@ -46,6 +46,10 @@ Not verified:
 
 Not built yet: Google/Apple sign-in, account deletion, native share, analysis, places, collections, map, trips.
 
+## Share links
+
+A trip or collection's owner can turn on a read-only link from its page (Share). The public address is `/s/<token>`, which the web app shows at `/shared?t=<token>` without an account; the native apps can claim the `/s/` path later. `functions/shared.ts` adds link-preview tags (`og:title`, `/og-share.png`). The database side is `database/migrations/0006_share_links.sql`.
+
 ## Manual test steps
 
 1. `pnpm dev`, open the web app: create an account under Profile, then paste a link on Home and press "Save link".

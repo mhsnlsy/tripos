@@ -8,6 +8,7 @@ Migrations are in `database/migrations`, applied in filename order.
   2. `timezone('utc', now())` assigned to `timestamptz` shifts values by the session offset (3 hours in Europe/Istanbul). Now plain `now()`.
 
 - `0003_tighten_privileges.sql`: revokes `EXECUTE` on the signup trigger function and trims Supabase's default table grants.
+- `0006_share_links.sql`: read-only share links for trips and collections. `share_links` holds one random 144-bit token per shared trip or collection; the owner turns it on or off with `set_share_link` (turning it off deletes the row, so the link stops working at once; turning it on again issues a new token). `get_shared(token)` is the only function `anon` can call: it returns public fields only (no ids, no owner, no trip notes). Covered in `database/tests/10_assertions.sql`, including another user and an anonymous visitor.
 
 ## Environments
 
