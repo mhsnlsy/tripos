@@ -71,3 +71,28 @@ export async function createShare(input: { sourceUrl: string | null; sharedText:
   }, { "Idempotency-Key": key });
   return res.analysisId;
 }
+
+/** A stop or place as a share link shows it: public fields only, no ids. */
+export interface SharedPlace {
+  name: string; category: string; address: string | null; city: string | null; country: string | null;
+  latitude: number | null; longitude: number | null; note: string | null;
+}
+export type Shared =
+  | { kind: "trip"; title: string; destination: string | null; startsOn: string | null; endsOn: string | null; days: { number: number; date: string | null; places: SharedPlace[] }[] }
+  | { kind: "collection"; title: string; description: string | null; places: SharedPlace[] };
+
+/** Opens a share link. Sent without the visitor's session: a link shows the same thing to everyone. */
+export async function getShared(token: string): Promise<Shared | null> {
+  let res: Response;
+  try {
+    res = await fetch(`${config.apiUrl}/shared/${encodeURIComponent(token)}`, { cache: "no-store" });
+  } catch {
+    throw new Error("Couldn’t reach TripOS. Check your connection and try again.");
+  }
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error("Something went wrong. Please try again.");
+  return (await res.json()) as Shared;
+}
+
+/** The public address of a share link. Apps can claim the /s/ path to open it themselves. */
+export const shareUrl = (token: string) => `${window.location.origin}/s/${token}`;

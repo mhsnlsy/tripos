@@ -10,7 +10,7 @@ import { requireAuth } from "./middleware/auth";
 import { checkDatabase } from "./repositories/health";
 import { postgresShares, type ShareRepository } from "./repositories/shares";
 import { supabaseShares } from "./repositories/shares-supabase";
-import { mountRoutes, type RouteDeps } from "./routes";
+import { mountPublicRoutes, mountRoutes, type RouteDeps } from "./routes";
 import { detectPlatform, normalizeUrl, sourceHash } from "./services/source";
 
 export function createApp(
@@ -42,6 +42,8 @@ export function createApp(
     const database = await checkDatabase(c.env.DATABASE_URL);
     return c.json<Health>({ status: database === "unreachable" ? "degraded" : "ok", version: "0.2.0", database });
   });
+
+  mountPublicRoutes(app, deps);
 
   app.use("*", requireAuth(deps.resolveKeys));
 

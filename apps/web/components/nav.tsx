@@ -15,6 +15,9 @@ const items = [
   { href: "/trips", label: "Trips", Icon: Route, also: ["/trip"] },
 ];
 
+/** Share links open without the app's navigation: the visitor may not have an account. */
+const usePublic = () => usePathname() === "/shared";
+
 const useActive = () => {
   const path = usePathname();
   return (href: string, also: string[] = []) => (path === href || also.includes(path) ? "page" : undefined);
@@ -38,6 +41,7 @@ export function Sidebar() {
   const capture = useCapture();
   const [mac, setMac] = useState(true);
   useEffect(() => setMac(/Mac|iPhone|iPad/.test(navigator.platform)), []);
+  if (usePublic()) return null;
   return (
     <aside className="sidebar">
       <Link href="/" className="logo"><Logo /></Link>
@@ -54,6 +58,7 @@ export function Sidebar() {
 
 export function Topbar() {
   const session = useSession();
+  if (usePublic()) return null;
   return (
     <header className="topbar">
       <Link href="/" className="logo"><Logo /></Link>
@@ -65,10 +70,12 @@ export function Topbar() {
 export function Tabbar() {
   const active = useActive();
   const capture = useCapture();
+  const hidden = usePublic();
   const tab = (i: number) => {
     const { href, label, Icon, also } = items[i]!;
     return <Link href={href} aria-current={active(href, also)}><Icon size={20} strokeWidth={1.8} aria-hidden />{label}</Link>;
   };
+  if (hidden) return null;
   return (
     <nav className="tabbar" aria-label="Main">
       {tab(0)}{tab(1)}

@@ -140,6 +140,76 @@ begin
   assert ((get_home())->>'placeCount')::int = 0;
 end $$;
 reset role;
+-- ---- 0006: share links ----
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+do $$
+declare trip uuid; col uuid; tok text; tok2 text;
+begin
+  select id into trip from trips where title = 'Istanbul';
+  select id into col from collections where is_favorite;
+  update trips set notes = 'private plan' where id = trip;
+  assert get_share_link(trip, null) is null;
+  tok := set_share_link(trip, null, true);
+  assert tok ~ '^[A-Za-z0-9_-]{24}$', 'token must be 24 URL-safe characters';
+  assert set_share_link(trip, null, true) = tok, 'turning a link on twice keeps it';
+  assert get_share_link(trip, null) = tok;
+  tok2 := set_share_link(null, col, true);
+  assert tok2 <> tok and get_share_link(null, col) = tok2;
+  begin perform set_share_link(trip, col, true); raise 'two targets accepted'; exception when invalid_parameter_value then null; end;
+  begin perform set_share_link(null, null, true); raise 'no target accepted'; exception when invalid_parameter_value then null; end;
+  perform set_config('test.a_share_trip', trip::text, false), set_config('test.trip_token', tok, false), set_config('test.col_token', tok2, false);
+end $$;
+
+-- A visitor without an account sees the shared trip and nothing else.
+set role anon;
+set request.jwt.claim.sub = '';
+do $$
+declare res jsonb; p jsonb;
+begin
+  res := get_shared(current_setting('test.trip_token'));
+  assert res->>'kind' = 'trip' and res->>'title' = 'Istanbul' and res->>'startsOn' = '2027-05-01';
+  assert jsonb_array_length(res->'days') = 4 and res->'days'->1->>'date' = '2027-05-02';
+  p := res->'days'->0->'places'->0;
+  assert p->>'name' = 'Pierre Loti' and (p->>'latitude') is not null;
+  assert not (res ? 'id' or res ? 'notes' or res->'days'->0 ? 'id' or p ? 'id' or p ? 'itemId'), 'no ids or trip notes in a shared trip';
+  assert res::text not like '%private plan%' and res::text not like '%00000000000a%';
+  res := get_shared(current_setting('test.col_token'));
+  assert res->>'kind' = 'collection' and res->>'title' = 'Saved' and res->'places'->0->>'note' = 'go early';
+  assert get_shared('nope') is null and get_shared(repeat('a', 24)) is null and get_shared(null) is null
+    and get_shared(current_setting('test.trip_token') || ''' or ''1''=''1') is null;
+  begin perform 1 from share_links; raise 'anon read share_links'; exception when insufficient_privilege then null; end;
+  begin perform set_share_link(current_setting('test.a_share_trip')::uuid, null, true); raise 'anon changed a link'; exception when insufficient_privilege then null; end;
+  begin perform get_share_link(current_setting('test.a_share_trip')::uuid, null); raise 'anon read a link'; exception when insufficient_privilege then null; end;
+  begin perform shared_place('{}', null); raise 'internal helper is callable'; exception when insufficient_privilege then null; end;
+end $$;
+
+-- Another user can't see, turn on or turn off A's link.
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
+do $$
+declare trip uuid := current_setting('test.a_share_trip')::uuid; ok int := 0;
+begin
+  assert get_share_link(trip, null) is null;
+  assert not exists (select 1 from share_links);
+  begin perform set_share_link(trip, null, false); exception when no_data_found then ok := ok + 1; end;
+  begin perform set_share_link(trip, null, true); exception when no_data_found then ok := ok + 1; end;
+  assert ok = 2, 'B changed A''s link';
+  assert get_shared(current_setting('test.trip_token')) is not null, 'B''s attempt must not turn A''s link off';
+end $$;
+
+-- Turning a link off ends access at once; turning it on again issues a new token.
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+do $$
+declare trip uuid := current_setting('test.a_share_trip')::uuid; tok text;
+begin
+  assert set_share_link(trip, null, false) is null;
+  assert get_share_link(trip, null) is null and get_shared(current_setting('test.trip_token')) is null;
+  tok := set_share_link(trip, null, true);
+  assert tok <> current_setting('test.trip_token') and get_shared(tok)->>'title' = 'Istanbul';
+end $$;
+reset role;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
 select id as a_trip from trips limit 1 \gset
 select id as a_col from collections where is_favorite limit 1 \gset
 select id as a_cand from analysis_candidates limit 1 \gset
@@ -168,5 +238,6 @@ reset role;
 do $$ begin
   assert not exists (select 1 from auth.users where id = '00000000-0000-0000-0000-00000000000a');
   assert not exists (select 1 from places) and not exists (select 1 from trips where user_id = '00000000-0000-0000-0000-00000000000a');
+  assert not exists (select 1 from share_links where user_id = '00000000-0000-0000-0000-00000000000a'), 'account deletion must remove share links';
 end $$;
 select 'all database assertions passed' as result;

@@ -2,12 +2,12 @@ import { HttpError } from "../errors";
 
 export type Rpc = <T = unknown>(fn: string, args?: Record<string, unknown>) => Promise<T>;
 
-/** Calls a database function through Supabase's Data API as the signed-in user. */
-export function supabaseRpc(url: string, publishableKey: string, accessToken: string): Rpc {
+/** Calls a database function through Supabase's Data API as the signed-in user, or anonymously when no token is given. */
+export function supabaseRpc(url: string, publishableKey: string, accessToken: string | null): Rpc {
   return async <T>(fn: string, args: Record<string, unknown> = {}) => {
     const res = await fetch(`${url.replace(/\/+$/, "")}/rest/v1/rpc/${fn}`, {
       method: "POST",
-      headers: { apikey: publishableKey, Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+      headers: { apikey: publishableKey, ...(accessToken && { Authorization: `Bearer ${accessToken}` }), "Content-Type": "application/json" },
       body: JSON.stringify(args),
     });
     const body = await res.text();

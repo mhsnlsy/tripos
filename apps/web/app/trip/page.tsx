@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowLeft, ArrowUp, CalendarDays, Navigation, Pencil, Plus, Search, StickyNote, Trash2, X } from "lucide-react";
 import { PlaceMap } from "../../components/place-map";
 import { PlaceSearch } from "../../components/place-search";
+import { ShareButton, ShareSheet } from "../../components/share";
 import { TripForm, type TripInput } from "../../components/trip-form";
 import { Button, CategoryIcon, EmptyState, ErrorNote, LoadingState, Sheet, SignedIn, TextField } from "../../components/ui";
 import { api, type Place, type PlaceMatch, type TripDetail } from "../../lib/api";
@@ -20,7 +21,7 @@ function View() {
   const q = useQuery({ queryKey: ["trip", id], enabled: !!id, queryFn: () => api<TripDetail>(`/trips/${id}`) });
   const saved = useQuery({ queryKey: ["places"], queryFn: () => api<{ items: Place[] }>("/places") });
   const [dayIndex, setDayIndex] = useState(0);
-  const [sheet, setSheet] = useState<"add" | "search" | "edit" | "delete" | { note: Item } | null>(null);
+  const [sheet, setSheet] = useState<"add" | "search" | "edit" | "delete" | "share" | { note: Item } | null>(null);
   const [note, setNote] = useState("");
   const [filter, setFilter] = useState("");
   const [view, setView] = useState<"plan" | "map">("plan");
@@ -63,6 +64,7 @@ function View() {
           {t.notes && <p className="muted pre">{t.notes}</p>}
         </div>
         <div className="head-actions">
+          <ShareButton kind="trip" id={t.id} onClick={() => open("share")} />
           <button type="button" className="icon-btn bordered" aria-label="Edit trip" title="Edit" onClick={() => open("edit")}><Pencil size={15} /></button>
           <button type="button" className="icon-btn bordered" aria-label="Delete trip" title="Delete" onClick={() => open("delete")}><Trash2 size={15} /></button>
         </div>
@@ -153,6 +155,7 @@ function View() {
             onSubmit={(v: TripInput) => act.mutate(() => api(`/trips/${id}`, "PUT", v))} />
         </Sheet>
       )}
+      {sheet === "share" && <ShareSheet kind="trip" id={t.id} title={t.title} onClose={close} />}
       {sheet === "delete" && (
         <Sheet title={`Delete “${t.title}”?`} onClose={close}>
           <p className="muted">The trip and its day plans will be deleted. Your saved places stay. This can’t be undone.</p>

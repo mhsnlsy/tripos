@@ -72,7 +72,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/analyses/{analysisId}/confirm": {
+    "/home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Recent analyses and saved place count */
+        get: operations["getHome"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/analyses/{analysisId}/run": {
         parameters: {
             query?: never;
             header?: never;
@@ -81,23 +98,58 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Confirm or reject candidate places */
-        post: operations["confirmAnalysisCandidates"];
+        /** Read the shared content, extract place candidates and look them up */
+        post: operations["runAnalysis"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/places/{placeId}": {
+    "/candidates/{candidateId}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Get a verified place */
-        get: operations["getPlace"];
+        get?: never;
+        put?: never;
+        /** Save, reject or restore one candidate */
+        post: operations["decideCandidate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/places": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the user's saved places */
+        get: operations["listPlaces"];
+        put?: never;
+        /** Save a place picked from search */
+        post: operations["savePlace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/places/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search OpenStreetMap for a place */
+        get: operations["searchPlaces"];
         put?: never;
         post?: never;
         delete?: never;
@@ -113,7 +165,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List the current user's collections */
+        /** List the user's collections */
         get: operations["listCollections"];
         put?: never;
         /** Create a collection */
@@ -124,7 +176,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/collections/{collectionId}/places": {
+    "/collections/{collectionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a collection with its places */
+        get: operations["getCollection"];
+        /** Rename a collection */
+        put: operations["updateCollection"];
+        post?: never;
+        /** Delete a collection */
+        delete: operations["deleteCollection"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/collections/{collectionId}/places/{placeId}": {
         parameters: {
             query?: never;
             header?: never;
@@ -133,12 +204,13 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Add a verified place to a collection */
-        post: operations["addPlaceToCollection"];
-        delete?: never;
+        post?: never;
+        /** Remove a place from a collection */
+        delete: operations["removeCollectionPlace"];
         options?: never;
         head?: never;
-        patch?: never;
+        /** Set the note on a saved place */
+        patch: operations["setPlaceNote"];
         trace?: never;
     };
     "/trips": {
@@ -148,12 +220,31 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List current user's trips */
+        /** List the user's trips */
         get: operations["listTrips"];
         put?: never;
-        /** Create a trip */
+        /** Create a trip; dates create one day each */
         post: operations["createTrip"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trips/{tripId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a trip with days and stops */
+        get: operations["getTrip"];
+        /** Update a trip */
+        put: operations["updateTrip"];
+        post?: never;
+        /** Delete a trip */
+        delete: operations["deleteTrip"];
         options?: never;
         head?: never;
         patch?: never;
@@ -168,9 +259,116 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Add a day to a trip */
+        /** Add the next day to a trip */
         post: operations["createTripDay"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trip-days/{dayId}/places": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add a saved place to a day */
+        post: operations["addTripPlace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/trip-items/{itemId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Move, annotate or remove a stop */
+        patch: operations["editTripItem"];
+        trace?: never;
+    };
+    "/trips/{tripId}/share": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The trip's read-only share link, if it is on */
+        get: operations["getTripShareLink"];
+        /** Turn the trip's share link on or off. Turning it off ends access at once; on again issues a new token. */
+        put: operations["setTripShareLink"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/collections/{collectionId}/share": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The collection's read-only share link, if it is on */
+        get: operations["getCollectionShareLink"];
+        /** Turn the collection's share link on or off */
+        put: operations["setCollectionShareLink"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/shared/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Open a share link without an account
+         * @description Read-only. Returns public fields only (no ids, no owner, no trip notes). Never cached. The public web address is /s/{token}.
+         */
+        get: operations["getShared"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Permanently delete the account and its data */
+        delete: operations["deleteAccount"];
         options?: never;
         head?: never;
         patch?: never;
@@ -296,6 +494,10 @@ export interface components {
             endsOn?: string | null;
             /** @enum {string} */
             status: "planning" | "upcoming" | "in_progress" | "completed" | "archived";
+        };
+        ShareLink: {
+            /** @description null when the link is off */
+            token: string | null;
         };
         Error: {
             error: string;
@@ -457,56 +659,148 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
-    confirmAnalysisCandidates: {
+    getHome: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    runAnalysis: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                analysisId: components["parameters"]["AnalysisId"];
+                analysisId: string;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ConfirmCandidatesRequest"];
+                "application/json": {
+                    extraText?: string | null;
+                };
             };
         };
         responses: {
-            /** @description Candidate decisions saved */
+            /** @description Success */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["ConfirmCandidatesResponse"];
-                };
+                content?: never;
             };
-            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
         };
     };
-    getPlace: {
+    decideCandidate: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                placeId: string;
+                candidateId: string;
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    decision?: "save" | "reject" | "restore";
+                    place?: Record<string, never>;
+                    collectionId?: string | null;
+                };
+            };
+        };
         responses: {
-            /** @description Place details */
+            /** @description Success */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["Place"];
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listPlaces: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    savePlace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    place?: Record<string, never>;
+                    collectionId?: string | null;
                 };
             };
-            404: components["responses"]["NotFound"];
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    searchPlaces: {
+        parameters: {
+            query: {
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
         };
     };
     listCollections: {
@@ -518,17 +812,14 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Collections */
+            /** @description Success */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": {
-                        items: components["schemas"]["Collection"][];
-                    };
-                };
+                content?: never;
             };
+            401: components["responses"]["Unauthorized"];
         };
     };
     createCollection: {
@@ -541,25 +832,45 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    title: string;
+                    title?: string;
                     description?: string | null;
                 };
             };
         };
         responses: {
-            /** @description Collection created */
+            /** @description Success */
             201: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["Collection"];
-                };
+                content?: never;
             };
-            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
         };
     };
-    addPlaceToCollection: {
+    getCollection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                collectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateCollection: {
         parameters: {
             query?: never;
             header?: never;
@@ -571,15 +882,14 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    /** Format: uuid */
-                    placeId: string;
-                    note?: string | null;
+                    title?: string;
+                    description?: string | null;
                 };
             };
         };
         responses: {
-            /** @description Place added */
-            201: {
+            /** @description Success */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -587,7 +897,80 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
+        };
+    };
+    deleteCollection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                collectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    removeCollectionPlace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                collectionId: string;
+                placeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    setPlaceNote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                collectionId: string;
+                placeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    note?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
         };
     };
     listTrips: {
@@ -599,17 +982,14 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Trips */
+            /** @description Success */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": {
-                        items: components["schemas"]["Trip"][];
-                    };
-                };
+                content?: never;
             };
+            401: components["responses"]["Unauthorized"];
         };
     };
     createTrip: {
@@ -621,23 +1001,49 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CreateTripRequest"];
+                "application/json": {
+                    title?: string;
+                    destination?: string | null;
+                    startsOn?: string | null;
+                    endsOn?: string | null;
+                    notes?: string | null;
+                };
             };
         };
         responses: {
-            /** @description Trip created */
+            /** @description Success */
             201: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["Trip"];
-                };
+                content?: never;
             };
-            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
         };
     };
-    createTripDay: {
+    getTrip: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tripId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateTrip: {
         parameters: {
             query?: never;
             header?: never;
@@ -649,15 +1055,60 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    dayNumber: number;
-                    /** Format: date */
-                    dayDate?: string | null;
-                    title?: string | null;
+                    title?: string;
+                    destination?: string | null;
+                    startsOn?: string | null;
+                    endsOn?: string | null;
+                    notes?: string | null;
                 };
             };
         };
         responses: {
-            /** @description Trip day created */
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteTrip: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tripId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createTripDay: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tripId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -666,6 +1117,210 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    addTripPlace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dayId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    placeId?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    editTripItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    action?: "up" | "down" | "remove" | "note";
+                    note?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getTripShareLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tripId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareLink"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    setTripShareLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tripId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    enabled: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareLink"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getCollectionShareLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                collectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareLink"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    setCollectionShareLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                collectionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    enabled: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareLink"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getShared: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The shared trip (kind trip, with days and stops) or collection (kind collection, with places) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
         };
     };
 }

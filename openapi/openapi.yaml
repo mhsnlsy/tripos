@@ -16,6 +16,7 @@ tags:
   - name: Places
   - name: Collections
   - name: Trips
+  - name: Sharing
 paths:
   /health:
     get:
@@ -315,6 +316,68 @@ paths:
         '204': { description: Success }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /trips/{tripId}/share:
+    get:
+      summary: The trip's read-only share link, if it is on
+      operationId: getTripShareLink
+      tags: [Sharing]
+      parameters:
+        - { in: path, name: tripId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/ShareLink' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    put:
+      summary: Turn the trip's share link on or off. Turning it off ends access at once; on again issues a new token.
+      operationId: setTripShareLink
+      tags: [Sharing]
+      parameters:
+        - { in: path, name: tripId, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [enabled], properties: { enabled: { type: boolean } } }
+      responses:
+        '200': { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/ShareLink' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /collections/{collectionId}/share:
+    get:
+      summary: The collection's read-only share link, if it is on
+      operationId: getCollectionShareLink
+      tags: [Sharing]
+      parameters:
+        - { in: path, name: collectionId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/ShareLink' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    put:
+      summary: Turn the collection's share link on or off
+      operationId: setCollectionShareLink
+      tags: [Sharing]
+      parameters:
+        - { in: path, name: collectionId, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [enabled], properties: { enabled: { type: boolean } } }
+      responses:
+        '200': { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/ShareLink' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /shared/{token}:
+    get:
+      summary: Open a share link without an account
+      description: Read-only. Returns public fields only (no ids, no owner, no trip notes). Never cached. The public web address is /s/{token}.
+      operationId: getShared
+      tags: [Sharing]
+      security: []
+      parameters:
+        - { in: path, name: token, required: true, schema: { type: string, pattern: '^[A-Za-z0-9_-]{24,64}$' } }
+      responses:
+        '200': { description: 'The shared trip (kind trip, with days and stops) or collection (kind collection, with places)' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /account:
     delete:
       summary: Permanently delete the account and its data
@@ -495,6 +558,11 @@ components:
         startsOn: { type: [string, 'null'], format: date }
         endsOn: { type: [string, 'null'], format: date }
         status: { type: string, enum: [planning, upcoming, in_progress, completed, archived] }
+    ShareLink:
+      type: object
+      required: [token]
+      properties:
+        token: { type: [string, 'null'], description: 'null when the link is off' }
     Error:
       type: object
       required: [error]

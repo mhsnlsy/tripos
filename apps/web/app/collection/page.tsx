@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Bookmark, ExternalLink, MapPin, Pencil, Plus, StickyNote, Trash2, X } from "lucide-react";
 import { PlaceMap } from "../../components/place-map";
 import { PlaceSearch } from "../../components/place-search";
+import { ShareButton, ShareSheet } from "../../components/share";
 import { Button, CategoryIcon, EmptyState, ErrorNote, LoadingState, Sheet, SignedIn, TextField } from "../../components/ui";
 import { api, type CollectionDetail, type Place, type PlaceMatch } from "../../lib/api";
 import { categoryLabel, mapsPlaceUrl, plural } from "../../lib/format";
@@ -15,7 +16,7 @@ function View() {
   const router = useRouter();
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["collection", id], enabled: !!id, queryFn: () => api<CollectionDetail>(`/collections/${id}`) });
-  const [sheet, setSheet] = useState<"add" | "edit" | "delete" | { note: Place } | { remove: Place } | null>(null);
+  const [sheet, setSheet] = useState<"add" | "edit" | "delete" | "share" | { note: Place } | { remove: Place } | null>(null);
   const [view, setView] = useState<"list" | "map">("list");
   const [focus, setFocus] = useState<string | null>(null);
   const [title, setTitle] = useState("");
@@ -50,6 +51,7 @@ function View() {
               {(["list", "map"] as const).map((v) => <button key={v} type="button" role="tab" aria-selected={view === v} onClick={() => setView(v)}>{v === "list" ? "List" : "Map"}</button>)}
             </div>
           )}
+          <ShareButton kind="collection" id={c.id} onClick={() => open("share")} />
           <button type="button" className="icon-btn bordered" aria-label="Edit collection" title="Edit" onClick={() => { setTitle(c.title); setText(c.description ?? ""); open("edit"); }}><Pencil size={15} /></button>
           <button type="button" className="icon-btn bordered" aria-label="Delete collection" title="Delete" onClick={() => open("delete")}><Trash2 size={15} /></button>
           <Button onClick={() => open("add")}><Plus size={15} /> Add place</Button>
@@ -104,6 +106,7 @@ function View() {
           </form>
         </Sheet>
       )}
+      {sheet === "share" && <ShareSheet kind="collection" id={c.id} title={c.title} onClose={close} />}
       {sheet === "delete" && (
         <Sheet title={`Delete “${c.title}”?`} onClose={close}>
           <p className="muted">The collection and its notes will be deleted. This can’t be undone.</p>

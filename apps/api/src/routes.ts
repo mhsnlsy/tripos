@@ -11,7 +11,8 @@ import { searchPlaces } from "./services/geocode";
 export interface RouteDeps {
   fetcher?: Fetcher;
   extractor?: PlaceExtractor;
-  rpc?: (token: string) => Rpc;
+  /** A null token calls the database anonymously (public share links). */
+  rpc?: (token: string | null) => Rpc;
   pause?: (ms: number) => Promise<void>;
 }
 
@@ -34,14 +35,31 @@ const tripBody = z
   .object({ title: text(120).min(1), destination: optional(200), startsOn: date, endsOn: date, notes: optional(5000) })
   .refine((t) => !t.startsOn || !t.endsOn || t.endsOn >= t.startsOn, { message: "End date must not be before start date" });
 
+const database = (c: Context<AppEnv>, deps: RouteDeps, token: string | null): Rpc => {
+  if (deps.rpc) return deps.rpc(token);
+  const { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } = c.env;
+  if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY) throw new HttpError(503, "database_not_configured", "Database is not configured");
+  return supabaseRpc(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, token);
+};
+
+/** Share link tokens: 24-64 URL-safe characters (see database/migrations/0006_share_links.sql). */
+export const shareToken = z.string().regex(/^[A-Za-z0-9_-]{24,64}$/);
+
+/** Routes anyone can call, without an account. Mounted before the auth middleware. */
+export function mountPublicRoutes(app: Hono<AppEnv>, deps: RouteDeps) {
+  // A trip or collection its owner shared by link. Never cached, so turning a link off ends access at once.
+  app.get("/shared/:token", async (c) => {
+    c.header("Cache-Control", "no-store");
+    c.header("X-Robots-Tag", "noindex");
+    const token = shareToken.safeParse(c.req.param("token"));
+    const data = token.success ? await database(c, deps, null)("get_shared", { p_token: token.data }) : null;
+    if (data === null) throw new HttpError(404, "not_found", "This link was turned off or doesn’t exist.");
+    return c.json(data);
+  });
+}
+
 export function mountRoutes(app: Hono<AppEnv>, deps: RouteDeps) {
-  const rpc = (c: Context<AppEnv>): Rpc => {
-    const token = c.req.header("Authorization")!.replace(/^Bearer\s+/i, "");
-    if (deps.rpc) return deps.rpc(token);
-    const { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } = c.env;
-    if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY) throw new HttpError(503, "database_not_configured", "Database is not configured");
-    return supabaseRpc(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, token);
-  };
+  const rpc = (c: Context<AppEnv>): Rpc => database(c, deps, c.req.header("Authorization")!.replace(/^Bearer\s+/i, ""));
   const id = (c: Context<AppEnv>, name = "id") => {
     const r = z.uuid().safeParse(c.req.param(name));
     if (!r.success) throw new HttpError(404, "not_found", "Not found");
@@ -158,6 +176,17 @@ export function mountRoutes(app: Hono<AppEnv>, deps: RouteDeps) {
     await rpc(c)("edit_trip_place", { p_item: id(c), p_action: b.action, p_note: b.note });
     return c.body(null, 204);
   });
+
+  // Share links: one read-only link per trip or collection, which the owner turns on or off.
+  const shareBody = z.object({ enabled: z.boolean() });
+  for (const [path, kind] of [["/trips/:id/share", "trip"], ["/collections/:id/share", "collection"]] as const) {
+    const target = (c: Context<AppEnv>) => (kind === "trip" ? { p_trip: id(c), p_collection: null } : { p_trip: null, p_collection: id(c) });
+    app.get(path, async (c) => c.json({ token: await rpc(c)<string | null>("get_share_link", target(c)) }));
+    app.put(path, async (c) => {
+      const b = await body(c, shareBody);
+      return c.json({ token: await rpc(c)<string | null>("set_share_link", { ...target(c), p_enabled: b.enabled }) });
+    });
+  }
 
   app.delete("/account", async (c) => {
     await rpc(c)("delete_my_account");
