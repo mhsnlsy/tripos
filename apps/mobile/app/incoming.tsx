@@ -13,7 +13,7 @@ export default function Incoming() {
   const session = useSession();
   const [text, setText] = useState<string | null>(null);
   const started = useRef(false);
-  const send = useSendShare();
+  const send = useSendShare(undefined, { replace: true });
   useEffect(() => {
     if (!session || started.current) return;
     started.current = true;

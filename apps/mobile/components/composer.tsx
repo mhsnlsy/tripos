@@ -17,14 +17,19 @@ export const EXAMPLES = [
 ];
 
 /** Same content => same key, so a retry after a dropped response cannot create a second job. */
-export function useSendShare(onDone?: () => void) {
+export function useSendShare(onDone?: () => void, { replace = false }: { replace?: boolean } = {}) {
   const attempt = useRef<{ value: string; key: string } | null>(null);
   return useMutation({
     mutationFn: (raw: string) => {
       if (attempt.current?.value !== raw) attempt.current = { value: raw, key: randomUUID() };
       return createShare(parseShared(raw), attempt.current.key);
     },
-    onSuccess: (id) => { onDone?.(); router.push(`/analysis/${id}`); },
+    onSuccess: (id) => {
+      onDone?.();
+      // From the share screen, swap it for the results so Back leads Home, not to a finished "Sending…" page.
+      if (replace) router.replace(`/analysis/${id}`);
+      else router.push(`/analysis/${id}`);
+    },
   });
 }
 
