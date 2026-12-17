@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { analyze } from "../src/services/analyze";
-import { gatherContent, isSafeUrl, parseHtml } from "../src/services/content";
+import { canonicalTikTok, gatherContent, isSafeUrl, parseHtml } from "../src/services/content";
 import { parsePlaces } from "../src/services/extract";
 import { searchPlaces } from "../src/services/geocode";
 
@@ -44,6 +44,43 @@ describe("content", () => {
     expect(out.text).toContain("Jardim do Morro");
     expect(out.author).toBe("ana");
   });
+  it("follows a TikTok share-sheet short link to the video before asking oEmbed", async () => {
+    const redirect = (to: string) => new Response(null, { status: 301, headers: { location: to } });
+    const fetcher = vi.fn(async (url: string) => {
+      if (url === "https://vt.tiktok.com/ZSG9Fau4p/") return redirect("https://m.tiktok.com/v/7449000000000000001.html?_r=1&u_code=x");
+      if (url.startsWith("https://m.tiktok.com/v/")) return redirect("https://www.tiktok.com/@gezgin/video/7449000000000000001?_t=8s&_r=1");
+      if (url === `https://www.tiktok.com/oembed?url=${encodeURIComponent("https://www.tiktok.com/@gezgin/video/7449000000000000001")}`)
+        return Response.json({ title: "Karaköy'de Özsüt'te kahvaltı", author_name: "gezgin" });
+      return new Response("<title>TikTok - Make Your Day</title>", { headers: { "content-type": "text/html" } });
+    });
+    const out = await gatherContent(fetcher, "https://vt.tiktok.com/ZSG9Fau4p/", "tiktok", []);
+    expect(out.text).toContain("Özsüt");
+    expect(out.author).toBe("gezgin");
+    expect(fetcher).toHaveBeenCalledTimes(3);
+  });
+  it("drops TikTok's generic page title when the caption can't be read", async () => {
+    const fetcher = vi.fn(async (url: string) =>
+      url.startsWith("https://www.tiktok.com/oembed") ? new Response("", { status: 400 })
+      : new Response("<title>TikTok - Make Your Day</title>", { headers: { "content-type": "text/html" } }));
+    const out = await gatherContent(fetcher, "https://www.tiktok.com/@a/video/1234567", "tiktok", []);
+    expect(out.title).toBeNull();
+    expect(out.text).toBe("");
+  });
+  it("only follows TikTok short links within TikTok", async () => {
+    const fetcher = vi.fn(async () => new Response(null, { status: 302, headers: { location: "https://169.254.169.254/" } }));
+    await gatherContent(fetcher, "https://vt.tiktok.com/ZS1/", "tiktok", []);
+    expect(fetcher.mock.calls.map(([u]) => u)).not.toContain("https://169.254.169.254/");
+  });
+});
+
+describe("canonicalTikTok", () => {
+  it.each([
+    ["https://www.tiktok.com/@ana/video/7300000000000000001?_t=1&_r=1", "https://www.tiktok.com/@ana/video/7300000000000000001"],
+    ["https://m.tiktok.com/v/7300000000000000001.html?u_code=1", "https://www.tiktok.com/@/video/7300000000000000001"],
+    ["https://www.tiktok.com/@ana/photo/7300000000000000001", "https://www.tiktok.com/@ana/photo/7300000000000000001"],
+    ["https://vt.tiktok.com/ZSG9Fau4p/", null],
+    ["https://example.com/@ana/video/7300000000000000001", null],
+  ])("%s", (input, want) => expect(canonicalTikTok(input)).toBe(want));
 });
 
 describe("searchPlaces", () => {
