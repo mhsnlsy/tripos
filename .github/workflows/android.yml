@@ -26,6 +26,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
+      # The runner image ships ~14 GB free; the native build plus an emulator
+      # system image needs more, so drop toolchains this job never uses.
+      - name: Free disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost \
+            /opt/hostedtoolcache/CodeQL /usr/local/share/powershell /usr/share/swift /usr/local/julia* || true
+          sudo docker image prune --all --force > /dev/null 2>&1 || true
+          df -h /
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
@@ -66,6 +75,12 @@ jobs:
           ./gradlew :app:createBundleReleaseJsAndAssets --rerun :app:assembleRelease -PreactNativeArchitectures=$ARCHS --no-daemon
           cp app/build/outputs/apk/release/app-x86_64-release.apk ../../../dist/TripOS-e2e.apk
           unzip -p ../../../dist/TripOS-e2e.apk assets/index.android.bundle | grep -aq "127.0.0.1:8787" || { echo "test APK doesn't point at the mock"; exit 1; }
+
+      - name: Drop native build leftovers before the emulator
+        run: |
+          rm -rf apps/mobile/android/app/.cxx apps/mobile/android/app/build/intermediates \
+            apps/mobile/android/build node_modules/react-native/ReactAndroid/build
+          df -h /
 
       - name: Enable KVM
         run: |
