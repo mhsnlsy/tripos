@@ -163,6 +163,9 @@ function Auth() {
     if (error) { setMessage({ text: error.message, error: true }); setBusy(false); }
   }
   const go = (m: Mode) => { setMode(m); setMessage(null); };
+  // Google won't sign in inside the Mac app's window, so the Mac app offers email sign-in only.
+  const [providers, setProviders] = useState(config.oauthProviders);
+  useEffect(() => { if (/TripOSDesktop\//.test(navigator.userAgent)) setProviders([]); }, []);
   return (
     <div className="page">
       <div className="auth">
@@ -177,9 +180,9 @@ function Auth() {
               <button type="button" role="tab" aria-selected={mode === "signup"} onClick={() => go("signup")}>Create account</button>
             </div>
           )}
-          {mode !== "reset" && config.oauthProviders.length > 0 && (
+          {mode !== "reset" && providers.length > 0 && (
             <div style={{ display: "grid", gap: 8 }}>
-              {config.oauthProviders.map((p) => (
+              {providers.map((p) => (
                 <Button key={p} type="button" variant="secondary" size="lg" block disabled={busy} onClick={() => void continueWith(p)}>
                   Continue with {p === "google" ? "Google" : "Apple"}
                 </Button>

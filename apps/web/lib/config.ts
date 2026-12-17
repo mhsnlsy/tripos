@@ -5,6 +5,6 @@ export const config = {
   apiUrl: process.env.NEXT_PUBLIC_API_URL ||
     // In production the Worker serves both the site and the API from one origin.
     (process.env.NODE_ENV === "production" ? "/v1" : "http://127.0.0.1:8787/v1"),
-  /** Sign-in providers switched on in Supabase Auth, e.g. "google,apple". Empty hides the buttons. */
-  oauthProviders: (process.env.NEXT_PUBLIC_OAUTH_PROVIDERS ?? "").split(",").map((s) => s.trim()).filter((s): s is "google" | "apple" => s === "google" || s === "apple"),
+  /** Sign-in providers switched on in Supabase Auth, e.g. "google,apple" (Google is on by default). Empty hides the buttons. */
+  oauthProviders: (process.env.NEXT_PUBLIC_OAUTH_PROVIDERS ?? "google").split(",").map((s) => s.trim()).filter((s): s is "google" | "apple" => s === "google" || s === "apple"),
 };
