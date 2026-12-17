@@ -9,7 +9,7 @@ const ON_SCREEN = "[On screen in the video]";
 
 export const canReadMedia = mediaReader !== null;
 
-export type MediaStep = "screen" | "speech";
+export type MediaStep = "opening" | "screen" | "speech";
 export interface MediaReading { spoken: string; onScreen: string; problems: string[]; seconds: number | null }
 
 /** Reads a shared video or picture on the phone: on-screen text locally, speech through the TripOS API. */
@@ -58,4 +58,24 @@ export function composeShareText(shared: string, r: Pick<MediaReading, "spoken" 
   if (r.spoken.trim()) parts.push(`${SPOKEN}\n${r.spoken.trim().slice(0, 6000)}`);
   if (r.onScreen.trim()) parts.push(`${ON_SCREEN}\n${r.onScreen.trim()}`);
   return parts.filter(Boolean).join("\n\n").slice(0, 10000);
+}
+
+/**
+ * For a shared TikTok link: opens the video on the phone and reads it like a shared file.
+ * Returns null whenever that isn't possible (no reader, TikTok refused, no video); the share
+ * then goes on as a plain link, so it never fails because of this.
+ */
+export async function readTikTokLink(link: string, onStep: (s: MediaStep) => void) {
+  if (!mediaReader) return null;
+  onStep("opening");
+  const got = await mediaReader.fetchTikTok(link).catch(() => null);
+  if (!got) return null;
+  const reading = await readMedia({ path: got.path, mime: "video/mp4" }, onStep).catch(() => null);
+  const caption = got.caption.trim();
+  const author = got.author.trim();
+  return {
+    pageUrl: got.pageUrl,
+    details: [caption && `Caption: ${caption}`, author && `By: @${author}`].filter(Boolean).join("\n"),
+    reading,
+  };
 }
