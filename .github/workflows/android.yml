@@ -67,8 +67,10 @@ jobs:
           # Share links open in the app only if the site vouches for the certificate this APK is signed with.
           # keytool can't read v2/v3-only signatures, so ask apksigner and write the digest the way assetlinks.json does (AA:BB:…).
           apksigner=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
-          cert=$("$apksigner" verify --print-certs dist/TripOS.apk | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | tr a-f A-F | sed 's/../&:/g; s/:$//')
-          [ -n "$cert" ] || { echo "couldn't read the signing certificate"; exit 1; }
+          echo "using $apksigner"
+          certs=$("$apksigner" verify --print-certs dist/TripOS.apk 2>&1) || true
+          cert=$(printf '%s\n' "$certs" | sed -n 's/^Signer #1 certificate SHA-256 digest: *//p' | head -1 | tr -d ' \r' | tr a-f A-F | sed 's/../&:/g; s/:$//')
+          [ -n "$cert" ] || { echo "couldn't read the signing certificate:"; printf '%s\n' "$certs" | head -20; exit 1; }
           echo "signing certificate: $cert"
           grep -q "\"$cert\"" apps/web/public/.well-known/assetlinks.json || { echo "assetlinks.json doesn't list this certificate"; exit 1; }
 
