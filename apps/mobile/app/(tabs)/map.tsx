@@ -45,7 +45,7 @@ function MapView() {
         <List>
           {shown.map((p, i) => (
             <Row key={p.id} last={i === shown.length - 1} title={p.name} detail={[p.city, p.country].filter(Boolean).join(", ") || p.address}
-              leading={<CategoryIcon category={p.category} />} onPress={() => setFocus(p.id)}
+              leading={<CategoryIcon category={p.category} />} onPress={() => router.push(`/place/${p.id}`)}
               trailing={focus === p.id ? <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: "#F0531C" }} /> : undefined} />
           ))}
         </List>

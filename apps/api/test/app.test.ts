@@ -143,3 +143,39 @@ describe("video speech", () => {
     expect(heard).toEqual([]);
   });
 });
+
+describe("place details", () => {
+  const pid = "6f1c2b8e-0d9a-4c51-9a7e-3b2f1d0c4e5a";
+  const calls: { fn: string; args: Record<string, unknown> | undefined }[] = [];
+  const app = createApp({
+    resolveKeys: () => keys,
+    rpc: () => async <T>(fn: string, args?: Record<string, unknown>) => {
+      calls.push({ fn, args });
+      if (fn === "get_place") return (args?.p_id === pid ? { id: pid, name: "Çiya Sofrası", note: null, sources: [] } : null) as T;
+      return null as T;
+    },
+  });
+  const auth = async () => ({ Authorization: `Bearer ${await token()}` });
+  it("returns the place, and 404 for one that isn't the caller's", async () => {
+    const res = await app.request(`/v1/places/${pid}`, { headers: await auth() }, env);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ name: "Çiya Sofrası" });
+    expect((await app.request("/v1/places/0c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f", { headers: await auth() }, env)).status).toBe(404);
+  });
+  it("still routes place search before a place id", async () => {
+    calls.length = 0;
+    const res = await app.request("/v1/places/search?q=a", { headers: await auth() }, env);
+    expect(res.status).toBe(400);
+    expect(calls).toHaveLength(0);
+  });
+  it("saves a note, and clears it when empty", async () => {
+    calls.length = 0;
+    expect((await app.request(`/v1/places/${pid}`, { method: "PATCH", headers: await auth(), body: JSON.stringify({ note: "Try the kebab" }) }, env)).status).toBe(204);
+    expect((await app.request(`/v1/places/${pid}`, { method: "PATCH", headers: await auth(), body: JSON.stringify({ note: "" }) }, env)).status).toBe(204);
+    expect(calls).toEqual([
+      { fn: "edit_place_note", args: { p_id: pid, p_note: "Try the kebab" } },
+      { fn: "edit_place_note", args: { p_id: pid, p_note: null } },
+    ]);
+    expect((await app.request(`/v1/places/${pid}`, { method: "PATCH", headers: await auth(), body: JSON.stringify({ note: "x".repeat(2001) }) }, env)).status).toBe(400);
+  });
+});
