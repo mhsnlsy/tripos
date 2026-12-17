@@ -2,12 +2,9 @@ import "expo-sqlite/localStorage/install";
 import { useEffect, useState } from "react";
 import { AppState, Platform } from "react-native";
 import { createClient, type Session } from "@supabase/supabase-js";
+import { config } from "./config";
 
-// Public values. Defaults point at the tripos Supabase project.
-const url = process.env.EXPO_PUBLIC_SUPABASE_URL || "https://mmeiojixawycljfipney.supabase.co";
-const key = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "sb_publishable_gBfYLi0wsuhZuMtgaOx7PA_09xqGKpB";
-
-export const supabase = createClient(url, key, {
+export const supabase = createClient(config.supabaseUrl, config.supabaseKey, {
   auth: { storage: localStorage, autoRefreshToken: true, persistSession: true, detectSessionInUrl: false },
 });
 

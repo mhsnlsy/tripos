@@ -23,7 +23,7 @@ function Welcome() {
     <div className="page">
       <section className="landing">
         <div>
-          <div className="badge-line"><b>Beta</b> Web now, Android and iOS next</div>
+          <div className="badge-line"><b>Beta</b> Web and Android now, iOS next</div>
           <h1>Saw a place online? <span>Put it on your map.</span></h1>
           <p className="lead">Share a reel, a video or a friend’s list. TripOS picks out the places, shows you why it thinks so, checks each one on the map and keeps the ones you confirm.</p>
           <div className="cta">

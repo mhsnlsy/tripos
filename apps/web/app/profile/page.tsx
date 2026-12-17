@@ -50,10 +50,10 @@ function Account({ email }: { email: string | undefined }) {
           <div className="setting">
             <div>
               <h3>Android</h3>
-              <p>Install TripOS once and it shows up in the Share menu of TikTok, YouTube, Instagram and your browser.</p>
+              <p>Install the TripOS app once and it shows up in the Share menu of TikTok, YouTube, Instagram and your browser.</p>
               <ol className="steps-list">
-                <li>Open this site in Chrome.</li>
-                <li>Tap the ⋮ menu, then “Add to Home screen” and “Install”.</li>
+                <li>On your phone, open <a href="/android">tripos.muhsinulusoy.dev/android</a> to download the app.</li>
+                <li>Open the downloaded file. If Android asks, allow your browser to install apps, then tap Install.</li>
                 <li>In any app, tap Share and choose TripOS.</li>
               </ol>
             </div>

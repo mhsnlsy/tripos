@@ -1,68 +1,305 @@
-import type { ReactNode } from "react";
-import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View, useColorScheme, type TextInputProps } from "react-native";
+import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
+import {
+  ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, Text, TextInput, View,
+  useColorScheme, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { elevation, radius, space, themes, type } from "@tripos/design-system";
+import { Feather, MaterialCommunityIcons } from "@expo/vector-icons";
+import { router } from "expo-router";
+import { radius, space, themes, type, type Palette } from "@tripos/design-system";
+import { useSession } from "../lib/supabase";
 
-export const usePalette = () => themes[useColorScheme() === "dark" ? "dark" : "light"];
+export const usePalette = (): Palette => themes[useColorScheme() === "dark" ? "dark" : "light"];
+export const font = { regular: "Geist_400Regular", medium: "Geist_500Medium", semibold: "Geist_600SemiBold" };
+export type IconName = ComponentProps<typeof Feather>["name"];
 
-export function Screen({ title, eyebrow, children }: { title: string; eyebrow?: string; children: ReactNode }) {
+type Tone = "default" | "muted" | "faint" | "accent" | "positive" | "negative" | "caution";
+export function T({ children, size = "body", weight = "regular", tone = "default", style, lines, onPress, selectable }: {
+  children: ReactNode; size?: keyof typeof type; weight?: keyof typeof font; tone?: Tone; style?: StyleProp<TextStyle>; lines?: number; onPress?: () => void; selectable?: boolean;
+}) {
+  const c = usePalette();
+  const color = { default: c.text, muted: c.textMuted, faint: c.textFaint, accent: c.accent, positive: c.positive, negative: c.negative, caution: c.caution }[tone];
+  const t = type[size];
+  return (
+    <Text numberOfLines={lines} onPress={onPress} selectable={selectable} accessibilityRole={onPress ? "link" : undefined}
+      style={[{ color, fontFamily: font[weight], fontSize: t.size, lineHeight: t.line, letterSpacing: size === "display" ? -0.8 : size === "title" ? -0.3 : 0 }, style]}>
+      {children}
+    </Text>
+  );
+}
+
+/** A full screen: safe area, optional back button, title and actions, pull to refresh. */
+export function Screen({ title, meta, back, actions, children, onRefresh, refreshing, scroll = true, pad = true }: {
+  title?: string; meta?: string; back?: boolean | string; actions?: ReactNode; children: ReactNode;
+  onRefresh?: () => void; refreshing?: boolean; scroll?: boolean; pad?: boolean;
+}) {
   const c = usePalette();
   const inset = useSafeAreaInsets();
+  const head = (title || back || actions) && (
+    <View style={{ gap: space.sm, paddingHorizontal: pad ? 0 : space.lg }}>
+      {(back || actions) && (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 36 }}>
+          {back && (
+            <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
+              style={{ flexDirection: "row", alignItems: "center", gap: 4, marginLeft: -4 }}>
+              <Feather name="chevron-left" size={20} color={c.textMuted} />
+              <T tone="muted" size="label">{typeof back === "string" ? back : "Back"}</T>
+            </Pressable>
+          )}
+          <View style={{ flex: 1 }} />
+          {actions}
+        </View>
+      )}
+      {!!meta && <T size="label" tone="muted">{meta}</T>}
+      {!!title && <T size="display" weight="semibold">{title}</T>}
+    </View>
+  );
+  const top = inset.top + (back || actions ? space.sm : space.lg);
+  if (!scroll)
+    return <View style={{ flex: 1, backgroundColor: c.background, paddingTop: top, gap: space.md }}>{head}<View style={{ flex: 1 }}>{children}</View></View>;
   return (
-    <ScrollView style={{ backgroundColor: c.background }} contentContainerStyle={{ padding: space.lg, paddingTop: inset.top + space.xl, gap: space.lg }}>
-      <View style={{ gap: space.sm }}>
-        {eyebrow && <Text style={{ color: c.textMuted, fontSize: type.caption.size }}>{eyebrow}</Text>}
-        <Text accessibilityRole="header" style={{ color: c.text, fontSize: type.display.size, lineHeight: type.display.line, fontWeight: "600", letterSpacing: -0.6 }}>{title}</Text>
-      </View>
+    <ScrollView style={{ backgroundColor: c.background }} keyboardShouldPersistTaps="handled"
+      refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={c.accent} colors={[c.accent]} /> : undefined}
+      contentContainerStyle={{ padding: pad ? space.lg : 0, paddingTop: top, paddingBottom: space.xxl * 2, gap: space.lg }}>
+      {head}
       {children}
     </ScrollView>
   );
 }
-export function Card({ children }: { children: ReactNode }) {
+
+type Variant = "primary" | "secondary" | "ghost" | "danger" | "accent";
+export function Button({ label, onPress, disabled, variant = "primary", size, icon, busy, block, accessibilityLabel }: {
+  label: string; onPress: () => void; disabled?: boolean; variant?: Variant; size?: "sm" | "lg"; icon?: IconName; busy?: boolean; block?: boolean; accessibilityLabel?: string;
+}) {
   const c = usePalette();
-  const e = elevation.raised;
-  return <View style={{ backgroundColor: c.surface, borderRadius: radius.lg, padding: space.lg, gap: space.sm, boxShadow: `0 ${e.y}px ${e.blur}px rgba(0,0,0,${e.opacity})` }}>{children}</View>;
-}
-export function Button({ label, onPress, disabled }: { label: string; onPress: () => void; disabled?: boolean }) {
-  const c = usePalette();
+  const bg = { primary: c.ink, secondary: c.surface, ghost: "transparent", danger: c.negative, accent: c.accent }[variant];
+  const fg = { primary: c.onInk, secondary: c.text, ghost: c.textMuted, danger: "#FFFFFF", accent: c.onAccent }[variant];
+  const h = size === "sm" ? 36 : size === "lg" ? 52 : 44;
   return (
-    <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress}
-      style={({ pressed }) => ({ minHeight: 48, borderRadius: radius.md, alignItems: "center", justifyContent: "center", backgroundColor: c.ink, opacity: disabled ? 0.45 : pressed ? 0.85 : 1 })}>
-      <Text style={{ color: c.onInk, fontSize: type.body.size, fontWeight: "500" }}>{label}</Text>
+    <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} disabled={disabled || busy} onPress={onPress}
+      style={({ pressed }) => ({
+        minHeight: h, borderRadius: radius.md, paddingHorizontal: size === "sm" ? 12 : 16, flexDirection: "row", gap: 6,
+        alignItems: "center", justifyContent: "center", backgroundColor: bg, alignSelf: block ? "stretch" : "flex-start",
+        borderWidth: variant === "secondary" ? 1 : 0, borderColor: c.borderStrong, opacity: disabled ? 0.45 : pressed ? 0.8 : 1,
+      })}>
+      {busy ? <ActivityIndicator size="small" color={fg} /> : icon && <Feather name={icon} size={size === "sm" ? 14 : 16} color={fg} />}
+      <Text style={{ color: fg, fontFamily: font.medium, fontSize: size === "sm" ? 13.5 : 15 }}>{label}</Text>
     </Pressable>
   );
 }
-export function TextField(props: TextInputProps) {
-  const c = usePalette();
-  return <TextInput placeholderTextColor={c.textMuted} {...props} style={{ minHeight: 48, borderRadius: radius.md, borderWidth: 1, borderColor: c.border, paddingHorizontal: space.md, color: c.text, backgroundColor: c.background }} />;
-}
-export function Body({ children, muted, onPress }: { children: ReactNode; muted?: boolean; onPress?: () => void }) {
-  const c = usePalette();
-  return <Text onPress={onPress} accessibilityRole={onPress ? "button" : undefined} style={{ color: onPress ? c.accent : muted ? c.textMuted : c.text, fontSize: type.body.size, lineHeight: type.body.line }}>{children}</Text>;
-}
-export function Heading({ children }: { children: ReactNode }) {
-  const c = usePalette();
-  return <Text style={{ color: c.text, fontSize: type.title.size, lineHeight: type.title.line, fontWeight: "600", letterSpacing: -0.3 }}>{children}</Text>;
-}
-export function PlaceRow({ name, detail, confidence }: { name: string; detail: string; confidence: "High" | "Medium" | "Low" }) {
+
+export function IconButton({ icon, label, onPress, disabled, bordered, tint }: { icon: IconName; label: string; onPress: () => void; disabled?: boolean; bordered?: boolean; tint?: string }) {
   const c = usePalette();
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: space.md, borderBottomWidth: 1, borderColor: c.border }}>
-      <View style={{ flex: 1 }}><Text style={{ color: c.text, fontWeight: "600" }}>{name}</Text><Text style={{ color: c.textMuted }}>{detail}</Text></View>
-      <Text style={{ color: c.text, backgroundColor: c.surfaceMuted, borderRadius: radius.full, paddingHorizontal: 10, paddingVertical: 4, fontSize: type.caption.size }}>{confidence} confidence</Text>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={6} disabled={disabled} onPress={onPress}
+      style={({ pressed }) => ({ width: 36, height: 36, borderRadius: radius.md, alignItems: "center", justifyContent: "center",
+        borderWidth: bordered ? 1 : 0, borderColor: c.border, backgroundColor: pressed ? c.surfaceMuted : bordered ? c.surface : "transparent", opacity: disabled ? 0.35 : 1 })}>
+      <Feather name={icon} size={17} color={tint ?? c.textMuted} />
+    </Pressable>
+  );
+}
+
+export function TextField({ multiline, style, ...props }: TextInputProps) {
+  const c = usePalette();
+  return (
+    <TextInput placeholderTextColor={c.textFaint} {...props} multiline={multiline}
+      style={[{ minHeight: multiline ? 96 : 46, borderRadius: radius.md, borderWidth: 1, borderColor: c.border, paddingHorizontal: 14,
+        paddingVertical: multiline ? 12 : 0, textAlignVertical: multiline ? "top" : "center", color: c.text, backgroundColor: c.surface,
+        fontFamily: font.regular, fontSize: 15 }, style]} />
+  );
+}
+
+export function Field({ label, children }: { label: string; children: ReactNode }) {
+  return <View style={{ gap: 6 }}><T size="label" weight="medium">{label}</T>{children}</View>;
+}
+
+export function Card({ children, style, onPress, focused, accessibilityLabel }: { children: ReactNode; style?: StyleProp<ViewStyle>; onPress?: () => void; focused?: boolean; accessibilityLabel?: string }) {
+  const c = usePalette();
+  const base: ViewStyle = { backgroundColor: c.surface, borderRadius: radius.lg, padding: space.md, gap: space.sm, borderWidth: 1, borderColor: focused ? c.accent : c.border };
+  if (!onPress) return <View style={[base, style]}>{children}</View>;
+  return <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel} onPress={onPress} style={({ pressed }) => [base, pressed && { backgroundColor: c.surfaceMuted }, style]}>{children}</Pressable>;
+}
+
+/** A tappable list row: leading icon, title and detail, trailing content. */
+export function Row({ title, detail, leading, trailing, onPress, last }: { title: string; detail?: string | null; leading?: ReactNode; trailing?: ReactNode; onPress?: () => void; last?: boolean }) {
+  const c = usePalette();
+  return (
+    <Pressable accessibilityRole={onPress ? "button" : undefined} disabled={!onPress} onPress={onPress}
+      style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, paddingHorizontal: space.md,
+        backgroundColor: pressed ? c.surfaceMuted : "transparent", borderBottomWidth: last ? 0 : 1, borderColor: c.border })}>
+      {leading}
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <T weight="medium" lines={1}>{title}</T>
+        {!!detail && <T size="label" tone="muted" lines={1}>{detail}</T>}
+      </View>
+      {trailing}
+    </Pressable>
+  );
+}
+export function List({ children }: { children: ReactNode }) {
+  const c = usePalette();
+  return <View style={{ backgroundColor: c.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: c.border, overflow: "hidden" }}>{children}</View>;
+}
+
+export type PillTone = "plain" | "accent" | "positive" | "caution" | "negative" | "high" | "medium" | "low";
+export function Pill({ label, tone = "plain" }: { label: string; tone?: PillTone }) {
+  const c = usePalette();
+  const [bg, fg] = ({
+    plain: [c.surfaceMuted, c.textMuted], accent: [c.accentSoft, c.accent], positive: [c.positiveSoft, c.positive],
+    caution: [c.cautionSoft, c.caution], negative: [c.negativeSoft, c.negative],
+    high: [c.positiveSoft, c.positive], medium: [c.cautionSoft, c.caution], low: [c.surfaceMuted, c.textMuted],
+  } as Record<PillTone, [string, string]>)[tone];
+  return (
+    <View style={{ backgroundColor: bg, borderRadius: radius.full, paddingHorizontal: 9, paddingVertical: 3 }}>
+      <Text style={{ color: fg, fontFamily: font.medium, fontSize: 12 }}>{label}</Text>
     </View>
   );
 }
-export function EmptyState({ title, body }: { title: string; body: string }) {
+
+const catIcons: Record<string, ComponentProps<typeof MaterialCommunityIcons>["name"]> = {
+  restaurant: "silverware-fork-knife", cafe: "coffee-outline", bar: "glass-cocktail", hotel: "bed-outline", museum: "bank-outline",
+  historic: "castle", nature: "pine-tree", neighborhood: "city-variant-outline", viewpoint: "binoculars", beach: "beach",
+  attraction: "star-four-points-outline", shop: "shopping-outline",
+};
+export function CategoryIcon({ category, large }: { category: string; large?: boolean }) {
   const c = usePalette();
+  const s = large ? 40 : 34;
   return (
-    <View style={{ paddingVertical: space.xxl, paddingHorizontal: space.lg, borderRadius: radius.lg, borderWidth: 1, borderStyle: "dashed", borderColor: c.border, gap: space.sm, alignItems: "center" }}>
-      <Heading>{title}</Heading>
-      <Text style={{ color: c.textMuted, textAlign: "center", lineHeight: type.body.line }}>{body}</Text>
+    <View style={{ width: s, height: s, borderRadius: radius.md, backgroundColor: c.surfaceMuted, alignItems: "center", justifyContent: "center" }}>
+      <MaterialCommunityIcons name={catIcons[category] ?? "map-marker-outline"} size={large ? 20 : 17} color={c.text} />
     </View>
   );
 }
+export function IconTile({ icon, size = 34 }: { icon: IconName; size?: number }) {
+  const c = usePalette();
+  return <View style={{ width: size, height: size, borderRadius: radius.md, backgroundColor: c.surfaceMuted, alignItems: "center", justifyContent: "center" }}><Feather name={icon} size={16} color={c.text} /></View>;
+}
+
+export function Segmented<V extends string>({ value, options, onChange }: { value: V; options: [V, string][]; onChange: (v: V) => void }) {
+  const c = usePalette();
+  return (
+    <View accessibilityRole="tablist" style={{ flexDirection: "row", backgroundColor: c.surfaceMuted, borderRadius: radius.md, padding: 3 }}>
+      {options.map(([v, label]) => (
+        <Pressable key={v} accessibilityRole="tab" accessibilityState={{ selected: v === value }} onPress={() => onChange(v)}
+          style={{ flex: 1, paddingVertical: 7, paddingHorizontal: 14, borderRadius: radius.sm, alignItems: "center", backgroundColor: v === value ? c.surface : "transparent" }}>
+          <T size="label" weight="medium" tone={v === value ? "default" : "muted"}>{label}</T>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+export function Chip({ label, selected, onPress }: { label: string; selected?: boolean; onPress: () => void }) {
+  const c = usePalette();
+  return (
+    <Pressable accessibilityRole="button" accessibilityState={{ selected }} onPress={onPress}
+      style={{ borderRadius: radius.full, borderWidth: 1, borderColor: selected ? c.ink : c.border, backgroundColor: selected ? c.ink : c.surface, paddingHorizontal: 12, paddingVertical: 7 }}>
+      <Text style={{ color: selected ? c.onInk : c.text, fontFamily: font.medium, fontSize: 13 }}>{label}</Text>
+    </Pressable>
+  );
+}
+
+export const ErrorNote = ({ error }: { error: unknown }) =>
+  error ? <T tone="negative" size="label">{error instanceof Error ? error.message : "Something went wrong."}</T> : null;
+
+export function Notice({ children, icon = "info" }: { children: ReactNode; icon?: IconName }) {
+  const c = usePalette();
+  return (
+    <View style={{ flexDirection: "row", gap: 10, padding: 12, borderRadius: radius.md, backgroundColor: c.surfaceMuted }}>
+      <Feather name={icon} size={15} color={c.textMuted} style={{ marginTop: 3 }} />
+      <T size="label" tone="muted" style={{ flex: 1 }}>{children}</T>
+    </View>
+  );
+}
+
 export function LoadingState({ label = "Loading" }: { label?: string }) {
   const c = usePalette();
-  return <View accessibilityRole="progressbar" accessibilityLabel={label} style={{ padding: space.xl }}><ActivityIndicator color={c.accent} /></View>;
+  return <View accessibilityRole="progressbar" accessibilityLabel={label} style={{ padding: space.xl, alignItems: "center" }}><ActivityIndicator color={c.accent} /></View>;
+}
+
+export function EmptyState({ icon, title, body, children }: { icon?: IconName; title: string; body: string; children?: ReactNode }) {
+  const c = usePalette();
+  return (
+    <View style={{ paddingVertical: space.xl, paddingHorizontal: space.lg, borderRadius: radius.lg, backgroundColor: c.surface, borderWidth: 1, borderColor: c.border, gap: space.sm, alignItems: "center" }}>
+      {icon && <View style={{ width: 44, height: 44, borderRadius: radius.full, backgroundColor: c.surfaceMuted, alignItems: "center", justifyContent: "center", marginBottom: 4 }}><Feather name={icon} size={19} color={c.text} /></View>}
+      <T size="title" weight="semibold" style={{ textAlign: "center" }}>{title}</T>
+      <T tone="muted" style={{ textAlign: "center" }}>{body}</T>
+      {children && <View style={{ marginTop: space.sm, gap: space.sm, alignItems: "center" }}>{children}</View>}
+    </View>
+  );
+}
+
+export function SectionHead({ title, action, onAction }: { title: string; action?: string; onAction?: () => void }) {
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+      <T size="title" weight="semibold">{title}</T>
+      {action && onAction && <T size="label" weight="medium" tone="accent" onPress={onAction}>{action}</T>}
+    </View>
+  );
+}
+
+/** A bottom sheet over the current screen. */
+export function Sheet({ title, onClose, children, scroll = true }: { title: string; onClose: () => void; children: ReactNode; scroll?: boolean }) {
+  const c = usePalette();
+  const inset = useSafeAreaInsets();
+  const [shown, setShown] = useState(false);
+  useEffect(() => setShown(true), []);
+  const body = <View style={{ gap: space.md }}>{children}</View>;
+  return (
+    <Modal visible={shown} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
+      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1 }}>
+        <Pressable accessibilityLabel="Close" style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.35)" }} onPress={onClose} />
+        <View style={{ maxHeight: "88%", backgroundColor: c.background, borderTopLeftRadius: 18, borderTopRightRadius: 18, paddingBottom: inset.bottom + space.md }}>
+          <View style={{ alignItems: "center", paddingTop: 8 }}><View style={{ width: 36, height: 4, borderRadius: 2, backgroundColor: c.borderStrong }} /></View>
+          <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: space.sm, gap: space.sm }}>
+            <T size="title" weight="semibold" style={{ flex: 1 }} lines={2}>{title}</T>
+            <IconButton icon="x" label="Close" onPress={onClose} />
+          </View>
+          {scroll
+            ? <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: space.md }}>{body}</ScrollView>
+            : <View style={{ paddingHorizontal: space.lg, flexShrink: 1 }}>{body}</View>}
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+export function Option({ title, detail, leading, onPress, disabled }: { title: string; detail?: string | null; leading?: ReactNode; onPress: () => void; disabled?: boolean }) {
+  const c = usePalette();
+  return (
+    <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress}
+      style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, padding: 12, borderRadius: radius.md, borderWidth: 1, borderColor: c.border,
+        backgroundColor: pressed ? c.surfaceMuted : c.surface, opacity: disabled ? 0.5 : 1 })}>
+      {leading}
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <T weight="medium" lines={1}>{title}</T>
+        {!!detail && <T size="label" tone="muted" lines={2}>{detail}</T>}
+      </View>
+    </Pressable>
+  );
+}
+
+export function DateBox({ month, day }: { month?: string; day?: number | string }) {
+  const c = usePalette();
+  return (
+    <View style={{ width: 44, height: 46, borderRadius: radius.md, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface, alignItems: "center", justifyContent: "center" }}>
+      <Text style={{ color: month ? c.accent : c.textFaint, fontFamily: font.semibold, fontSize: 10, letterSpacing: 0.4 }}>{month ?? "TBD"}</Text>
+      <Text style={{ color: c.text, fontFamily: font.semibold, fontSize: 17, lineHeight: 20 }}>{day ?? "–"}</Text>
+    </View>
+  );
+}
+
+/** Shows children only to a signed-in person; otherwise a short prompt to sign in. */
+export function SignedIn({ title, children }: { title: string; children: ReactNode }) {
+  const session = useSession();
+  if (session === undefined) return <Screen><LoadingState /></Screen>;
+  if (!session)
+    return (
+      <Screen title={title}>
+        <EmptyState icon="lock" title="Sign in to see this" body="Your places, collections and trips are kept with your account.">
+          <Button label="Sign in" onPress={() => router.push("/profile")} />
+        </EmptyState>
+      </Screen>
+    );
+  return <>{children}</>;
 }

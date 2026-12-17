@@ -1,14 +1,140 @@
-import { Body, Card, Heading, Screen } from "../../components/ui";
-const steps = [
-  ["01  Share", "Send a reel, a video or an article that caught your eye."],
-  ["02  Verify", "See each place we found, the evidence for it, and how sure we are."],
-  ["03  Save", "Keep the ones you love and build a trip around them."],
-] as const;
-export default function Home() {
+import { Image, View } from "react-native";
+import { router } from "expo-router";
+import { Feather } from "@expo/vector-icons";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { radius } from "@tripos/design-system";
+import { Composer } from "../../components/composer";
+import { PlaceMap } from "../../components/place-map";
+import {
+  Button, Card, CategoryIcon, DateBox, EmptyState, ErrorNote, IconTile, List, LoadingState, Pill, Row, Screen, SectionHead, T, usePalette, type PillTone,
+} from "../../components/ui";
+import { api, type Analysis, type Collection, type HomeData, type Trip } from "../../lib/api";
+import { dateParts, dateRange, platformName, plural, timeAgo, tripTiming } from "../../lib/format";
+import { useSession } from "../../lib/supabase";
+
+const SAMPLE = [
+  { id: "1", name: "Namlı Gurme", category: "restaurant", address: "Karaköy, Istanbul", city: null, country: null, latitude: 41.0227, longitude: 28.9771 },
+  { id: "2", name: "Galata Tower", category: "viewpoint", address: "Beyoğlu, Istanbul", city: null, country: null, latitude: 41.0256, longitude: 28.9742 },
+  { id: "3", name: "Karaköy Güllüoğlu", category: "cafe", address: "Karaköy, Istanbul", city: null, country: null, latitude: 41.0222, longitude: 28.9772 },
+  { id: "4", name: "Salt Galata", category: "museum", address: "Bankalar Cd., Istanbul", city: null, country: null, latitude: 41.0237, longitude: 28.9737 },
+];
+
+function Welcome() {
   return (
-    <Screen eyebrow="TripOS" title={"Turn travel inspiration\ninto a real trip."}>
-      <Body muted>Sharing to TripOS arrives in a later release. This is how it will work.</Body>
-      {steps.map(([t, b]) => <Card key={t}><Heading>{t}</Heading><Body muted>{b}</Body></Card>)}
+    <Screen>
+      <View style={{ gap: 10 }}>
+        <T size="display" weight="semibold">Saw a place online?</T>
+        <T size="display" weight="semibold" tone="accent">Put it on your map.</T>
+        <T tone="muted">Share a reel, a video or a friend’s list to TripOS. It picks out the places, shows you why it thinks so, checks each one on the map and keeps the ones you confirm.</T>
+      </View>
+      <View style={{ gap: 8 }}>
+        <Button label="Create an account" icon="arrow-right" size="lg" block onPress={() => router.push({ pathname: "/profile", params: { mode: "signup" } })} />
+        <Button label="Sign in" variant="secondary" size="lg" block onPress={() => router.push("/profile")} />
+      </View>
+      <Card style={{ padding: 0, overflow: "hidden" }}>
+        <PlaceMap places={SAMPLE} height={200} />
+        <View style={{ padding: 12, gap: 4 }}>
+          <T size="label" tone="muted">Example: a TikTok about Karaköy · 4 places</T>
+          {SAMPLE.map((p) => (
+            <View key={p.id} style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 4 }}>
+              <CategoryIcon category={p.category} />
+              <View style={{ flex: 1 }}><T weight="medium">{p.name}</T><T size="label" tone="muted">{p.address}</T></View>
+            </View>
+          ))}
+        </View>
+      </Card>
+      {[
+        ["share-2", "Share from any app", "Tap Share in TikTok, Instagram, YouTube or your browser and pick TripOS, or paste a link."],
+        ["check-square", "Check what it found", "Every place comes with the words that point to it and how sure TripOS is. You confirm or correct."],
+        ["map", "Plan the days", "Group places into collections, then drop them into trip days and get directions in order."],
+      ].map(([icon, title, body]) => (
+        <View key={title} style={{ flexDirection: "row", gap: 12 }}>
+          <IconTile icon={icon as "map"} />
+          <View style={{ flex: 1 }}><T weight="semibold">{title}</T><T tone="muted">{body}</T></View>
+        </View>
+      ))}
     </Screen>
   );
+}
+
+const statusPill: Record<Analysis["status"], [string, PillTone]> = {
+  received: ["Queued", "plain"], resolving: ["Reading", "accent"], extracting: ["Finding places", "accent"], matching: ["Checking map", "accent"],
+  completed: ["Done", "positive"], partial: ["Done", "positive"], needs_input: ["Needs a caption", "caution"], failed: ["Failed", "negative"],
+};
+const hello = () => { const h = new Date().getHours(); return h < 5 ? "Good night" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"; };
+
+function Thumb({ uri }: { uri: string | null }) {
+  const c = usePalette();
+  if (uri) return <Image source={{ uri }} style={{ width: 40, height: 40, borderRadius: radius.md, backgroundColor: c.surfaceMuted }} />;
+  return <View style={{ width: 40, height: 40, borderRadius: radius.md, backgroundColor: c.surfaceMuted, alignItems: "center", justifyContent: "center" }}><Feather name="link-2" size={16} color={c.textMuted} /></View>;
+}
+
+function Dashboard() {
+  const qc = useQueryClient();
+  const home = useQuery({ queryKey: ["home"], queryFn: () => api<HomeData>("/home") });
+  const collections = useQuery({ queryKey: ["collections"], queryFn: () => api<{ items: Collection[] }>("/collections") });
+  const trips = useQuery({ queryKey: ["trips"], queryFn: () => api<{ items: Trip[] }>("/trips") });
+  const upcoming = trips.data?.items.filter((t) => tripTiming(t.startsOn, t.endsOn).state !== "past").slice(0, 3) ?? [];
+  const analyses = home.data?.analyses ?? [];
+  const refresh = () => { void qc.invalidateQueries(); };
+  return (
+    <Screen title={hello()} onRefresh={refresh} refreshing={home.isRefetching}
+      meta={`${home.data?.placeCount ?? "–"} places · ${collections.data?.items.length ?? "–"} collections · ${trips.data?.items.length ?? "–"} trips`}>
+      <Composer examples={home.data?.analyses.length === 0} />
+      <View style={{ gap: 10 }}>
+        <SectionHead title="Recent finds" />
+        <ErrorNote error={home.error} />
+        {home.isPending && <LoadingState />}
+        {home.data && !analyses.length && (
+          <EmptyState icon="check" title="Nothing here yet" body="Paste a link above, pick an example, or tap Share in another app and choose TripOS. Whatever you send shows up here." />
+        )}
+        {!!analyses.length && (
+          <List>
+            {analyses.map((a, i) => {
+              const [label, tone] = statusPill[a.status] ?? ["", "plain"];
+              const done = a.status === "completed" || a.status === "partial";
+              return (
+                <Row key={a.id} last={i === analyses.length - 1} onPress={() => router.push(`/analysis/${a.id}`)}
+                  title={a.title || a.url?.replace(/^https?:\/\/(www\.)?/, "") || "Shared text"}
+                  detail={`${a.platform !== "other" ? `${platformName[a.platform] ?? a.platform} · ` : ""}${timeAgo(a.requestedAt)}`}
+                  leading={<Thumb uri={a.image} />}
+                  trailing={done ? <Pill label={plural(a.placeCount, "place")} /> : <Pill label={label} tone={tone} />} />
+              );
+            })}
+          </List>
+        )}
+      </View>
+      <View style={{ gap: 10 }}>
+        <SectionHead title="Trips" action={upcoming.length ? "All" : "Plan one"} onAction={() => router.push("/trips")} />
+        {trips.isPending ? <LoadingState /> : !!upcoming.length && (
+          <List>
+            {upcoming.map((t, i) => {
+              const p = t.startsOn ? dateParts(t.startsOn) : null;
+              const timing = tripTiming(t.startsOn, t.endsOn);
+              return <Row key={t.id} last={i === upcoming.length - 1} onPress={() => router.push(`/trip/${t.id}`)} title={t.title}
+                detail={timing.state === "undated" ? plural(t.placeCount, "place") : `${timing.label} · ${dateRange(t.startsOn, t.endsOn)}`}
+                leading={<DateBox month={p?.month} day={p?.day} />} />;
+            })}
+          </List>
+        )}
+      </View>
+      <View style={{ gap: 10 }}>
+        <SectionHead title="Collections" action={collections.data?.items.length ? "All" : "Start one"} onAction={() => router.push("/collections")} />
+        {collections.isPending ? <LoadingState /> : !!collections.data?.items.length && (
+          <List>
+            {collections.data.items.slice(0, 5).map((col, i, all) => (
+              <Row key={col.id} last={i === all.length - 1} onPress={() => router.push(`/collection/${col.id}`)} title={col.title}
+                leading={<IconTile icon="bookmark" />} trailing={<T size="label" tone="muted">{col.placeCount}</T>} />
+            ))}
+          </List>
+        )}
+      </View>
+    </Screen>
+  );
+}
+
+export default function Home() {
+  const session = useSession();
+  if (session === undefined) return <Screen><LoadingState /></Screen>;
+  return session ? <Dashboard /> : <Welcome />;
 }
