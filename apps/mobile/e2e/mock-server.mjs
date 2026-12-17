@@ -77,6 +77,16 @@ const routes = [
   }],
   ["GET", /^\/v1\/places\/search$/, (_m, _b, url) => [200, { items: Object.values(MATCHES).filter((m) => m.name.toLowerCase().includes((url.searchParams.get("q") ?? "").split(",")[0].toLowerCase())) }]],
   ["GET", /^\/v1\/places$/, () => [200, { items: [...state.places.values()].map(publicPlace) }]],
+  ["GET", /^\/v1\/places\/([0-9a-f-]{36})$/, ([id]) => {
+    const p = state.places.get(id); if (!p) return [404, { message: "Not found" }];
+    const collections = [...state.collections.values()].filter((c) => c.places.includes(id)).map((c) => ({ id: c.id, title: c.title, note: null }));
+    const sources = [{ id: "src-1", analysisId: "a-1", platform: "instagram", url: "https://www.instagram.com/p/e2e/", title: "Breakfast in Karaköy", author: "istanbul.eats", image: null, sharedAt: new Date().toISOString(), evidence: p.name }];
+    return [200, { ...publicPlace(p), note: p.note ?? null, website: null, collections, trips: [], sources }];
+  }],
+  ["PATCH", /^\/v1\/places\/([0-9a-f-]{36})$/, ([id], body) => {
+    const p = state.places.get(id); if (!p) return [404, { message: "Not found" }];
+    p.note = body.note || null; return [204, undefined];
+  }],
   ["POST", /^\/v1\/places$/, (_m, body) => { const p = savePlace(body.place, body.collectionId); return [201, { placeId: p.id }]; }],
   ["GET", /^\/v1\/collections$/, () => [200, { items: [...state.collections.values()].map((c) => ({ id: c.id, title: c.title, description: c.description, placeCount: c.places.length })) }]],
   ["POST", /^\/v1\/collections$/, (_m, body) => { const c = { id: randomUUID(), title: body.title, description: body.description || null, places: [] }; state.collections.set(c.id, c); return [201, { id: c.id }]; }],

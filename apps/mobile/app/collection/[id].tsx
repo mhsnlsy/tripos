@@ -61,7 +61,7 @@ function CollectionView({ id }: { id: string }) {
             <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
               <CategoryIcon category={p.category} large />
               <View style={{ flex: 1, minWidth: 0 }}>
-                <T weight="semibold" onPress={p.latitude !== null ? () => { setFocus(p.id); setView("map"); } : undefined}>{p.name}</T>
+                <T weight="semibold" onPress={() => router.push(`/place/${p.id}`)}>{p.name}</T>
                 <T size="label" tone="muted">{categoryLabel[p.category] ?? "Place"}{p.city ? ` · ${p.city}` : ""}</T>
               </View>
               <IconButton icon="file-text" label={p.note ? "Edit note" : "Add note"} onPress={() => { setText(p.note ?? ""); open({ note: p }); }} />

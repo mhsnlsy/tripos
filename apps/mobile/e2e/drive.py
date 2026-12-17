@@ -95,7 +95,7 @@ def shot(name):
 
 def requests(method, path):
     rows = [json.loads(l) for l in LOG.read_text().splitlines() if l.strip()] if LOG.exists() else []
-    return [r for r in rows if r["method"] == method and r["path"] == path]
+    return [r for r in rows if r["method"] == method and (path is None or r["path"] == path)]
 
 def share(text, cold=False):
     if cold: adb("shell", "am", "force-stop", PKG); time.sleep(1)
@@ -133,6 +133,13 @@ def main():
     assert len(requests("POST", "/v1/shares")) == 1, "composer did not create a share"
 
     tap(desc="Back"); tab("Collections"); tap(text="Saved"); find(text="Karaköy Güllüoğlu"); shot("collection")
+    tap(text="Karaköy Güllüoğlu"); find(text="Your note")
+    tap(desc="Add a note"); type_into("Note", "Pistachio baklava"); hide_keyboard()
+    tap(desc="Save note"); find(text="Pistachio baklava"); shot("place")
+    scroll_to("Breakfast in Karaköy")
+    swipe(up=False); swipe(up=False)
+    assert len([r for r in requests("PATCH", None) if r["path"].startswith("/v1/places/")]) == 1, "place note was not saved"
+    tap(desc="Back"); find(text="Karaköy Güllüoğlu")
     tap(desc="Share collection"); find(text="Anyone with the link can view"); tap(desc="Link sharing")
     link = find(text="/s/e2eShareToken", contains=True).get("text"); shot("share-link")
     tap(desc="Close"); time.sleep(1)

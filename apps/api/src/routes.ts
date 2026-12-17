@@ -159,6 +159,12 @@ export function mountRoutes(app: Hono<AppEnv>, deps: RouteDeps) {
     }
   });
   app.get("/places", async (c) => c.json({ items: await rpc(c)("saved_places") }));
+  app.get("/places/:id", async (c) => c.json(found(await rpc(c)("get_place", { p_id: id(c) }))));
+  app.patch("/places/:id", async (c) => {
+    const b = await body(c, z.object({ note: optional(2000) }));
+    await rpc(c)("edit_place_note", { p_id: id(c), p_note: b.note });
+    return c.body(null, 204);
+  });
   app.post("/places", async (c) => {
     const b = await body(c, z.object({ place, collectionId: z.uuid().nullish() }));
     return c.json(await rpc(c)("save_place", { p_place: b.place, p_collection: b.collectionId ?? null }), 201);

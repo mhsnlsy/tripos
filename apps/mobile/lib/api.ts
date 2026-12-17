@@ -10,6 +10,16 @@ export interface Place {
   id: string; name: string; category: string; address: string | null; city: string | null; country: string | null;
   latitude: number | null; longitude: number | null; note?: string | null;
 }
+export interface PlaceSource {
+  id: string; analysisId: string; platform: string; url: string | null; title: string | null; author: string | null;
+  image: string | null; sharedAt: string; evidence: string | null;
+}
+export interface PlaceDetail extends Place {
+  note: string | null; website: string | null;
+  collections: { id: string; title: string; note: string | null }[];
+  trips: { id: string; title: string; days: number[] }[];
+  sources: PlaceSource[];
+}
 export interface Candidate {
   id: string; name: string; category: string; city: string | null; country: string | null;
   confidenceLevel: Confidence; status: "pending" | "confirmed" | "rejected" | "needs_review";
