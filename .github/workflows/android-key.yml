@@ -1,18 +1,22 @@
 name: Android signing key
 
 # Run once by hand. Makes the app's own release signing key on GitHub's machine, protects it with the
-# ANDROID_KEY_PASSWORD secret the owner set, and hands back only the encrypted file and the certificate
-# fingerprint. The plain key and the password never leave this job or reach the log.
+# ANDROID_KEY_PASSWORD secret the owner set, and pushes only the encrypted file and the certificate
+# fingerprint to the signing-key branch. The plain key and the password never leave this job or reach the log.
+# It refuses to run once main has a key, so the app's key is never replaced by accident.
 on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write # only to push the encrypted key to the signing-key branch
 
 jobs:
   key:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+      - name: Stop if the app already has a key
+        run: '[ ! -e apps/mobile/signing/release.p12.enc ] || { echo "main already has a signing key"; exit 1; }'
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - name: Make and encrypt the key
@@ -32,5 +36,13 @@ jobs:
           openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in "$out/release.p12.enc" -pass env:PW | cmp - "$work/release.p12"
           rm -rf "$work"
           echo "certificate SHA-256: $(cat "$out/sha256.txt")"
-      - uses: actions/upload-artifact@v4
-        with: { name: release-key, path: "${{ runner.temp }}/release-key", retention-days: 1 }
+      - name: Push the encrypted key to the signing-key branch
+        run: |
+          set -euo pipefail
+          git switch -c signing-key
+          mkdir -p apps/mobile/signing
+          cp "$RUNNER_TEMP/release-key/release.p12.enc" "$RUNNER_TEMP/release-key/sha256.txt" apps/mobile/signing/
+          git add apps/mobile/signing
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -qm "Add the app's encrypted release signing key"
+          git push --force origin signing-key
