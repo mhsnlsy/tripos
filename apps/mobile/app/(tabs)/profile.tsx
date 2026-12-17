@@ -5,6 +5,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button, Card, ErrorNote, Field, LoadingState, Notice, Screen, Segmented, Sheet, T, TextField, usePalette } from "../../components/ui";
 import { api } from "../../lib/api";
 import { config } from "../../lib/config";
+import { oauthProviders, providerName, signInWith, type OAuthProvider } from "../../lib/oauth";
 import { hasPendingShare } from "../../lib/pending-share";
 import { supabase, useSession } from "../../lib/supabase";
 
@@ -104,12 +105,31 @@ function Auth() {
       setBusy(false);
     }
   }
+  async function continueWith(provider: OAuthProvider) {
+    setBusy(true);
+    setMessage(null);
+    try {
+      await signInWith(provider);
+    } catch (err) {
+      setMessage({ text: err instanceof Error ? err.message : "Something went wrong. Please try again.", error: true });
+    } finally {
+      setBusy(false);
+    }
+  }
   const go = (m: Mode) => { setMode(m); setMessage(null); };
   const ok = email.trim().includes("@") && (mode === "reset" || password.length >= (mode === "signup" ? 8 : 1));
   return (
     <Screen title={copy[mode].title}>
       <T tone="muted" style={{ marginTop: -8 }}>{copy[mode].sub}</T>
       {hasPendingShare() && <Notice icon="share-2">Sign in and TripOS will look for places in what you just shared.</Notice>}
+      {mode !== "reset" && oauthProviders.length > 0 && (
+        <View style={{ gap: 8 }}>
+          {oauthProviders.map((p) => (
+            <Button key={p} label={`Continue with ${providerName[p]}`} variant="secondary" size="lg" block disabled={busy} onPress={() => void continueWith(p)} />
+          ))}
+          <T size="label" tone="muted" style={{ textAlign: "center" }}>or use your email</T>
+        </View>
+      )}
       {mode !== "reset" && <Segmented value={mode} onChange={go} options={[["signin", "Sign in"], ["signup", "Create account"]]} />}
       <Field label="Email">
         <TextField placeholder="you@example.com" accessibilityLabel="Email" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoComplete="email" textContentType="emailAddress" />

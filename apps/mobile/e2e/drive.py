@@ -130,7 +130,7 @@ def main():
 
     tap(desc="Back"); tab("Collections"); tap(text="Saved"); find(text="Karaköy Güllüoğlu"); shot("collection")
     tap(desc="Share collection"); find(text="Anyone with the link can view"); tap(desc="Link sharing")
-    find(text="/s/e2eShareToken", contains=True); shot("share-link")
+    link = find(text="/s/e2eShareToken", contains=True).get("text"); shot("share-link")
     tap(desc="Close"); time.sleep(1)
     tap(desc="Back")  # the collection page sits above the tabs
 
@@ -186,6 +186,13 @@ def main():
         assert "[On screen in the video]" in sent and "Galata" in sent, f"screen text missing: {sent!r}"
         assert "[Said in the video]" in sent and "Güllüoğlu" in sent, f"speech missing: {sent!r}"
         print("video share text:", sent.replace("\n", " / ")[:400], flush=True)
+    # A share link opened from another app (a chat, the browser) shows the collection read-only in the app.
+    token = re.search(r"/s/([A-Za-z0-9_-]+)", link).group(1)
+    adb("shell", "input", "keyevent", "4"); time.sleep(1)
+    adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-c", "android.intent.category.BROWSABLE",
+        "-d", f"https://tripos.muhsinulusoy.dev/s/{token}", "-n", f"{PKG}/.MainActivity")
+    find(text="Shared with you. You can look, but only the owner can change it.", timeout=40); find(text="Karaköy Güllüoğlu"); shot("open-share-link")
+    assert requests("GET", f"/v1/shared/{token}"), "share link not fetched"
     print("E2E PASSED", flush=True)
 
 try:

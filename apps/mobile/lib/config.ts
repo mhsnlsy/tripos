@@ -5,4 +5,6 @@ export const config = {
   supabaseKey: process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "sb_publishable_gBfYLi0wsuhZuMtgaOx7PA_09xqGKpB",
   apiUrl: process.env.EXPO_PUBLIC_API_URL || "https://tripos.muhsinulusoy.dev/v1",
   webUrl: process.env.EXPO_PUBLIC_WEB_URL || "https://tripos.muhsinulusoy.dev",
+  /** Sign-in providers switched on in Supabase Auth, e.g. "google,apple". Empty hides the buttons. */
+  oauthProviders: String(process.env.EXPO_PUBLIC_OAUTH_PROVIDERS ?? "").split(",").map((s: string) => s.trim()).filter((s): s is "google" | "apple" => s === "google" || s === "apple"),
 };
