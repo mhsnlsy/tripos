@@ -56,7 +56,9 @@ def tap(text=None, desc=None, contains=False, timeout=25, last=False):
     adb("shell", "input", "tap", str(x), str(y)); time.sleep(0.8)
 
 def type_into(desc, value):
-    tap(desc=desc)
+    # With the keyboard up the form can still be moving, and a tap from a stale dump lands on the field above.
+    hide_keyboard()
+    tap(desc=desc); time.sleep(0.6)
     adb("shell", "input", "text", value.replace(" ", "%s"))
     time.sleep(0.4)
 
