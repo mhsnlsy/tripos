@@ -67,7 +67,7 @@ describe("content", () => {
     expect(out.text).toBe("");
   });
   it("only follows TikTok short links within TikTok", async () => {
-    const fetcher = vi.fn(async (_url: string) => new Response(null, { status: 302, headers: { location: "https://169.254.169.254/" } }));
+    const fetcher = vi.fn<(url: string) => Promise<Response>>(async () => new Response(null, { status: 302, headers: { location: "https://169.254.169.254/" } }));
     await gatherContent(fetcher, "https://vt.tiktok.com/ZS1/", "tiktok", []);
     expect(fetcher.mock.calls.map(([u]) => u)).not.toContain("https://169.254.169.254/");
   });
