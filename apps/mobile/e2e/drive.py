@@ -32,12 +32,20 @@ def center(n):
     x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
     return (x1 + x2) // 2, (y1 + y2) // 2
 
+def close_anr():
+    # A slow emulator sometimes shows "<system app> isn't responding" on top; stop that app (never TripOS) to close it.
+    hung = re.search(r"mCurrentFocus=.*Application Not Responding: ([\w.]+)", adb("shell", "dumpsys", "window", check=False))
+    if hung and hung.group(1) != PKG:
+        print("closing a stuck", hung.group(1), flush=True)
+        adb("shell", "am", "force-stop", hung.group(1), check=False)
+
 def find(text=None, desc=None, contains=False, timeout=25, last=False):
     end = time.time() + timeout
     while time.time() < end:
         found = list(nodes(dump(), text, desc, contains))
         hit = (found[-1] if last else found[0]) if found else None
         if hit is not None: return hit
+        close_anr()
         time.sleep(1)
     focus = re.search(r"mCurrentFocus=.*", adb("shell", "dumpsys", "window", check=False))
     where = focus.group(0) if focus else "unknown"

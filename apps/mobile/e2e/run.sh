@@ -8,6 +8,14 @@ adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell settings put global animator_duration_scale 0
 
+# A slow emulator sometimes shows "<system app> isn't responding" over everything; stopping that app closes it.
+# TripOS itself is never stopped here, so an ANR of ours still fails the test.
+close_anr() {
+  local hung
+  hung=$(adb shell dumpsys window | sed -n 's/.*mCurrentFocus=.*Application Not Responding: \([A-Za-z0-9._]*\).*/\1/p' | head -1)
+  if [ -n "$hung" ] && [ "$hung" != "app.tripos.mobile" ]; then echo "closing a stuck $hung"; adb shell am force-stop "$hung" || true; fi
+}
+
 # Let the freshly booted system settle: wait for the launcher and close any "isn't responding" dialog.
 for i in $(seq 1 30); do adb shell dumpsys window | grep -q "mCurrentFocus=.*[Ll]auncher" && break; sleep 2; done
 adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS > /dev/null || true
@@ -16,6 +24,7 @@ adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS > /dev/null
 adb install -r "$PROD_APK"
 for i in $(seq 1 60); do
   # Asked again every 20 s: a cold emulator sometimes drops the first launch.
+  close_anr
   [ $((i % 10)) = 1 ] && adb shell am start -n app.tripos.mobile/.MainActivity > /dev/null
   if adb exec-out uiautomator dump /dev/tty 2>/dev/null | grep -q "Saw a place online?"; then echo "production build started"; break; fi
   if [ "$i" = 60 ]; then
