@@ -37,6 +37,7 @@ const config: ExpoConfig = {
     "./plugins/with-share-intent",
     "./plugins/with-local-cleartext",
     "./plugins/with-abi-splits",
+    "./plugins/with-release-signing",
   ],
 };
 

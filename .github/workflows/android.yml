@@ -4,7 +4,7 @@ on:
   # A change is built and tested on its pull request. A release to the download link is cut on purpose
   # (Run workflow on main), when several changes have gathered: the owner doesn't want a new app per change.
   pull_request:
-    paths: ["apps/mobile/**", "packages/**", "pnpm-lock.yaml", ".github/workflows/android.yml"]
+    paths: ["apps/mobile/**", "packages/**", "pnpm-lock.yaml", ".github/workflows/android.yml", "apps/web/public/.well-known/assetlinks.json"]
   workflow_dispatch:
 
 permissions:
@@ -50,8 +50,18 @@ jobs:
         working-directory: apps/mobile
         run: npx expo prebuild --platform android --no-install
 
+      - name: Unlock the release signing key
+        env:
+          PW: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          [ -n "$PW" ] || { echo "ANDROID_KEY_PASSWORD is not available, so the APK can't be signed with the app's key"; exit 1; }
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in apps/mobile/signing/release.p12.enc -out "$RUNNER_TEMP/release.p12" -pass env:PW
+          echo "TRIPOS_KEYSTORE=$RUNNER_TEMP/release.p12" >> "$GITHUB_ENV"
+
       - name: Build the release APKs
         working-directory: apps/mobile/android
+        env: { TRIPOS_KEY_PASSWORD: "${{ secrets.ANDROID_KEY_PASSWORD }}" }
         run: ./gradlew :app:assembleRelease -PreactNativeArchitectures=$ARCHS --no-daemon --build-cache
       - name: Keep the real APKs
         run: |
@@ -79,6 +89,7 @@ jobs:
       - name: Build the test APK (same app, API pointed at a local mock server)
         working-directory: apps/mobile/android
         env:
+          TRIPOS_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           EXPO_PUBLIC_API_URL: http://127.0.0.1:8787/v1
           EXPO_PUBLIC_SUPABASE_URL: http://127.0.0.1:8787
         run: |
@@ -87,8 +98,9 @@ jobs:
           cp app/build/outputs/apk/release/app-x86_64-release.apk ../../../dist/TripOS-e2e.apk
           unzip -p ../../../dist/TripOS-e2e.apk assets/index.android.bundle | grep -aq "127.0.0.1:8787" || { echo "test APK doesn't point at the mock"; exit 1; }
 
-      - name: Drop native build leftovers before the emulator
+      - name: Drop native build leftovers and the unlocked key before the emulator
         run: |
+          rm -f "$RUNNER_TEMP/release.p12"
           rm -rf apps/mobile/android/app/.cxx apps/mobile/android/app/build/intermediates \
             apps/mobile/android/build node_modules/react-native/ReactAndroid/build
           df -h /
