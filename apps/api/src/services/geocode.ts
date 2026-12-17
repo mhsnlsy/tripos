@@ -1,4 +1,5 @@
-/** Place search behind one function. OpenStreetMap data: Nominatim first, Photon as fallback. */
+/** Place search behind one function. OpenStreetMap data: Nominatim first, Photon as fallback, with a shared cache. */
+import type { Rpc } from "../repositories/rpc";
 import type { Fetcher } from "./content";
 
 export interface PlaceMatch {
@@ -34,9 +35,38 @@ function categoryFor(key: string | undefined, value: string | undefined): string
 
 type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
-async function nominatim(fetcher: Fetcher, q: string): Promise<PlaceMatch[]> {
-  const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=4&q=${encodeURIComponent(q)}`;
+export interface GeocoderConfig {
+  /** Base URLs, so a self-hosted or paid Nominatim/Photon-compatible service is a settings change. "off" turns one off. */
+  nominatimUrl?: string;
+  photonUrl?: string;
+  /** Shared cache and one request gap for every user together (see database/migrations/0009_geocoder_cache.sql). */
+  store?: GeocoderStore | null;
+  pause?: (ms: number) => Promise<void>;
+}
+
+export interface GeocoderStore {
+  get(query: string): Promise<PlaceMatch[] | null>;
+  put(query: string, results: PlaceMatch[]): Promise<void>;
+  /** Milliseconds to wait before calling, or -1 to skip this provider for now. */
+  slot(provider: Provider, gapMs: number, maxWaitMs: number): Promise<number>;
+  pauseProvider(provider: Provider, seconds: number): Promise<void>;
+}
+
+type Provider = "nominatim" | "photon";
+
+/** Nominatim's policy: one request a second for the whole app. Photon asks for fair use, so we keep to two. */
+const GAP_MS: Record<Provider, number> = { nominatim: 1100, photon: 500 };
+/** Longest a search waits in the queue for one provider before it tries the next. */
+const MAX_WAIT_MS = 6000;
+/** How long a provider rests for everyone after it refuses us. */
+const REFUSED_PAUSE_S = 600;
+
+class Refused extends Error {}
+
+async function nominatim(fetcher: Fetcher, base: string, q: string): Promise<PlaceMatch[]> {
+  const url = `${base}/search?format=jsonv2&addressdetails=1&limit=4&q=${encodeURIComponent(q)}`;
   const res = await fetcher(url, { headers, signal: AbortSignal.timeout(6000) });
+  if (res.status === 403 || res.status === 429) throw new Refused(`nominatim ${res.status}`);
   if (!res.ok) throw new Error(`nominatim ${res.status}`);
   return ((await res.json()) as Json[]).map((r) => ({
     provider: "osm",
@@ -51,8 +81,9 @@ async function nominatim(fetcher: Fetcher, q: string): Promise<PlaceMatch[]> {
   }));
 }
 
-async function photon(fetcher: Fetcher, q: string): Promise<PlaceMatch[]> {
-  const res = await fetcher(`https://photon.komoot.io/api/?limit=4&lang=en&q=${encodeURIComponent(q)}`, { headers, signal: AbortSignal.timeout(6000) });
+async function photon(fetcher: Fetcher, base: string, q: string): Promise<PlaceMatch[]> {
+  const res = await fetcher(`${base}/api/?limit=4&lang=en&q=${encodeURIComponent(q)}`, { headers, signal: AbortSignal.timeout(6000) });
+  if (res.status === 403 || res.status === 429) throw new Refused(`photon ${res.status}`);
   if (!res.ok) throw new Error(`photon ${res.status}`);
   const data = (await res.json()) as { features?: Json[] };
   return (data.features ?? []).filter((f) => f.properties?.name && f.geometry?.coordinates).map((f) => {
@@ -71,19 +102,60 @@ async function photon(fetcher: Fetcher, q: string): Promise<PlaceMatch[]> {
   });
 }
 
-/** Returns [] when nothing matches and throws only when both providers are unreachable. */
-export async function searchPlaces(fetcher: Fetcher, q: string): Promise<PlaceMatch[]> {
-  let primary: PlaceMatch[] | null = null;
-  try {
-    primary = await nominatim(fetcher, q);
-    if (primary.length) return primary;
-  } catch (err) {
-    console.error("nominatim failed", err);
+/** The cache key: the same search typed with other spacing or capitals is the same search. */
+export const cacheKey = (q: string) => q.normalize("NFC").toLocaleLowerCase("en").replace(/\s+/g, " ").trim().slice(0, 300);
+
+const base = (url: string | undefined, fallback: string) => (url === undefined || url === "" ? fallback : url).replace(/\/+$/, "");
+
+/** Returns [] when nothing matches and throws only when every provider is unreachable. */
+export async function searchPlaces(fetcher: Fetcher, q: string, config: GeocoderConfig = {}): Promise<PlaceMatch[]> {
+  const { store } = config;
+  const pause = config.pause ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const key = cacheKey(q);
+  if (store) {
+    const cached = await store.get(key).catch((err) => { console.error("geocoder cache read failed", err); return null; });
+    if (cached) return cached;
   }
-  try {
-    return await photon(fetcher, q);
-  } catch (err) {
-    if (primary) return primary;
-    throw err;
+  const providers: [Provider, string, typeof nominatim][] = [
+    ["nominatim", base(config.nominatimUrl, "https://nominatim.openstreetmap.org"), nominatim],
+    ["photon", base(config.photonUrl, "https://photon.komoot.io"), photon],
+  ];
+  let empty = false;
+  let lastError: unknown = new Error("no geocoder available");
+  for (const [name, url, call] of providers) {
+    if (url === "off") continue;
+    if (store) {
+      const wait = await store.slot(name, GAP_MS[name], MAX_WAIT_MS).catch((err) => { console.error("geocoder slot failed", err); return 0; });
+      if (wait < 0) { lastError = new Error(`${name} busy`); continue; }
+      if (wait > 0) await pause(wait);
+    }
+    try {
+      const found = await call(fetcher, url, q);
+      if (found.length) {
+        await store?.put(key, found).catch((err) => console.error("geocoder cache write failed", err));
+        return found;
+      }
+      empty = true;
+    } catch (err) {
+      console.error(`${name} failed`, err);
+      lastError = err;
+      if (err instanceof Refused) await store?.pauseProvider(name, REFUSED_PAUSE_S).catch(() => {});
+    }
   }
+  if (empty) {
+    await store?.put(key, []).catch((err) => console.error("geocoder cache write failed", err));
+    return [];
+  }
+  throw lastError;
+}
+
+/** The shared store, through the database functions in migration 0009. Null when the secret isn't set. */
+export function databaseGeocoderStore(rpc: Rpc, secret: string | undefined): GeocoderStore | null {
+  if (!secret) return null;
+  return {
+    get: (query) => rpc<PlaceMatch[] | null>("geocoder_cache_get", { p_secret: secret, p_query: query }),
+    put: async (query, results) => { await rpc("geocoder_cache_put", { p_secret: secret, p_query: query, p_results: results }); },
+    slot: (provider, gapMs, maxWaitMs) => rpc<number>("geocoder_take_slot", { p_secret: secret, p_provider: provider, p_gap_ms: gapMs, p_max_wait_ms: maxWaitMs }),
+    pauseProvider: async (provider, seconds) => { await rpc("geocoder_pause", { p_secret: secret, p_provider: provider, p_seconds: seconds }); },
+  };
 }

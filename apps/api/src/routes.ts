@@ -6,7 +6,7 @@ import { supabaseRpc, type Rpc } from "./repositories/rpc";
 import { analyze } from "./services/analyze";
 import type { Fetcher } from "./services/content";
 import { workersAiExtractor, type PlaceExtractor } from "./services/extract";
-import { searchPlaces } from "./services/geocode";
+import { databaseGeocoderStore, searchPlaces, type GeocoderStore } from "./services/geocode";
 import { MAX_AUDIO_BYTES, MAX_AUDIO_SECONDS, workersAiTranscriber, type Transcriber } from "./services/transcribe";
 
 export interface RouteDeps {
@@ -16,6 +16,7 @@ export interface RouteDeps {
   /** A null token calls the database anonymously (public share links). */
   rpc?: (token: string | null) => Rpc;
   pause?: (ms: number) => Promise<void>;
+  geocoderStore?: GeocoderStore | null;
 }
 
 const text = (max: number) => z.string().trim().max(max);
@@ -62,6 +63,13 @@ export function mountPublicRoutes(app: Hono<AppEnv>, deps: RouteDeps) {
 
 export function mountRoutes(app: Hono<AppEnv>, deps: RouteDeps) {
   const rpc = (c: Context<AppEnv>): Rpc => database(c, deps, c.req.header("Authorization")!.replace(/^Bearer\s+/i, ""));
+  const fetcher = (): Fetcher => deps.fetcher ?? ((u, i) => fetch(u, i));
+  /** Place search with the shared cache and request queue when they're set up. */
+  const geocoder = (c: Context<AppEnv>) => {
+    const store = deps.geocoderStore !== undefined ? deps.geocoderStore : databaseGeocoderStore(rpc(c), c.env.GEOCODER_SECRET);
+    const config = { store, pause: deps.pause, nominatimUrl: c.env.NOMINATIM_URL, photonUrl: c.env.PHOTON_URL };
+    return { search: (q: string) => searchPlaces(fetcher(), q, config), searchGapMs: store ? 0 : undefined };
+  };
   const id = (c: Context<AppEnv>, name = "id") => {
     const r = z.uuid().safeParse(c.req.param(name));
     if (!r.success) throw new HttpError(404, "not_found", "Not found");
@@ -118,7 +126,7 @@ export function mountRoutes(app: Hono<AppEnv>, deps: RouteDeps) {
     if (start.kind === "rate_limited") throw new HttpError(429, "rate_limited", "You've reached today's analysis limit. Try again tomorrow.");
     if (start.kind === "run") {
       const out = await analyze(
-        { fetcher: deps.fetcher ?? ((u, i) => fetch(u, i)), extractor, pause: deps.pause },
+        { fetcher: fetcher(), extractor, pause: deps.pause, ...geocoder(c) },
         { url: start.url, platform: start.platform, texts: [start.text, extraText] },
       ).catch((err) => {
         console.error(c.get("requestId"), err);
@@ -145,7 +153,7 @@ export function mountRoutes(app: Hono<AppEnv>, deps: RouteDeps) {
     const q = c.req.query("q")?.trim() ?? "";
     if (q.length < 2 || q.length > 200) throw new HttpError(400, "invalid_request", "Type at least two characters");
     try {
-      return c.json({ items: await searchPlaces(deps.fetcher ?? ((u, i) => fetch(u, i)), q) });
+      return c.json({ items: await geocoder(c).search(q) });
     } catch {
       throw new HttpError(503, "search_unavailable", "Place search is unavailable right now. Try again in a minute.");
     }

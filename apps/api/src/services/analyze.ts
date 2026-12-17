@@ -33,10 +33,18 @@ export interface AnalysisOutcome {
 }
 
 export async function analyze(
-  deps: { fetcher: Fetcher; extractor: PlaceExtractor; pause?: (ms: number) => Promise<void> },
+  deps: {
+    fetcher: Fetcher; extractor: PlaceExtractor; pause?: (ms: number) => Promise<void>;
+    /** Place search; when it queues requests itself (shared slots), set searchGapMs to 0. */
+    search?: (q: string) => Promise<PlaceMatch[]>; searchGapMs?: number;
+  },
   input: { url: string | null; platform: string; texts: (string | null | undefined)[] },
 ): Promise<AnalysisOutcome> {
   const pause = deps.pause ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const search = deps.search ?? ((q: string) => searchPlaces(deps.fetcher, q));
+  // Without a shared queue, keep to Nominatim's one request a second within this analysis at least.
+  const gap = deps.searchGapMs ?? 1100;
+  const wait = async () => { if (gap > 0) await pause(gap); };
   const { text, ...source } = await gatherContent(deps.fetcher, input.url, input.platform, input.texts);
   if (text.trim().length < 8) return { status: "needs_input", error: "no_readable_content", source, candidates: [] };
 
@@ -51,13 +59,13 @@ export async function analyze(
   const candidates = [];
   let unresolved = 0;
   for (const [i, p] of places.entries()) {
-    if (i > 0) await pause(1100); // Nominatim's usage policy: at most one request per second.
+    if (i > 0) await wait();
     let matches: PlaceMatch[] = [];
     try {
-      matches = await searchPlaces(deps.fetcher, [p.name, p.city, p.country].filter(Boolean).join(", "));
+      matches = await search([p.name, p.city, p.country].filter(Boolean).join(", "));
       if (!matches.length && (p.city || p.country)) {
-        await pause(1100);
-        matches = await searchPlaces(deps.fetcher, [p.name, p.city].filter(Boolean).join(" "));
+        await wait();
+        matches = await search([p.name, p.city].filter(Boolean).join(" "));
       }
     } catch { /* shown to the user as unresolved; they can search by hand */ }
     if (!matches.length) unresolved++;

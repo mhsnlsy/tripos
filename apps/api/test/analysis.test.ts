@@ -94,3 +94,56 @@ describe("video sections", () => {
     expect(tidyTranscript("Thank you.  Thank you. Thank you. Go to Kadıköy.")).toBe("Thank you. Go to Kadıköy.");
   });
 });
+
+describe("shared place-search cache and queue", () => {
+  const hit = { provider: "osm" as const, providerPlaceId: "W7", name: "Kariye", category: "historic", address: null, city: null, country: null, latitude: 41.03, longitude: 28.93 };
+  const store = (over: Partial<import("../src/services/geocode").GeocoderStore> = {}) => ({
+    get: vi.fn().mockResolvedValue(null), put: vi.fn().mockResolvedValue(undefined),
+    slot: vi.fn().mockResolvedValue(0), pauseProvider: vi.fn().mockResolvedValue(undefined), ...over,
+  });
+
+  it("answers from the cache without calling a provider", async () => {
+    const s = store({ get: vi.fn().mockResolvedValue([hit]) });
+    const fetcher = vi.fn();
+    expect(await searchPlaces(fetcher, "  Kariye ", { store: s })).toEqual([hit]);
+    expect(s.get).toHaveBeenCalledWith("kariye");
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("waits for its slot, then caches what it found", async () => {
+    const s = store({ slot: vi.fn().mockResolvedValue(900) });
+    const pause = vi.fn().mockResolvedValue(undefined);
+    const fetcher = vi.fn().mockResolvedValue(Response.json(found));
+    const out = await searchPlaces(fetcher, "Kariye Camii", { store: s, pause });
+    expect(pause).toHaveBeenCalledWith(900);
+    expect(s.slot).toHaveBeenCalledWith("nominatim", 1100, expect.any(Number));
+    expect(s.put).toHaveBeenCalledWith("kariye camii", out);
+  });
+
+  it("skips a busy provider and pauses one that refuses us", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const busy = store({ slot: vi.fn().mockResolvedValueOnce(-1).mockResolvedValueOnce(0) });
+    const photonOnly = vi.fn().mockResolvedValue(Response.json({ features: [{ properties: { name: "Kariye", osm_type: "W", osm_id: 7 }, geometry: { coordinates: [28.93, 41.03] } }] }));
+    expect(await searchPlaces(photonOnly, "kariye", { store: busy })).toHaveLength(1);
+    expect(photonOnly.mock.calls[0]![0]).toContain("photon");
+
+    const refused = store();
+    const fetcher = vi.fn().mockResolvedValueOnce(new Response("", { status: 429 })).mockResolvedValueOnce(Response.json({ features: [] }));
+    expect(await searchPlaces(fetcher, "nowhere", { store: refused })).toEqual([]);
+    expect(refused.pauseProvider).toHaveBeenCalledWith("nominatim", 600);
+    expect(refused.put).toHaveBeenCalledWith("nowhere", []);
+  });
+
+  it("still searches when the cache is down", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const down = store({ get: vi.fn().mockRejectedValue(new Error("db")), slot: vi.fn().mockRejectedValue(new Error("db")), put: vi.fn().mockRejectedValue(new Error("db")) });
+    expect(await searchPlaces(vi.fn().mockResolvedValue(Response.json(found)), "kariye", { store: down })).toHaveLength(1);
+  });
+
+  it("uses a configured provider address and can turn one off", async () => {
+    const fetcher = vi.fn().mockResolvedValue(Response.json({ features: [] }));
+    await searchPlaces(fetcher, "x y", { nominatimUrl: "off", photonUrl: "https://geo.example.com/" });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(fetcher.mock.calls[0]![0]).toMatch(/^https:\/\/geo\.example\.com\/api\/\?/);
+  });
+});
