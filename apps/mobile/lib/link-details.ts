@@ -37,6 +37,7 @@ export async function addLinkDetails(
   let host: string;
   try { host = new URL(input.sourceUrl).hostname; } catch { return input; }
   if (/(^|\.)instagram\.com$/i.test(host)) return addInstagramDetails(input, fetcher);
+  if (/(^|\.)(youtube\.com|youtu\.be)$/i.test(host)) return addYouTubeDetails(input, fetcher);
   if (!isTikTok(host)) return input;
   const sourceUrl = await resolveTikTokLink(input.sourceUrl, fetcher);
   // Already read on the phone from the video itself (see readTikTokLink): nothing to add.
@@ -91,4 +92,52 @@ export async function addInstagramDetails(
   const author = /-\s*([A-Za-z0-9._]+)\s+on\s/.exec(description)?.[1] ?? "";
   const parts = [input.sharedText, `Caption: ${caption}`, author && `By: @${author}`].filter(Boolean);
   return { sourceUrl, sharedText: parts.join("\n").slice(0, 10000) };
+}
+
+/**
+ * For a YouTube video or Short: its title and channel from YouTube's public oEmbed, and the
+ * description the uploader wrote, read from the video's page on the phone. Descriptions often
+ * name the places shown. Whatever can't be read is left out.
+ */
+export async function addYouTubeDetails(
+  input: { sourceUrl: string | null; sharedText: string | null },
+  fetcher: typeof fetch = fetch,
+): Promise<{ sourceUrl: string | null; sharedText: string | null }> {
+  if (!input.sourceUrl) return input;
+  let sourceUrl = input.sourceUrl;
+  try {
+    const u = new URL(sourceUrl);
+    u.searchParams.delete("si");
+    u.searchParams.delete("feature");
+    sourceUrl = u.toString();
+  } catch { return input; }
+  if (input.sharedText && /^Caption: /m.test(input.sharedText)) return { sourceUrl, sharedText: input.sharedText };
+  const [meta, html] = await Promise.all([
+    withTimeout(6000, async (signal) => {
+      const res = await fetcher(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(sourceUrl)}`, { signal });
+      return res.ok ? ((await res.json()) as { title?: unknown; author_name?: unknown }) : null;
+    }),
+    withTimeout(8000, async (signal) => {
+      const res = await fetcher(sourceUrl, { signal, headers: { "User-Agent": BROWSER_UA, Accept: "text/html", "Accept-Language": "en-US,en;q=0.9" } });
+      return res.ok ? (await res.text()).slice(0, 3_000_000) : null;
+    }),
+  ]);
+  const title = typeof meta?.title === "string" ? meta.title.trim() : "";
+  const author = typeof meta?.author_name === "string" ? meta.author_name.trim() : "";
+  let description = "";
+  const raw = html ? /"shortDescription":"((?:[^"\\]|\\.)*)"/.exec(html)?.[1] : undefined;
+  if (raw) {
+    try { description = (JSON.parse(`"${raw}"`) as string).trim(); } catch { /* unreadable */ }
+  }
+  if (!description && html) {
+    const og = metaContent(html, "og:description") ?? "";
+    if (!/^(Enjoy the videos and music you love|Before you continue)/i.test(og)) description = og;
+  }
+  const parts = [
+    input.sharedText,
+    title && `Caption: ${title}`,
+    description && `Description: ${description.slice(0, 4000)}`,
+    author && `By: ${author}`,
+  ].filter(Boolean);
+  return { sourceUrl, sharedText: parts.length ? parts.join("\n").slice(0, 10000) : null };
 }
