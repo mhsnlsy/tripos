@@ -81,6 +81,42 @@ export function parseHtml(html: string) {
   };
 }
 
+/** The address a short or tracking TikTok link stands for, as https://www.tiktok.com/@user/video/ID. */
+export function canonicalTikTok(raw: string, allowBare = true): string | null {
+  let u: URL;
+  try { u = new URL(raw); } catch { return null; }
+  if (!/(^|\.)tiktok\.com$/i.test(u.hostname)) return null;
+  const full = /^\/(@[^/]+)\/(video|photo)\/(\d{6,})/.exec(u.pathname);
+  if (full) return `https://www.tiktok.com/${full[1]}/${full[2]}/${full[3]}`;
+  // An address with only the video number (m.tiktok.com/v/123.html); TikTok usually redirects it on to the full one.
+  const bare = allowBare ? /^\/(?:v|video|embed(?:\/v2)?)\/(\d{6,})/.exec(u.pathname) : null;
+  return bare ? `https://www.tiktok.com/@/video/${bare[1]}` : null;
+}
+
+/** Follows a TikTok share link (vt./vm.tiktok.com, tiktok.com/t/) to the video it points at, without loading the page. */
+async function resolveTikTok(fetcher: Fetcher, url: string): Promise<string | null> {
+  let current = url;
+  for (let hop = 0; hop < 4; hop++) {
+    const canonical = canonicalTikTok(current, false);
+    if (canonical) return canonical;
+    const u = new URL(current);
+    const shortLink = /^(vt|vm)\.tiktok\.com$/i.test(u.hostname) || (/(^|\.)tiktok\.com$/i.test(u.hostname) && u.pathname.startsWith("/t/"));
+    const tiktokHop = hop > 0 && /(^|\.)tiktok\.com$/i.test(u.hostname);
+    if (!isSafeUrl(current) || !(shortLink || tiktokHop)) return hop > 0 ? canonicalTikTok(current) : null;
+    const res = await fetcher(current, {
+      method: "GET",
+      redirect: "manual",
+      signal: AbortSignal.timeout(8000),
+      headers: { "User-Agent": UA, Accept: "text/html" },
+    }).catch(() => null);
+    await res?.body?.cancel().catch(() => {});
+    const location = res?.headers.get("location");
+    if (!res || res.status < 300 || res.status >= 400 || !location) return canonicalTikTok(current);
+    current = new URL(location, current).toString();
+  }
+  return canonicalTikTok(current);
+}
+
 const oembedFor = (url: string, platform: string) =>
   platform === "youtube" ? `https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(url)}`
   : platform === "tiktok" ? `https://www.tiktok.com/oembed?url=${encodeURIComponent(url)}`
@@ -90,7 +126,9 @@ export async function gatherContent(fetcher: Fetcher, url: string | null, platfo
   const out: SourceContent = { text: "", title: null, author: null, image: null };
   const parts: string[] = texts.filter((t): t is string => !!t?.trim());
   if (url) {
-    const oembed = oembedFor(url, platform);
+    // TikTok's share sheet hands out short links (vt.tiktok.com/…), which its oEmbed doesn't accept.
+    const target = platform === "tiktok" ? (await resolveTikTok(fetcher, url)) ?? url : url;
+    const oembed = oembedFor(target, platform);
     if (oembed) {
       const res = await get(fetcher, oembed);
       const data = res ? ((await res.json().catch(() => null)) as Record<string, unknown> | null) : null;
@@ -101,7 +139,7 @@ export async function gatherContent(fetcher: Fetcher, url: string | null, platfo
       }
     }
     if (platform !== "tiktok" || !out.title) {
-      const res = await get(fetcher, url);
+      const res = await get(fetcher, target);
       if (res && (res.headers.get("content-type") ?? "").includes("html")) {
         const page = parseHtml(await readCapped(res));
         out.title ??= page.title;
@@ -113,7 +151,9 @@ export async function gatherContent(fetcher: Fetcher, url: string | null, platfo
         if (platform === "other") parts.push(page.body.slice(0, 7000));
       }
     }
-    if (out.title && !/^(Instagram|TikTok.*|- YouTube|YouTube|Login.*)$/i.test(out.title)) parts.unshift(out.title);
+    const genericTitle = /^(Instagram|TikTok.*|- YouTube|YouTube|Login.*)$/i;
+    if (out.title && genericTitle.test(out.title)) out.title = null;
+    if (out.title) parts.unshift(out.title);
   }
   if (out.image && !isSafeUrl(out.image)) out.image = null;
   out.title = out.title?.slice(0, 300) ?? null;
