@@ -169,7 +169,16 @@ def main():
     if video:
         adb("shell", "input", "keyevent", "4"); time.sleep(1)
         share_video(video)
-        find(text="2 places found", timeout=120); find(text="Galata Tower"); find(text="Karaköy Güllüoğlu"); shot("share-video")
+        find(text="2 places found", timeout=120); shot("share-video")
+        # The video's text sits above the places now, so scroll until both have been on screen.
+        seen = set()
+        for _ in range(6):
+            root = dump()
+            seen |= {n for n in ("Galata Tower", "Karaköy Güllüoğlu") if next(nodes(root, text=n), None) is not None}
+            if len(seen) == 2: break
+            swipe(up=True)
+        assert seen == {"Galata Tower", "Karaköy Güllüoğlu"}, f"places on the results page: {seen}"
+        shot("share-video-places")
         audio = requests("POST", "/v1/media/transcribe")
         assert audio and audio[-1]["auth"] and audio[-1]["body"]["bytes"] > 1000, f"audio not uploaded: {audio}"
         assert audio[-1]["body"]["contentType"].startswith("audio/"), f"wrong audio type: {audio[-1]}"
