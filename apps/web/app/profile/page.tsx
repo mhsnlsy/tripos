@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState, type FormEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
@@ -73,7 +74,7 @@ function Account({ email }: { email: string | undefined }) {
           <div className="setting">
             <div>
               <h3>Who can see your data</h3>
-              <p>Your shares, places, collections and trips are visible only to you. To find places, the text of what you share is processed by Cloudflare Workers AI and place names are looked up on OpenStreetMap.</p>
+              <p>Your shares, places, collections and trips are visible only to you. To find places, the text of what you share is processed by Cloudflare Workers AI and place names are looked up on OpenStreetMap. Read the <Link href="/privacy">privacy policy</Link> and <Link href="/terms">terms of use</Link>.</p>
             </div>
           </div>
           <div className="setting danger">
