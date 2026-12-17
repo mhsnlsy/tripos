@@ -32,10 +32,11 @@ def center(n):
     x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
     return (x1 + x2) // 2, (y1 + y2) // 2
 
-def find(text=None, desc=None, contains=False, timeout=25):
+def find(text=None, desc=None, contains=False, timeout=25, last=False):
     end = time.time() + timeout
     while time.time() < end:
-        hit = next(nodes(dump(), text, desc, contains), None)
+        found = list(nodes(dump(), text, desc, contains))
+        hit = (found[-1] if last else found[0]) if found else None
         if hit is not None: return hit
         time.sleep(1)
     raise AssertionError(f"not on screen: text={text!r} desc={desc!r}")
@@ -47,8 +48,8 @@ def gone(text=None, desc=None, timeout=20):
         time.sleep(1)
     raise AssertionError(f"still on screen: text={text!r} desc={desc!r}")
 
-def tap(text=None, desc=None, contains=False, timeout=25):
-    x, y = center(find(text, desc, contains, timeout))
+def tap(text=None, desc=None, contains=False, timeout=25, last=False):
+    x, y = center(find(text, desc, contains, timeout, last))
     adb("shell", "input", "tap", str(x), str(y)); time.sleep(0.8)
 
 def type_into(desc, value):
@@ -85,8 +86,8 @@ def main():
     tap(desc="Sign in"); find(text="Sign in to TripOS")
     type_into("Email", "e2e@tripos.test"); type_into("Password", "correct-horse-1"); hide_keyboard()
     shot("sign-in")
-    tap(desc="Sign in")
-    find(text="Settings"); find(text="e2e@tripos.test"); shot("settings")
+    tap(desc="Sign in", last=True)  # the form also has a "Sign in" segment above its button
+    find(desc="Sign out", timeout=40); find(text="e2e@tripos.test"); shot("settings")
 
     tab("Home"); find(text="Recent finds"); find(text="Nothing here yet"); shot("home")
     tap(text="Breakfast in Karaköy"); tap(desc="Find places")
@@ -125,7 +126,7 @@ def main():
     assert not any(r["body"].get("sourceUrl", "").endswith("7300000000000000003") for r in requests("POST", "/v1/shares")), "sent before sign-in"
     tap(desc="Sign in"); find(text="Sign in to TripOS")
     type_into("Email", "e2e@tripos.test"); type_into("Password", "correct-horse-1"); hide_keyboard()
-    tap(desc="Sign in")
+    tap(desc="Sign in", last=True)  # the form also has a "Sign in" segment above its button
     find(text="1 place found", timeout=60); shot("share-after-sign-in")
     assert any(r["body"].get("sourceUrl", "").endswith("7300000000000000003") for r in requests("POST", "/v1/shares")), "pending share not sent"
     assert all(r["auth"] for r in requests("POST", "/v1/shares")), "a share went out without a session"
@@ -135,6 +136,12 @@ try:
     main()
 except Exception as e:
     print("E2E FAILED:", e, flush=True)
+    try:
+        root = dump()
+        seen = [n.get("text") or n.get("content-desc") for n in root.iter("node") if n.get("text") or n.get("content-desc")]
+        print("ON SCREEN:", " | ".join(seen)[:3000], flush=True)
+    except Exception as err:
+        print("could not read the screen:", err, flush=True)
     try:
         shot("fail")
         (OUT / "fail-ui.xml").write_text(subprocess.run(["adb", "exec-out", "uiautomator", "dump", "/dev/tty"], capture_output=True, text=True).stdout)

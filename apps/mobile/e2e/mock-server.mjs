@@ -44,6 +44,7 @@ const publicPlace = (p) => ({ id: p.id, name: p.name, category: p.category, addr
 const tripDetail = (t) => ({ ...t, days: t.days.map((d) => ({ id: d.id, number: d.number, date: d.date, places: d.items.map((i) => ({ ...publicPlace(state.places.get(i.placeId)), itemId: i.id, note: i.note })) })) });
 
 const routes = [
+  ["GET", /^\/__ping$/, () => [200, { ok: true }]],
   ["POST", /^\/auth\/v1\/token$/, () => [200, session()]],
   ["GET", /^\/auth\/v1\/user$/, () => [200, user]],
   ["POST", /^\/auth\/v1\/logout$/, () => [204]],

@@ -21,11 +21,19 @@ adb exec-out screencap -p > "$OUT/00-production-build.png"
 # 2. The full flow against the mock server.
 adb uninstall app.tripos.mobile >/dev/null
 node apps/mobile/e2e/mock-server.mjs /tmp/mock.log > /tmp/mock.out 2>&1 &
-sleep 1
+for i in $(seq 1 20); do curl -sf http://127.0.0.1:8787/__ping > /dev/null && break; sleep 0.5; done
+curl -sf http://127.0.0.1:8787/__ping || { echo "mock server did not start"; cat /tmp/mock.out; exit 1; }
 adb reverse tcp:8787 tcp:8787
+adb reverse --list
 adb install -r "$E2E_APK"
 status=0
 python3 apps/mobile/e2e/drive.py "$OUT" /tmp/mock.log || status=$?
 cp /tmp/mock.log "$OUT/mock-requests.log" || true
-adb logcat -d | grep -E "ReactNativeJS|AndroidRuntime|ShareIntent" | tail -300 > "$OUT/logcat.txt" || true
+adb logcat -d | grep -E "ReactNativeJS|AndroidRuntime|ShareIntent|NetworkSecurity|cleartext" | tail -300 > "$OUT/logcat.txt" || true
+if [ "$status" != 0 ]; then
+  # Artifacts aren't always reachable, so put what explains a failure in the job log too.
+  echo "--- mock server output"; cat /tmp/mock.out || true
+  echo "--- mock requests"; tail -40 /tmp/mock.log 2>/dev/null || echo "(no requests reached the mock)"
+  echo "--- app log"; tail -80 "$OUT/logcat.txt" || true
+fi
 exit $status
