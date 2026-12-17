@@ -3,7 +3,7 @@
   "productName": "TripOS",
   "version": "0.1.0",
   "identifier": "app.tripos.desktop",
-  "build": { "frontendDist": "../dist" },
+  "build": { "frontendDist": "../shell" },
   "app": {
     "windows": [],
     "security": { "csp": null }
