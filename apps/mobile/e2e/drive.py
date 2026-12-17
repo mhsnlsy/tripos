@@ -39,7 +39,10 @@ def find(text=None, desc=None, contains=False, timeout=25, last=False):
         hit = (found[-1] if last else found[0]) if found else None
         if hit is not None: return hit
         time.sleep(1)
-    raise AssertionError(f"not on screen: text={text!r} desc={desc!r}")
+    focus = re.search(r"mCurrentFocus=.*", adb("shell", "dumpsys", "window", check=False))
+    where = focus.group(0) if focus else "unknown"
+    if PKG not in where: where = "APP NOT IN FOREGROUND: " + where
+    raise AssertionError(f"not on screen: text={text!r} desc={desc!r} ({where})")
 
 def gone(text=None, desc=None, timeout=20):
     end = time.time() + timeout

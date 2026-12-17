@@ -92,6 +92,9 @@ jobs:
           api-level: 34
           arch: x86_64
           target: google_apis
+          # The default 2 GB left the emulator dropping frames and the app falling to the background.
+          ram-size: 4096M
+          cores: 4
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
           script: bash apps/mobile/e2e/run.sh dist/TripOS-x86_64.apk dist/TripOS-e2e.apk e2e-screens

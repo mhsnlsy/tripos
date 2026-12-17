@@ -8,12 +8,23 @@ adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell settings put global animator_duration_scale 0
 
+# Let the freshly booted system settle: wait for the launcher and close any "isn't responding" dialog.
+for i in $(seq 1 30); do adb shell dumpsys window | grep -q "mCurrentFocus=.*[Ll]auncher" && break; sleep 2; done
+adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS > /dev/null || true
+
 # 1. The real build starts and shows its welcome screen (signed out, so it makes no API calls).
 adb install -r "$PROD_APK"
-adb shell am start -n app.tripos.mobile/.MainActivity
 for i in $(seq 1 60); do
+  # Asked again every 20 s: a cold emulator sometimes drops the first launch.
+  [ $((i % 10)) = 1 ] && adb shell am start -n app.tripos.mobile/.MainActivity > /dev/null
   if adb exec-out uiautomator dump /dev/tty 2>/dev/null | grep -q "Saw a place online?"; then echo "production build started"; break; fi
-  [ "$i" = 60 ] && { adb exec-out screencap -p > "$OUT/00-prod-fail.png"; adb logcat -d | tail -200 > "$OUT/logcat-prod.txt"; echo "production build did not start"; exit 1; }
+  if [ "$i" = 60 ]; then
+    adb exec-out screencap -p > "$OUT/00-prod-fail.png"
+    echo "production build did not start"; adb shell dumpsys window | grep mCurrentFocus || true
+    echo "--- crashes"; adb logcat -d -b crash | tail -60 || true
+    echo "--- app log"; adb logcat -d | grep -E "ReactNativeJS|AndroidRuntime|ActivityManager.*tripos" | grep -vE "uiautomator|RuntimeInit|boot image|lock profiling|Shutting down" | tail -60 || true
+    exit 1
+  fi
   sleep 2
 done
 adb exec-out screencap -p > "$OUT/00-production-build.png"
