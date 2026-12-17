@@ -136,10 +136,9 @@ def main():
     tap(text="Karaköy Güllüoğlu"); find(text="Your note")
     tap(desc="Add a note"); type_into("Note", "Pistachio baklava"); hide_keyboard()
     tap(desc="Save note"); find(text="Pistachio baklava"); shot("place")
-    scroll_to("Breakfast in Karaköy")
-    swipe(up=False); swipe(up=False)
+    find(text="Found in")
     assert len([r for r in requests("PATCH", None) if r["path"].startswith("/v1/places/")]) == 1, "place note was not saved"
-    tap(desc="Back"); find(text="Karaköy Güllüoğlu")
+    time.sleep(1); tap(desc="Back"); gone(text="Your note"); find(text="Karaköy Güllüoğlu")
     tap(desc="Share collection"); find(text="Anyone with the link can view"); tap(desc="Link sharing")
     link = find(text="/s/e2eShareToken", contains=True).get("text"); shot("share-link")
     tap(desc="Close"); time.sleep(1)
