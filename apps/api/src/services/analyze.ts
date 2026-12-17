@@ -11,6 +11,20 @@ export function confidenceFor(name: string, modelConfidence: number, matches: Pl
   return (a.includes(b) || b.includes(a)) && modelConfidence >= 0.75 ? "high" : "medium";
 }
 
+/** Headings the apps put before text read from a shared video, so evidence can say where a name came from. */
+export const SECTION_SPOKEN = "[Said in the video]";
+export const SECTION_ON_SCREEN = "[On screen in the video]";
+
+export function evidenceType(quote: string, text: string, fallback: string): string {
+  const q = fold(quote);
+  if (!q) return fallback;
+  const parts = text.split(/^(\[Said in the video\]|\[On screen in the video\])$/m);
+  for (let i = 1; i < parts.length; i += 2) {
+    if (fold(parts[i + 1] ?? "").includes(q)) return parts[i] === SECTION_SPOKEN ? "transcript" : "on_screen_text";
+  }
+  return fallback;
+}
+
 export interface AnalysisOutcome {
   status: "completed" | "partial" | "needs_input" | "failed";
   error: string | null;
@@ -50,7 +64,7 @@ export async function analyze(
     candidates.push({
       name: p.name, category: p.category, city: p.city, country: p.country,
       confidenceLevel: confidenceFor(p.name, p.confidence, matches),
-      evidence: [{ type: input.url ? "metadata" : "caption", description: p.evidence }],
+      evidence: [{ type: evidenceType(p.evidence, text, input.url ? "metadata" : "caption"), description: p.evidence }],
       matches: matches.slice(0, 3),
     });
   }

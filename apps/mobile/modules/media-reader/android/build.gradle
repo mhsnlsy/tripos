@@ -1,0 +1,20 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.mediareader'
+version = '0.1.0'
+
+android {
+  namespace "expo.modules.mediareader"
+  defaultConfig {
+    versionCode 1
+    versionName "0.1.0"
+  }
+}
+
+dependencies {
+  // On-device text recognition with the model bundled in the app: works offline, sends no frames anywhere.
+  implementation 'com.google.mlkit:text-recognition:16.0.1'
+}

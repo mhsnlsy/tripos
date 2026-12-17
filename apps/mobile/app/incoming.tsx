@@ -1,25 +1,62 @@
 import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { router } from "expo-router";
+import { Feather } from "@expo/vector-icons";
 import { useSendShare } from "../components/composer";
-import { Button, Card, ErrorNote, LoadingState, Screen, T } from "../components/ui";
+import { Button, Card, ErrorNote, LoadingState, Notice, Screen, T, usePalette } from "../components/ui";
 import { parseShared } from "../lib/api";
 import { detectPlatform, hostOf, platformName } from "../lib/format";
-import { hasPendingShare, takePendingShare } from "../lib/pending-share";
+import { hasPendingShare, takePendingShare, type SharedFile } from "../lib/pending-share";
+import { composeShareText, readMedia, type MediaStep } from "../lib/read-media";
 import { useSession } from "../lib/supabase";
 
-/** Something arrived from another app's Share menu: send it for place finding, or keep it until sign-in. */
+type Phase = "idle" | MediaStep | "sending" | "empty" | "error";
+
+function Step({ label, state }: { label: string; state: "todo" | "now" | "done" }) {
+  const c = usePalette();
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+      <Feather name={state === "done" ? "check-circle" : state === "now" ? "loader" : "circle"} size={16} color={state === "todo" ? c.textFaint : c.accent} />
+      <T tone={state === "todo" ? "muted" : "default"}>{label}</T>
+    </View>
+  );
+}
+
+/** Something arrived from another app's Share menu: read it, send it for place finding, or keep it until sign-in. */
 export default function Incoming() {
   const session = useSession();
   const [text, setText] = useState<string | null>(null);
+  const [file, setFile] = useState<SharedFile | null>(null);
+  const [phase, setPhase] = useState<Phase>("idle");
+  const [problems, setProblems] = useState<string[]>([]);
+  const [readError, setReadError] = useState<unknown>(null);
+  const [composed, setComposed] = useState<string | null>(null);
   const started = useRef(false);
   const send = useSendShare(undefined, { replace: true });
+
   useEffect(() => {
     if (!session || started.current) return;
     started.current = true;
-    const t = takePendingShare();
-    setText(t);
-    if (t) send.mutate(t);
+    const pending = takePendingShare();
+    setText(pending?.text ?? null);
+    setFile(pending?.file ?? null);
+    if (!pending) return;
+    if (!pending.file) {
+      setComposed(pending.text);
+      setPhase("sending");
+      send.mutate(pending.text);
+      return;
+    }
+    readMedia(pending.file, setPhase)
+      .then((r) => {
+        setProblems(r.problems);
+        const all = composeShareText(pending.text, r);
+        if (!all.trim()) { setPhase("empty"); return; }
+        setComposed(all);
+        setPhase("sending");
+        send.mutate(all);
+      })
+      .catch((err: unknown) => { setReadError(err); setPhase("error"); });
   }, [session, send]);
 
   if (session === undefined) return <Screen><LoadingState /></Screen>;
@@ -31,13 +68,42 @@ export default function Incoming() {
         <Button label="Create an account" variant="secondary" size="lg" block onPress={() => router.replace({ pathname: "/profile", params: { mode: "signup" } })} />
       </Screen>
     );
-  if (!text && started.current && !send.isPending && !hasPendingShare())
+  if (!text && !file && started.current && !send.isPending && !hasPendingShare())
     return (
       <Screen back="Home" title="Nothing to look at">
-        <T tone="muted">The shared text was empty or more than a day old. Share it again, or paste it on Home.</T>
+        <T tone="muted">What was shared was empty or more than a day old. Share it again, or paste it on Home.</T>
         <Button label="Go to Home" onPress={() => router.replace("/")} />
       </Screen>
     );
+
+  if (file) {
+    const isVideo = file.mime.startsWith("video/");
+    const order: Phase[] = isVideo ? ["screen", "speech", "sending"] : ["screen", "sending"];
+    const at = order.indexOf(phase);
+    const state = (p: Phase) => (at < 0 ? "todo" : order.indexOf(p) < at ? "done" : order.indexOf(p) === at ? "now" : "todo");
+    const failed = phase === "error" || phase === "empty" || !!send.error;
+    return (
+      <Screen back="Home" title={failed ? (phase === "empty" ? "No words found" : "Couldn’t read it") : isVideo ? "Reading the video…" : "Reading the picture…"}>
+        <Card style={{ gap: 12 }}>
+          <Step label="Reading the words on screen" state={phase === "empty" ? "done" : state("screen")} />
+          {isVideo && <Step label="Listening to what’s said" state={phase === "empty" ? "done" : state("speech")} />}
+          <Step label="Sending to TripOS" state={send.isSuccess ? "done" : state("sending")} />
+        </Card>
+        {phase === "empty" && (
+          <T tone="muted">TripOS couldn’t find any words or speech in this {isVideo ? "video" : "picture"}. If you have the link to the post, share that instead, or type the places on Home.</T>
+        )}
+        {problems.map((p) => <Notice key={p}>{p}</Notice>)}
+        <ErrorNote error={readError ?? send.error} />
+        {failed && (
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            {!!send.error && composed && <Button label="Try again" onPress={() => send.mutate(composed)} />}
+            <Button label="Go to Home" variant={send.error ? "ghost" : "primary"} onPress={() => router.replace("/")} />
+          </View>
+        )}
+      </Screen>
+    );
+  }
+
   const { sourceUrl } = parseShared(text ?? "");
   const kind = detectPlatform(text ?? "");
   return (

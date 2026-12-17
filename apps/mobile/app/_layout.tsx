@@ -10,17 +10,23 @@ import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-
 import { getInitialShare, onShare, type SharedPayload } from "../modules/share-intent/src";
 import { usePalette } from "../components/ui";
 import { savePendingShare } from "../lib/pending-share";
+import { mediaReader } from "../modules/media-reader/src";
 
 // Refetch when the app comes back to the foreground, as a browser tab does on focus.
 AppState.addEventListener("change", (s) => focusManager.setFocused(s === "active"));
 
-/** Text shared from another app's Share menu goes to the incoming screen, which sends it for analysis. */
-function receive(p: SharedPayload | null) {
+/** What another app's Share menu sends goes to the incoming screen, which reads it and sends it for analysis. */
+async function receive(p: SharedPayload | null) {
   const text = [p?.subject, p?.text].filter(Boolean).join("\n").trim();
-  if (!text) return false;
-  savePendingShare(text);
+  let file = null;
+  if (p?.uri && p.mimeType && mediaReader) {
+    // The other app's permission to read the file ends with the share, so keep a private copy first.
+    const path = await mediaReader.copyToCache(p.uri, p.mimeType).catch(() => null);
+    if (path) file = { path, mime: p.mimeType };
+  }
+  if (!text && !file) return;
+  savePendingShare(text, file);
   router.push("/incoming");
-  return true;
 }
 
 export default function RootLayout() {
@@ -30,8 +36,8 @@ export default function RootLayout() {
   const ready = loaded || !!error;
   useEffect(() => {
     if (!ready) return;
-    receive(getInitialShare());
-    return onShare(receive);
+    void receive(getInitialShare());
+    return onShare((p) => { void receive(p); });
   }, [ready]);
   if (!ready) return <View style={{ flex: 1, backgroundColor: c.background }} />;
   return (

@@ -80,3 +80,17 @@ describe("analyze", () => {
     expect(out).toMatchObject({ status: "failed", candidates: [] });
   });
 });
+
+describe("video sections", () => {
+  it("says whether a name was spoken or shown on screen", async () => {
+    const { evidenceType } = await import("../src/services/analyze");
+    const text = "Weekend in Lisbon\n\n[Said in the video]\nfirst stop is Time Out Market\n\n[On screen in the video]\nPASTÉIS DE BELÉM";
+    expect(evidenceType("Time Out Market", text, "caption")).toBe("transcript");
+    expect(evidenceType("Pastéis de Belém", text, "caption")).toBe("on_screen_text");
+    expect(evidenceType("Weekend in Lisbon", text, "caption")).toBe("caption");
+  });
+  it("tidies repeated whisper lines", async () => {
+    const { tidyTranscript } = await import("../src/services/transcribe");
+    expect(tidyTranscript("Thank you.  Thank you. Thank you. Go to Kadıköy.")).toBe("Thank you. Go to Kadıköy.");
+  });
+});
