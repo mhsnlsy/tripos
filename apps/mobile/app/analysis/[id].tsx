@@ -12,6 +12,9 @@ import {
 import { api, type Analysis, type Candidate, type PlaceMatch } from "../../lib/api";
 import { categoryLabel, hostOf, mapsPlaceUrl, platformName, plural } from "../../lib/format";
 
+/** Where in a shared video a place was found. Captions and links need no label. */
+const evidenceLabel: Record<string, string> = { transcript: "Said in the video", on_screen_text: "On screen in the video" };
+
 const confidence = { high: "Sure", medium: "Likely", low: "Unsure" } as const;
 const why: Record<string, string> = {
   no_readable_content: "This app or site didn’t let TripOS read the post. Paste its caption, or just write the places you saw.",
@@ -46,7 +49,10 @@ function CandidateCard({ c, match, setMatch, focused, onFocus, refresh }: {
         {saved ? <Pill label="Saved" tone="positive" /> : !rejected && <Pill label={confidence[c.confidenceLevel]} tone={c.confidenceLevel} />}
       </View>
       {!rejected && c.evidence.slice(0, 2).map((e, i) => (
-        <View key={i} style={{ borderLeftWidth: 2, borderColor: pal.border, paddingLeft: 10 }}><T size="label" tone="muted">{e.description}</T></View>
+        <View key={i} style={{ borderLeftWidth: 2, borderColor: pal.border, paddingLeft: 10 }}>
+          {!!evidenceLabel[e.type] && <T size="label" tone="faint">{evidenceLabel[e.type]}</T>}
+          <T size="label" tone="muted">{e.description}</T>
+        </View>
       ))}
       {shown ? (
         <View style={{ flexDirection: "row", gap: 6, alignItems: "flex-start" }}>

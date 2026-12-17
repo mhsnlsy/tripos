@@ -11,6 +11,9 @@ import { Button, CategoryIcon, ErrorNote, LoadingState, Sheet, SignedIn } from "
 import { api, type Analysis, type Candidate, type PlaceMatch } from "../../lib/api";
 import { categoryLabel, mapsPlaceUrl, plural } from "../../lib/format";
 
+/** Where in a shared video a place was found (the apps read videos). Captions and links need no label. */
+const evidenceLabel: Record<string, string> = { transcript: "Said in the video", on_screen_text: "On screen in the video" };
+
 const confidence = { high: "Sure", medium: "Likely", low: "Unsure" };
 const why: Record<string, string> = {
   no_readable_content: "This app or site didn’t let TripOS read the post. Paste its caption, or just write the places you saw.",
@@ -45,7 +48,12 @@ function CandidateCard({ c, match, setMatch, focused, onFocus, refresh }: {
         </button>
         {saved ? <span className="pill positive">Saved</span> : !rejected && <span className={`pill ${c.confidenceLevel}`}>{confidence[c.confidenceLevel]}</span>}
       </div>
-      {!rejected && c.evidence.slice(0, 2).map((e, i) => <p key={i} className="evidence">{e.description}</p>)}
+      {!rejected && c.evidence.slice(0, 2).map((e, i) => (
+        <div key={i}>
+          {evidenceLabel[e.type] && <span className="meta">{evidenceLabel[e.type]}</span>}
+          <p className="evidence">{e.description}</p>
+        </div>
+      ))}
       {shown ? (
         <p className="address"><MapPin size={13} aria-hidden /><span>{shown.address ?? "On the map"}</span>{shown.name !== c.name && !saved && <span className="faint">· matched from “{c.name}”</span>}</p>
       ) : !rejected && <p className="address"><Info size={13} aria-hidden />Not found on the map yet. Search for it to save it.</p>}

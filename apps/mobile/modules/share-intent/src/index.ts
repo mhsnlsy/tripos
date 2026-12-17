@@ -1,6 +1,12 @@
 import { requireOptionalNativeModule } from "expo";
 
-export interface SharedPayload { text: string | null; subject: string | null }
+export interface SharedPayload {
+  text: string | null;
+  subject: string | null;
+  /** A shared video or picture (content:// address, readable only while this share lasts). */
+  uri?: string | null;
+  mimeType?: string | null;
+}
 
 interface ShareIntentModule {
   getInitialShare(): SharedPayload | null;

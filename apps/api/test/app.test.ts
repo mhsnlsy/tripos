@@ -99,3 +99,47 @@ describe("share links", () => {
     expect(calls[1]).toMatchObject({ args: { p_trip: null, p_collection: id, p_enabled: false } });
   });
 });
+
+describe("video speech", () => {
+  const calls: { fn: string; args: Record<string, unknown> | undefined }[] = [];
+  let allowed = true;
+  const heard: number[] = [];
+  const app = createApp({
+    resolveKeys: () => keys,
+    rpc: () => async <T>(fn: string, args?: Record<string, unknown>) => { calls.push({ fn, args }); return allowed as T; },
+    transcriber: { transcribe: async (a) => { heard.push(a.byteLength); return { text: "Then we climbed Galata Tower.", language: "en" }; } },
+  });
+  const send = async (bytes: number, headers: Record<string, string> = {}) =>
+    app.request("/v1/media/transcribe", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${await token()}`, "Content-Type": "audio/mp4", ...headers },
+      body: new Uint8Array(bytes),
+    }, env);
+
+  it("needs a sign-in", async () => {
+    const res = await app.request("/v1/media/transcribe", { method: "POST", headers: { "Content-Type": "audio/mp4" }, body: new Uint8Array(5000) }, env);
+    expect(res.status).toBe(401);
+  });
+  it("returns the transcript and counts the seconds against the daily allowance", async () => {
+    calls.length = 0;
+    const res = await send(64000, { "X-Audio-Seconds": "30" });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ text: "Then we climbed Galata Tower.", language: "en" });
+    expect(calls).toEqual([{ fn: "use_transcription", args: { p_seconds: 30 } }]);
+  });
+  it("counts at least what the size implies when the stated length is too short", async () => {
+    calls.length = 0;
+    await send(1_600_000, { "X-Audio-Seconds": "1" });
+    expect(calls[0]!.args).toEqual({ p_seconds: 100 });
+  });
+  it("refuses other content, empty or overlong audio, and stops at the daily limit", async () => {
+    heard.length = 0;
+    expect((await send(5000, { "Content-Type": "video/mp4" })).status).toBe(415);
+    expect((await send(100)).status).toBe(400);
+    expect((await send(5000, { "X-Audio-Seconds": "900" })).status).toBe(413);
+    allowed = false;
+    expect((await send(5000)).status).toBe(429);
+    allowed = true;
+    expect(heard).toEqual([]);
+  });
+});

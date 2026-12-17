@@ -3,11 +3,15 @@ import { View } from "react-native";
 import { router } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
+import * as ImagePicker from "expo-image-picker";
 import { randomUUID } from "expo-crypto";
 import { useMutation } from "@tanstack/react-query";
 import { radius } from "@tripos/design-system";
 import { createShare, parseShared } from "../lib/api";
 import { detectPlatform, platformName } from "../lib/format";
+import { savePendingShare } from "../lib/pending-share";
+import { canReadMedia } from "../lib/read-media";
+import { mediaReader } from "../modules/media-reader/src";
 import { Button, Chip, ErrorNote, T, TextField, usePalette } from "./ui";
 
 export const EXAMPLES = [
@@ -41,6 +45,28 @@ export function Composer({ examples, autoFocus }: { examples?: boolean; autoFocu
   const kind = detectPlatform(value);
   const submit = () => { if (value.trim() && !send.isPending) send.mutate(value.trim()); };
   const paste = async () => { const t = await Clipboard.getStringAsync().catch(() => ""); if (t) setValue(t); };
+  const [picking, setPicking] = useState(false);
+  const [pickError, setPickError] = useState<unknown>(null);
+  // A saved reel or TikTok, or a screenshot: read on the phone, then sent like a share (see app/incoming.tsx).
+  const pick = async () => {
+    if (!mediaReader) return;
+    setPickError(null);
+    setPicking(true);
+    try {
+      const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["videos", "images"], allowsMultipleSelection: false, quality: 1 });
+      const asset = res.canceled ? null : res.assets[0];
+      if (!asset) return;
+      const mime = asset.mimeType ?? (asset.type === "video" ? "video/mp4" : "image/jpeg");
+      const path = await mediaReader.copyToCache(asset.uri, mime);
+      savePendingShare(value.trim(), { path, mime });
+      setValue("");
+      router.push("/incoming");
+    } catch (err) {
+      setPickError(err instanceof Error ? new Error(`Couldn’t open that file. ${err.message}`) : err);
+    } finally {
+      setPicking(false);
+    }
+  };
   return (
     <View style={{ gap: 10 }}>
       <View style={{ borderRadius: radius.lg, borderWidth: 1, borderColor: c.borderStrong, backgroundColor: c.surface, padding: 6, gap: 6 }}>
@@ -53,10 +79,11 @@ export function Composer({ examples, autoFocus }: { examples?: boolean; autoFocu
             <T size="label" tone={kind ? "accent" : "faint"}>{kind ? platformName[kind] ?? "Web link" : "Link or text"}</T>
           </View>
           {!value && <Button label="Paste" icon="clipboard" size="sm" variant="ghost" onPress={() => { void paste(); }} />}
+          {canReadMedia && <Button label="Video" icon="film" size="sm" variant="ghost" busy={picking} accessibilityLabel="Pick a video or screenshot" onPress={() => { void pick(); }} />}
           <Button label={send.isPending ? "Sending…" : "Find places"} icon="arrow-up" size="sm" disabled={!value.trim()} busy={send.isPending} onPress={submit} />
         </View>
       </View>
-      <ErrorNote error={send.error} />
+      <ErrorNote error={send.error ?? pickError} />
       {examples && !value && (
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
           <T size="label" tone="muted">Try one:</T>

@@ -1,20 +1,24 @@
 import "expo-sqlite/localStorage/install";
-/** Something shared into TripOS while signed out waits here until the person signs in. */
+/** Something shared into TripOS waits here until it has been read and sent, across a sign-in if needed. */
 const KEY = "tripos.pending-share";
 
-export interface PendingShare { text: string; at: number }
+/** A video or picture shared to TripOS, copied into the app's own cache. */
+export interface SharedFile { path: string; mime: string }
+export interface PendingShare { text: string; file?: SharedFile | null; at: number }
 
-export function savePendingShare(text: string) {
-  try { localStorage.setItem(KEY, JSON.stringify({ text, at: Date.now() } satisfies PendingShare)); } catch { /* storage unavailable */ }
+export function savePendingShare(text: string, file?: SharedFile | null) {
+  try { localStorage.setItem(KEY, JSON.stringify({ text, file: file ?? null, at: Date.now() } satisfies PendingShare)); } catch { /* storage unavailable */ }
 }
-export function takePendingShare(): string | null {
+export function takePendingShare(): { text: string; file: SharedFile | null } | null {
   try {
     const raw = localStorage.getItem(KEY);
     localStorage.removeItem(KEY);
     if (!raw) return null;
     const p = JSON.parse(raw) as PendingShare;
     // A share older than a day is stale: the person has moved on.
-    return Date.now() - p.at < 86_400_000 ? p.text : null;
+    if (Date.now() - p.at >= 86_400_000) return null;
+    if (!p.text?.trim() && !p.file) return null;
+    return { text: p.text ?? "", file: p.file ?? null };
   } catch { return null; }
 }
 export function hasPendingShare() {

@@ -1,0 +1,61 @@
+import { mediaReader } from "../modules/media-reader/src";
+import { config } from "./config";
+import type { SharedFile } from "./pending-share";
+import { supabase } from "./supabase";
+
+/** Headings the API looks for (apps/api/src/services/analyze.ts), so each place can say where it was found. */
+const SPOKEN = "[Said in the video]";
+const ON_SCREEN = "[On screen in the video]";
+
+export const canReadMedia = mediaReader !== null;
+
+export type MediaStep = "screen" | "speech";
+export interface MediaReading { spoken: string; onScreen: string; problems: string[]; seconds: number | null }
+
+/** Reads a shared video or picture on the phone: on-screen text locally, speech through the TripOS API. */
+export async function readMedia(file: SharedFile, onStep: (s: MediaStep) => void): Promise<MediaReading> {
+  if (!mediaReader) throw new Error("Reading videos isn’t available on this device yet.");
+  const out: MediaReading = { spoken: "", onScreen: "", problems: [], seconds: null };
+  try {
+    onStep("screen");
+    if (file.mime.startsWith("image/")) {
+      out.onScreen = await mediaReader.readImage(file.path);
+      return out;
+    }
+    const video = await mediaReader.readVideo(file.path);
+    out.onScreen = video.onScreenText;
+    if (video.onScreenError) out.problems.push("Couldn’t read the words on screen this time, so only the speech was used.");
+    out.seconds = Math.round(video.durationMs / 1000) || null;
+    if (!video.audioPath || !video.audioMime) {
+      out.problems.push("This video has no sound TripOS can read, so only the on-screen text was used.");
+      return out;
+    }
+    onStep("speech");
+    try {
+      const token = (await supabase.auth.getSession()).data.session?.access_token;
+      const res = await mediaReader.postFile(video.audioPath, `${config.apiUrl}/media/transcribe`, video.audioMime, {
+        Accept: "application/json",
+        ...(token && { Authorization: `Bearer ${token}` }),
+        "X-Audio-Seconds": String(video.audioSeconds ?? 1),
+      });
+      const data = JSON.parse(res.body || "null") as { text?: string; message?: string } | null;
+      if (res.status === 200) out.spoken = data?.text?.trim() ?? "";
+      else out.problems.push(data?.message ?? "Couldn’t read the speech, so only the on-screen text was used.");
+    } catch {
+      out.problems.push("Couldn’t reach TripOS to read the speech, so only the on-screen text was used.");
+    } finally {
+      void mediaReader.forget(video.audioPath).catch(() => {});
+    }
+    return out;
+  } finally {
+    void mediaReader.forget(file.path).catch(() => {});
+  }
+}
+
+/** The text sent for place finding: what came with the share, then the speech, then the on-screen words. */
+export function composeShareText(shared: string, r: Pick<MediaReading, "spoken" | "onScreen">) {
+  const parts = [shared.trim()];
+  if (r.spoken.trim()) parts.push(`${SPOKEN}\n${r.spoken.trim().slice(0, 6000)}`);
+  if (r.onScreen.trim()) parts.push(`${ON_SCREEN}\n${r.onScreen.trim()}`);
+  return parts.filter(Boolean).join("\n\n").slice(0, 10000);
+}

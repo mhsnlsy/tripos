@@ -1,0 +1,23 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.mediareader'
+version = '0.1.0'
+
+android {
+  namespace "expo.modules.mediareader"
+  defaultConfig {
+    versionCode 1
+    versionName "0.1.0"
+  }
+}
+
+dependencies {
+  // On-device text recognition through Google Play services. The model is fetched once by Play services
+  // instead of being bundled, which keeps the APK under the 50 MB download limit. Frames never leave the phone.
+  implementation 'com.google.android.gms:play-services-mlkit-text-recognition:19.0.1'
+  // ModuleInstallClient, to fetch that model before the first video instead of failing on it.
+  implementation 'com.google.android.gms:play-services-base:18.5.0'
+}

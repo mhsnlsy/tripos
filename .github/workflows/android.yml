@@ -82,6 +82,11 @@ jobs:
             apps/mobile/android/build node_modules/react-native/ReactAndroid/build
           df -h /
 
+      - name: Tools for the test video
+        run: |
+          command -v ffmpeg > /dev/null && fc-match -f '%{file}' 'DejaVu Sans:bold' | grep -q . || {
+            sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends ffmpeg fonts-dejavu-core fontconfig; }
+          ffmpeg -version | head -1
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -91,7 +96,7 @@ jobs:
         with:
           api-level: 34
           arch: x86_64
-          target: google_apis
+          target: google_apis_playstore  # like a real phone: Play services can fetch the text model
           # The default 2 GB left the emulator dropping frames and the app falling to the background.
           ram-size: 4096M
           cores: 4

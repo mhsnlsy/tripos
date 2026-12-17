@@ -32,12 +32,20 @@ def center(n):
     x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
     return (x1 + x2) // 2, (y1 + y2) // 2
 
+def close_anr():
+    # A slow emulator sometimes shows "<system app> isn't responding" on top; stop that app (never TripOS) to close it.
+    hung = re.search(r"mCurrentFocus=.*Application Not Responding: ([\w.]+)", adb("shell", "dumpsys", "window", check=False))
+    if hung and hung.group(1) != PKG:
+        print("closing a stuck", hung.group(1), flush=True)
+        adb("shell", "am", "force-stop", hung.group(1), check=False)
+
 def find(text=None, desc=None, contains=False, timeout=25, last=False):
     end = time.time() + timeout
     while time.time() < end:
         found = list(nodes(dump(), text, desc, contains))
         hit = (found[-1] if last else found[0]) if found else None
         if hit is not None: return hit
+        close_anr()
         time.sleep(1)
     focus = re.search(r"mCurrentFocus=.*", adb("shell", "dumpsys", "window", check=False))
     where = focus.group(0) if focus else "unknown"
@@ -62,6 +70,18 @@ def type_into(desc, value):
     adb("shell", "input", "text", value.replace(" ", "%s"))
     time.sleep(0.4)
 
+def swipe(up=True):
+    w, h = map(int, re.search(r"(\d+)x(\d+)", adb("shell", "wm", "size")).groups())
+    a, b = (int(h * 0.75), int(h * 0.30)) if up else (int(h * 0.30), int(h * 0.75))
+    adb("shell", "input", "swipe", str(w // 2), str(a), str(w // 2), str(b), "300"); time.sleep(0.8)
+
+def scroll_to(text, tries=4):
+    """Scrolls down until text is on screen; the composer can push lower sections below the fold."""
+    for _ in range(tries):
+        if next(nodes(dump(), text=text), None) is not None: return
+        swipe(up=True)
+    find(text=text)
+
 def hide_keyboard():
     if "mInputShown=true" in adb("shell", "dumpsys", "input_method"):
         adb("shell", "input", "keyevent", "4"); time.sleep(0.6)
@@ -81,6 +101,11 @@ def share(text, cold=False):
     if cold: adb("shell", "am", "force-stop", PKG); time.sleep(1)
     adb("shell", "am", "start", "-a", "android.intent.action.SEND", "-t", "text/plain", "--es", "android.intent.extra.TEXT", f"'{text}'", "-n", f"{PKG}/.MainActivity")
 
+def share_video(uri):
+    # The grant covers the intent's data URI; EXTRA_STREAM names the same URI, which is what a gallery app sends.
+    adb("shell", "am", "start", "-a", "android.intent.action.SEND", "-t", "video/mp4", "-d", uri,
+        "--eu", "android.intent.extra.STREAM", uri, "--grant-read-uri-permission", "-n", f"{PKG}/.MainActivity")
+
 def tab(name):
     tap(desc=f"{name} tab")
 
@@ -94,7 +119,9 @@ def main():
     tap(desc="Sign in", last=True)  # the form also has a "Sign in" segment above its button
     find(desc="Sign out", timeout=40); find(text="e2e@tripos.test"); shot("settings")
 
-    tab("Home"); find(text="Recent finds"); find(text="Nothing here yet"); shot("home")
+    tab("Home")
+    scroll_to("Recent finds"); find(text="Nothing here yet"); shot("home")
+    swipe(up=False); swipe(up=False)
     tap(text="Breakfast in Karaköy"); tap(desc="Find places")
     find(text="2 places found", timeout=40); find(text="Namlı Gurme"); shot("analysis")
     tap(desc="Save all"); find(text="Save 2 places to"); tap(text="Saved")
@@ -136,6 +163,29 @@ def main():
     find(text="1 place found", timeout=60); shot("share-after-sign-in")
     assert any(r["body"].get("sourceUrl", "").endswith("7300000000000000003") for r in requests("POST", "/v1/shares")), "pending share not sent"
     assert all(r["auth"] for r in requests("POST", "/v1/shares")), "a share went out without a session"
+
+    # Share a video file: the phone reads the words on screen, the server turns the speech into text.
+    video = sys.argv[3] if len(sys.argv) > 3 else ""
+    if video:
+        adb("shell", "input", "keyevent", "4"); time.sleep(1)
+        share_video(video)
+        find(text="2 places found", timeout=120); shot("share-video")
+        # The video's text sits above the places now, so scroll until both have been on screen.
+        seen = set()
+        for _ in range(6):
+            root = dump()
+            seen |= {n for n in ("Galata Tower", "Karaköy Güllüoğlu") if next(nodes(root, text=n), None) is not None}
+            if len(seen) == 2: break
+            swipe(up=True)
+        assert seen == {"Galata Tower", "Karaköy Güllüoğlu"}, f"places on the results page: {seen}"
+        shot("share-video-places")
+        audio = requests("POST", "/v1/media/transcribe")
+        assert audio and audio[-1]["auth"] and audio[-1]["body"]["bytes"] > 1000, f"audio not uploaded: {audio}"
+        assert audio[-1]["body"]["contentType"].startswith("audio/"), f"wrong audio type: {audio[-1]}"
+        sent = requests("POST", "/v1/shares")[-1]["body"].get("sharedText", "")
+        assert "[On screen in the video]" in sent and "Galata" in sent, f"screen text missing: {sent!r}"
+        assert "[Said in the video]" in sent and "Güllüoğlu" in sent, f"speech missing: {sent!r}"
+        print("video share text:", sent.replace("\n", " / ")[:400], flush=True)
     print("E2E PASSED", flush=True)
 
 try:

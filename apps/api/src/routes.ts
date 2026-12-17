@@ -7,10 +7,12 @@ import { analyze } from "./services/analyze";
 import type { Fetcher } from "./services/content";
 import { workersAiExtractor, type PlaceExtractor } from "./services/extract";
 import { searchPlaces } from "./services/geocode";
+import { MAX_AUDIO_BYTES, MAX_AUDIO_SECONDS, workersAiTranscriber, type Transcriber } from "./services/transcribe";
 
 export interface RouteDeps {
   fetcher?: Fetcher;
   extractor?: PlaceExtractor;
+  transcriber?: Transcriber;
   /** A null token calls the database anonymously (public share links). */
   rpc?: (token: string | null) => Rpc;
   pause?: (ms: number) => Promise<void>;
@@ -76,6 +78,33 @@ export function mountRoutes(app: Hono<AppEnv>, deps: RouteDeps) {
   };
 
   app.get("/home", async (c) => c.json(await rpc(c)("get_home")));
+
+  // Speech in a video the user shared from their phone. The app copies the sound track out on the device
+  // and sends only that; nothing is stored, and the text comes back for the user to send as a share.
+  app.post("/media/transcribe", async (c) => {
+    const type = (c.req.header("Content-Type") ?? "").split(";")[0]!.trim().toLowerCase();
+    if (!/^audio\/(mp4|m4a|x-m4a|aac|mpeg|ogg|webm|wav|x-wav|3gpp|amr)$/.test(type))
+      throw new HttpError(415, "unsupported_media", "Send the sound as audio (for example audio/mp4)");
+    const declared = Number(c.req.header("Content-Length") ?? "0");
+    if (declared > MAX_AUDIO_BYTES) throw new HttpError(413, "too_large", "This video is too long to read. Try one under 5 minutes.");
+    const audio = new Uint8Array(await c.req.arrayBuffer());
+    if (audio.byteLength > MAX_AUDIO_BYTES) throw new HttpError(413, "too_large", "This video is too long to read. Try one under 5 minutes.");
+    if (audio.byteLength < 1000) throw new HttpError(400, "invalid_request", "The sound track is empty");
+    const said = Number(c.req.header("X-Audio-Seconds"));
+    // Count at least what the size implies (about 128 kbit/s), so a wrong header can't stretch the daily allowance.
+    const seconds = Math.max(1, Math.ceil(Math.max(Number.isFinite(said) ? said : 0, audio.byteLength / 16000)));
+    if (seconds > MAX_AUDIO_SECONDS) throw new HttpError(413, "too_long", "This video is too long to read. Try one under 5 minutes.");
+    const transcriber = deps.transcriber ?? (c.env.AI ? workersAiTranscriber(c.env.AI) : null);
+    if (!transcriber) throw new HttpError(503, "transcription_not_configured", "Reading speech is not configured");
+    const allowed = await rpc(c)<boolean>("use_transcription", { p_seconds: seconds });
+    if (!allowed) throw new HttpError(429, "rate_limited", "You've reached today's limit for reading videos. Try again tomorrow.");
+    try {
+      return c.json(await transcriber.transcribe(audio));
+    } catch (err) {
+      console.error(c.get("requestId"), "transcription failed", err);
+      throw new HttpError(502, "transcription_unavailable", "Couldn't read the speech right now. You can still send the on-screen text.");
+    }
+  });
 
   app.get("/analyses/:id/results", async (c) => c.json(found(await rpc(c)("get_analysis", { p_job: id(c) }))));
   app.post("/analyses/:id/run", async (c) => {
