@@ -89,6 +89,12 @@ const routes = [
     if (body.enabled) state.shares.set(id, "e2eShareToken_" + id.slice(0, 12)); else state.shares.delete(id);
     return [200, { token: state.shares.get(id) ?? null }];
   }],
+  ["GET", /^\/v1\/shared\/([^/]+)$/, ([token]) => {
+    const id = [...state.shares.entries()].find(([, t]) => t === token)?.[0];
+    const c = id && state.collections.get(id);
+    if (!c) return [404, { message: "This link was turned off or doesn’t exist." }];
+    return [200, { kind: "collection", title: c.title, description: c.description, places: c.places.map((pid) => ({ ...publicPlace(state.places.get(pid)), note: null })) }];
+  }],
   ["GET", /^\/v1\/trips$/, () => [200, { items: [...state.trips.values()].map((t) => ({ id: t.id, title: t.title, destination: t.destination, startsOn: t.startsOn, endsOn: t.endsOn, placeCount: t.days.reduce((n, d) => n + d.items.length, 0) })) }]],
   ["POST", /^\/v1\/trips$/, (_m, body) => {
     const t = { id: randomUUID(), title: body.title, destination: body.destination ?? null, startsOn: body.startsOn ?? null, endsOn: body.endsOn ?? null, notes: body.notes ?? null, days: [{ id: randomUUID(), number: 1, date: body.startsOn ?? null, items: [] }] };

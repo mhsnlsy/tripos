@@ -64,6 +64,10 @@ jobs:
           [ "$size" -lt 52428800 ] || { echo "APK is over the 50 MB download limit"; exit 1; }
           unzip -p dist/TripOS.apk assets/index.android.bundle | grep -aq "tripos.muhsinulusoy.dev" || { echo "real APK doesn't point at the live API"; exit 1; }
           if unzip -p dist/TripOS.apk assets/index.android.bundle | grep -aq "127.0.0.1:8787"; then echo "real APK points at the mock"; exit 1; fi
+          # Share links open in the app only if the site vouches for the certificate this APK is signed with.
+          cert=$(keytool -printcert -jarfile dist/TripOS.apk | sed -n 's/^[[:space:]]*SHA256: //p' | head -1)
+          echo "signing certificate: $cert"
+          grep -q "\"$cert\"" apps/web/public/.well-known/assetlinks.json || { echo "assetlinks.json doesn't list this certificate"; exit 1; }
 
       - name: Build the test APK (same app, API pointed at a local mock server)
         working-directory: apps/mobile/android
