@@ -1,0 +1,105 @@
+name: macOS
+
+on:
+  push:
+    branches: [main]
+    paths: ["apps/desktop/**", ".github/workflows/macos.yml"]
+  pull_request:
+    paths: ["apps/desktop/**", ".github/workflows/macos.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write # only to prove to the upload-apk function that this is main's build
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PUBLIC_DMG: https://mmeiojixawycljfipney.supabase.co/storage/v1/object/public/downloads/macos/TripOS.dmg
+  SUPABASE_FUNCTIONS: https://mmeiojixawycljfipney.supabase.co/functions/v1
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile --filter @tripos/desktop
+      - name: Rust for Apple silicon and Intel Macs
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: apps/desktop/src-tauri }
+
+      # Ad-hoc signed (no Apple Developer account): runs on the owner's Mac after "Open Anyway" once.
+      - name: Build the app (one download for Apple silicon and Intel)
+        working-directory: apps/desktop
+        run: pnpm tauri build --target universal-apple-darwin --bundles app,dmg
+      - name: Check the app
+        run: |
+          set -euo pipefail
+          out=apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle
+          mkdir -p dist
+          cp "$(ls $out/dmg/*.dmg | head -1)" dist/TripOS.dmg
+          app="$out/macos/TripOS.app"
+          lipo -archs "$app/Contents/MacOS/"* | tee /dev/stderr | grep -q arm64
+          lipo -archs "$app/Contents/MacOS/"* | grep -q x86_64
+          codesign --verify --deep --strict "$app" && codesign -dv "$app" 2>&1 | grep -E "Identifier|Signature"
+          size=$(stat -f %z dist/TripOS.dmg); echo "dmg: $size bytes"
+          [ "$size" -lt 52428800 ] || { echo "DMG is over the 50 MB download limit"; exit 1; }
+      - name: Open the downloaded app the way a Mac would
+        run: |
+          set -euo pipefail
+          hdiutil attach dist/TripOS.dmg -nobrowse -mountpoint /Volumes/TripOS
+          cp -R /Volumes/TripOS/TripOS.app /Applications/
+          hdiutil detach /Volumes/TripOS
+          open /Applications/TripOS.app
+          running() { pgrep -f "/Applications/TripOS.app/Contents/MacOS/" > /dev/null; }
+          for i in $(seq 1 30); do running && break; sleep 1; done
+          sleep 20
+          running || { echo "TripOS quit after starting"; ls -t ~/Library/Logs/DiagnosticReports 2>/dev/null | head -3; exit 1; }
+          echo "running: $(ps -o comm= -p "$(pgrep -f '/Applications/TripOS.app/Contents/MacOS/' | head -1)")"
+          mkdir -p shots && screencapture -x shots/tripos-mac.png || true
+          echo "TripOS is running"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: mac-screens, path: shots, if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        with: { name: dmg, path: dist/TripOS.dmg }
+
+      - name: Publish the DMG to the download link
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          set -euo pipefail
+          oidc=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=tripos-apk-upload" | jq -r .value)
+          upload() { # path, file, content type
+            url=$(curl -sSf -X POST "$SUPABASE_FUNCTIONS/upload-apk" -H "x-github-oidc: $oidc" -H "content-type: application/json" -d "{\"path\":\"$1\"}" | jq -r .signedUrl)
+            curl -sSf -X PUT "$url" -H "content-type: $3" -H "x-upsert: true" -H "cache-control: max-age=60" --data-binary "@$2" > /dev/null
+          }
+          upload macos/TripOS.dmg dist/TripOS.dmg application/x-apple-diskimage
+          jq -n --arg sha "$GITHUB_SHA" --argjson run "$GITHUB_RUN_NUMBER" --arg at "$(date -u +%FT%TZ)" --arg sha256 "$(shasum -a 256 dist/TripOS.dmg | cut -d' ' -f1)" \
+            '{run:$run, commit:$sha, builtAt:$at, sha256:$sha256}' > dist/version.json
+          upload macos/version.json dist/version.json application/json
+      - name: Check the download link serves this build
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          set -euo pipefail
+          want=$(shasum -a 256 dist/TripOS.dmg | cut -d' ' -f1)
+          for i in $(seq 1 10); do
+            curl -sSfL "$PUBLIC_DMG?v=$GITHUB_RUN_NUMBER" -o /tmp/got.dmg && [ "$(shasum -a 256 /tmp/got.dmg | cut -d' ' -f1)" = "$want" ] && { echo "storage link OK"; break; }
+            [ "$i" = 10 ] && { echo "storage link doesn't serve this build"; exit 1; }
+            sleep 15
+          done
+          for i in $(seq 1 40); do
+            loc=$(curl -sS -o /dev/null -w '%{redirect_url}' https://tripos.muhsinulusoy.dev/mac || true)
+            if [ "${loc%%\?*}" = "$PUBLIC_DMG" ]; then
+              curl -sSfL https://tripos.muhsinulusoy.dev/mac -o /tmp/short.dmg
+              [ "$(shasum -a 256 /tmp/short.dmg | cut -d' ' -f1)" = "$want" ] && { echo "short link OK"; exit 0; }
+            fi
+            sleep 15
+          done
+          echo "https://tripos.muhsinulusoy.dev/mac doesn't lead to this build"; exit 1
