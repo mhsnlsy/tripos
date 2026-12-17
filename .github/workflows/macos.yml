@@ -1,9 +1,8 @@
 name: macOS
 
 on:
-  push:
-    branches: [main]
-    paths: ["apps/desktop/**", ".github/workflows/macos.yml"]
+  # A change is built and tested on its pull request. A release to the download link is cut on purpose
+  # (Run workflow on main), when several changes have gathered: the owner doesn't want a new app per change.
   pull_request:
     paths: ["apps/desktop/**", ".github/workflows/macos.yml"]
   workflow_dispatch:
@@ -72,7 +71,7 @@ jobs:
         with: { name: dmg, path: dist/TripOS.dmg }
 
       - name: Publish the DMG to the download link
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
         run: |
           set -euo pipefail
           oidc=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=tripos-apk-upload" | jq -r .value)
@@ -85,7 +84,7 @@ jobs:
             '{run:$run, commit:$sha, builtAt:$at, sha256:$sha256}' > dist/version.json
           upload macos/version.json dist/version.json application/json
       - name: Check the download link serves this build
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
         run: |
           set -euo pipefail
           want=$(shasum -a 256 dist/TripOS.dmg | cut -d' ' -f1)

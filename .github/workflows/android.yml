@@ -1,9 +1,8 @@
 name: Android
 
 on:
-  push:
-    branches: [main]
-    paths: ["apps/mobile/**", "packages/**", "pnpm-lock.yaml", ".github/workflows/android.yml"]
+  # A change is built and tested on its pull request. A release to the download link is cut on purpose
+  # (Run workflow on main), when several changes have gathered: the owner doesn't want a new app per change.
   pull_request:
     paths: ["apps/mobile/**", "packages/**", "pnpm-lock.yaml", ".github/workflows/android.yml"]
   workflow_dispatch:
@@ -122,7 +121,7 @@ jobs:
         with: { name: apk, path: dist/TripOS.apk }
 
       - name: Publish the APK to the download link
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
         run: |
           set -euo pipefail
           oidc=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=tripos-apk-upload" | jq -r .value)
@@ -135,7 +134,7 @@ jobs:
             '{versionCode:$code, commit:$sha, builtAt:$at, sha256:$sha256}' > dist/version.json
           upload android/version.json dist/version.json application/json
       - name: Check the download link serves this build
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
         run: |
           set -euo pipefail
           want=$(sha256sum dist/TripOS.apk | cut -d' ' -f1)
