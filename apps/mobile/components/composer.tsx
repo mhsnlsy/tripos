@@ -8,6 +8,7 @@ import { randomUUID } from "expo-crypto";
 import { useMutation } from "@tanstack/react-query";
 import { radius } from "@tripos/design-system";
 import { createShare, parseShared } from "../lib/api";
+import { addLinkDetails } from "../lib/link-details";
 import { detectPlatform, platformName } from "../lib/format";
 import { savePendingShare } from "../lib/pending-share";
 import { canReadMedia } from "../lib/read-media";
@@ -26,7 +27,8 @@ export function useSendShare(onDone?: () => void, { replace = false }: { replace
   return useMutation({
     mutationFn: (raw: string) => {
       if (attempt.current?.value !== raw) attempt.current = { value: raw, key: randomUUID() };
-      return createShare(parseShared(raw), attempt.current.key);
+      const key = attempt.current.key;
+      return addLinkDetails(parseShared(raw)).then((input) => createShare(input, key));
     },
     onSuccess: (id) => {
       onDone?.();
