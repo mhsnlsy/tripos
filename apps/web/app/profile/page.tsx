@@ -8,6 +8,7 @@ import { DemoButton } from "../../components/demo";
 import { Button, ErrorNote, LoadingState, Sheet, TextField } from "../../components/ui";
 import { api } from "../../lib/api";
 import { exitDemo, useDemo } from "../../lib/demo";
+import { config } from "../../lib/config";
 import { supabase, useSession } from "../../lib/supabase";
 
 type Mode = "signin" | "signup" | "reset";
@@ -154,6 +155,13 @@ function Auth() {
       setBusy(false);
     }
   }
+  async function continueWith(provider: "google" | "apple") {
+    setBusy(true);
+    setMessage(null);
+    // The browser leaves for the provider's page; Supabase brings it back here with the session.
+    const { error } = await supabase.auth.signInWithOAuth({ provider, options: { redirectTo: `${window.location.origin}/profile` } });
+    if (error) { setMessage({ text: error.message, error: true }); setBusy(false); }
+  }
   const go = (m: Mode) => { setMode(m); setMessage(null); };
   return (
     <div className="page">
@@ -167,6 +175,16 @@ function Auth() {
             <div className="segmented" role="tablist" style={{ width: "100%" }}>
               <button type="button" role="tab" aria-selected={mode === "signin"} onClick={() => go("signin")}>Sign in</button>
               <button type="button" role="tab" aria-selected={mode === "signup"} onClick={() => go("signup")}>Create account</button>
+            </div>
+          )}
+          {mode !== "reset" && config.oauthProviders.length > 0 && (
+            <div style={{ display: "grid", gap: 8 }}>
+              {config.oauthProviders.map((p) => (
+                <Button key={p} type="button" variant="secondary" size="lg" block disabled={busy} onClick={() => void continueWith(p)}>
+                  Continue with {p === "google" ? "Google" : "Apple"}
+                </Button>
+              ))}
+              <p className="muted" style={{ textAlign: "center", fontSize: 12.5 }}>or use your email</p>
             </div>
           )}
           <form className="form" onSubmit={submit}>
