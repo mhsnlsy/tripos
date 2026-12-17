@@ -20,7 +20,8 @@ jobs:
           PW: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          [ "${#PW}" -ge 12 ] || { echo "ANDROID_KEY_PASSWORD is missing or shorter than 12 characters"; exit 1; }
+          [ -n "$PW" ] || { echo "ANDROID_KEY_PASSWORD is empty or not a repository Actions secret"; exit 1; }
+          [ "${#PW}" -ge 12 ] || { echo "ANDROID_KEY_PASSWORD is set but shorter than 12 characters"; exit 1; }
           work=$(mktemp -d); out=$RUNNER_TEMP/release-key; mkdir -p "$out"
           keytool -genkeypair -storetype PKCS12 -keystore "$work/release.p12" -alias tripos -keyalg RSA -keysize 4096 \
             -validity 10000 -dname "CN=TripOS" -storepass:env PW -keypass:env PW > /dev/null 2>&1
