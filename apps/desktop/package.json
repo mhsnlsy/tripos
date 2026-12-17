@@ -1,0 +1,12 @@
+{
+  "name": "@tripos/desktop",
+  "private": true,
+  "version": "0.1.0",
+  "description": "TripOS for macOS: a native window around the TripOS web app, built with Tauri.",
+  "scripts": {
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.1"
+  }
+}
