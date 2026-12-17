@@ -29,11 +29,13 @@ adb install -r "$E2E_APK"
 status=0
 python3 apps/mobile/e2e/drive.py "$OUT" /tmp/mock.log || status=$?
 cp /tmp/mock.log "$OUT/mock-requests.log" || true
-adb logcat -d | grep -E "ReactNativeJS|AndroidRuntime|ShareIntent|NetworkSecurity|cleartext" | tail -300 > "$OUT/logcat.txt" || true
+adb logcat -d | grep -E "ReactNativeJS|AndroidRuntime|ShareIntent|NetworkSecurity|cleartext|ActivityManager.*(tripos|ANR|crash)" \
+  | grep -vE "uiautomator|RuntimeInit|default boot image|lock profiling|Shutting down VM" | tail -300 > "$OUT/logcat.txt" || true
 if [ "$status" != 0 ]; then
   # Artifacts aren't always reachable, so put what explains a failure in the job log too.
   echo "--- mock server output"; cat /tmp/mock.out || true
   echo "--- mock requests"; tail -40 /tmp/mock.log 2>/dev/null || echo "(no requests reached the mock)"
   echo "--- app log"; tail -80 "$OUT/logcat.txt" || true
+  echo "--- crashes"; adb logcat -d -b crash | tail -60 || true
 fi
 exit $status
