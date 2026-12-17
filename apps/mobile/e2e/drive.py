@@ -100,6 +100,7 @@ def main():
     tap(desc="Share collection"); find(text="Anyone with the link can view"); tap(desc="Link sharing")
     find(text="/s/e2eShareToken", contains=True); shot("share-link")
     tap(desc="Close"); time.sleep(1)
+    tap(desc="Back")  # the collection page sits above the tabs
 
     tab("Map"); find(desc="Filter places"); time.sleep(8); shot("map")
 
