@@ -26,6 +26,7 @@ import java.net.URL
 import java.nio.ByteBuffer
 import java.text.Normalizer
 import java.util.UUID
+import org.json.JSONObject
 
 /**
  * Reads a video or picture the person shared to TripOS, on the phone:
@@ -33,7 +34,9 @@ import java.util.UUID
  *  - readVideo: text shown on screen (frames sampled through the video, read with on-device ML Kit)
  *    and the sound track copied out without re-encoding, for speech-to-text;
  *  - readImage: text in a screenshot or photo;
- *  - postFile: uploads that sound track to the TripOS API.
+ *  - postFile: uploads that sound track to the TripOS API;
+ *  - fetchTikTok: for a shared TikTok link, opens the video's public page on the phone and
+ *    downloads the video itself, so it can be read like a shared file.
  * Nothing leaves the phone except the sound track, and only when the app sends it.
  */
 class MediaReaderModule : Module() {
@@ -172,6 +175,65 @@ class MediaReaderModule : Module() {
       }
     }
 
+    AsyncFunction("fetchTikTok") { link: String ->
+      val cookies = linkedMapOf<String, String>()
+      // 1. Follow the share link (vt.tiktok.com/…) to the video's page, staying on TikTok.
+      var url = link
+      var html: String? = null
+      for (hop in 0 until 6) {
+        val conn = open(url, cookies, "text/html")
+        try {
+          val status = conn.responseCode
+          keepCookies(conn, cookies)
+          if (status in 300..399) {
+            url = URL(URL(url), conn.getHeaderField("Location") ?: break).toString()
+            if (!isTikTokHost(url)) throw CodedException("NOT_TIKTOK", "The link left TikTok", null)
+            continue
+          }
+          if (status != 200) throw CodedException("PAGE_STATUS", "TikTok answered $status", null)
+          html = readLimited(conn, 4L * 1024 * 1024)
+        } finally { conn.disconnect() }
+        break
+      }
+      val page = html ?: throw CodedException("NO_PAGE", "Couldn't reach the video's page", null)
+      // 2. The page carries the video's details as JSON.
+      val json = Regex("""<script[^>]*id="__UNIVERSAL_DATA_FOR_REHYDRATION__"[^>]*>(.*?)</script>""", RegexOption.DOT_MATCHES_ALL)
+        .find(page)?.groupValues?.get(1) ?: throw CodedException("NO_DATA", "The page had no video details", null)
+      val item = JSONObject(json).optJSONObject("__DEFAULT_SCOPE__")?.optJSONObject("webapp.video-detail")
+        ?.optJSONObject("itemInfo")?.optJSONObject("itemStruct") ?: throw CodedException("NO_ITEM", "The page had no video", null)
+      val caption = item.optString("desc", "")
+      val author = item.optJSONObject("author")?.optString("uniqueId", "") ?: ""
+      val video = item.optJSONObject("video")
+      val src = listOf("playAddr", "downloadAddr").map { video?.optString(it, "") ?: "" }.firstOrNull { it.startsWith("https://") }
+        ?: throw CodedException("NO_VIDEO", "The page gave no video address", null)
+      if (!isTikTokHost(src)) throw CodedException("NOT_TIKTOK", "The video is hosted outside TikTok", null)
+      // 3. Download it into TripOS's own cache, like a shared file.
+      val out = File(dir, "${UUID.randomUUID()}.mp4")
+      val conn = open(src, cookies, "video/*,*/*")
+      conn.setRequestProperty("Referer", "https://www.tiktok.com/")
+      try {
+        if (conn.responseCode != 200) throw CodedException("VIDEO_STATUS", "TikTok answered ${conn.responseCode} for the video", null)
+        var size = 0L
+        conn.inputStream.use { input ->
+          out.outputStream().use { dst ->
+            val buf = ByteArray(256 * 1024)
+            while (true) {
+              val n = input.read(buf)
+              if (n < 0) break
+              size += n
+              if (size > MAX_LINKED_VIDEO) throw CodedException("TOO_LARGE", "The video is over 150 MB", null)
+              dst.write(buf, 0, n)
+            }
+          }
+        }
+        Log.i(TAG, "TikTok video downloaded: $size bytes")
+      } catch (e: Exception) {
+        out.delete()
+        throw e
+      } finally { conn.disconnect() }
+      mapOf("path" to out.absolutePath, "caption" to caption, "author" to author, "pageUrl" to url.substringBefore("?"))
+    }
+
     AsyncFunction("forget") { path: String ->
       val f = File(path)
       // Only ever deletes TripOS's own copies.
@@ -249,9 +311,50 @@ class MediaReaderModule : Module() {
 
   private fun MediaFormat.getIntegerOrNull(key: String): Int? = if (containsKey(key)) getInteger(key) else null
 
+  private fun isTikTokHost(u: String): Boolean = try {
+    val url = URL(u)
+    url.protocol == "https" && Regex("""(^|\.)(tiktok\.com|tiktokcdn\.com|tiktokcdn-us\.com|tiktokv\.com)$""").containsMatchIn(url.host.lowercase())
+  } catch (e: Exception) { false }
+
+  private fun open(u: String, cookies: Map<String, String>, accept: String): HttpURLConnection {
+    if (!isTikTokHost(u)) throw CodedException("NOT_TIKTOK", "Only TikTok addresses are opened", null)
+    return (URL(u).openConnection() as HttpURLConnection).apply {
+      instanceFollowRedirects = false
+      connectTimeout = 15_000
+      readTimeout = 30_000
+      setRequestProperty("User-Agent", MOBILE_UA)
+      setRequestProperty("Accept", accept)
+      setRequestProperty("Accept-Language", "en-US,en;q=0.9")
+      if (cookies.isNotEmpty()) setRequestProperty("Cookie", cookies.entries.joinToString("; ") { "${it.key}=${it.value}" })
+    }
+  }
+
+  private fun keepCookies(conn: HttpURLConnection, cookies: MutableMap<String, String>) {
+    conn.headerFields.filterKeys { it.equals("Set-Cookie", ignoreCase = true) }.values.flatten().forEach { line ->
+      val pair = line.substringBefore(";")
+      val name = pair.substringBefore("=").trim()
+      if (name.isNotEmpty() && pair.contains("=")) cookies[name] = pair.substringAfter("=").trim()
+    }
+  }
+
+  private fun readLimited(conn: HttpURLConnection, max: Long): String {
+    val bytes = java.io.ByteArrayOutputStream()
+    conn.inputStream.use { input ->
+      val buf = ByteArray(64 * 1024)
+      while (true) {
+        val n = input.read(buf)
+        if (n < 0 || bytes.size() + n > max) break
+        bytes.write(buf, 0, n)
+      }
+    }
+    return bytes.toString("UTF-8")
+  }
+
   companion object {
     private const val TAG = "MediaReader"
     private const val MAX_COPY = 500L * 1024 * 1024
+    private const val MAX_LINKED_VIDEO = 150L * 1024 * 1024
+    private const val MOBILE_UA = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
     private const val MAX_AUDIO_US = 300L * 1_000_000
   }
 }

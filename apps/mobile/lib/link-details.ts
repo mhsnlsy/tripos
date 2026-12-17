@@ -38,6 +38,8 @@ export async function addLinkDetails(
   try { host = new URL(input.sourceUrl).hostname; } catch { return input; }
   if (!isTikTok(host)) return input;
   const sourceUrl = await resolveTikTokLink(input.sourceUrl, fetcher);
+  // Already read on the phone from the video itself (see readTikTokLink): nothing to add.
+  if (input.sharedText && /^Caption: /m.test(input.sharedText)) return { sourceUrl, sharedText: input.sharedText };
   const meta = await withTimeout(6000, async (signal) => {
     const res = await fetcher(`https://www.tiktok.com/oembed?url=${encodeURIComponent(sourceUrl)}`, { signal });
     if (!res.ok) return null;

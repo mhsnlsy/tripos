@@ -7,7 +7,7 @@ import { Button, Card, ErrorNote, LoadingState, Notice, Screen, T, usePalette } 
 import { parseShared } from "../lib/api";
 import { detectPlatform, hostOf, platformName } from "../lib/format";
 import { hasPendingShare, takePendingShare, type SharedFile } from "../lib/pending-share";
-import { composeShareText, readMedia, type MediaStep } from "../lib/read-media";
+import { canReadMedia, composeShareText, readMedia, readTikTokLink, type MediaStep } from "../lib/read-media";
 import { useSession } from "../lib/supabase";
 
 type Phase = "idle" | MediaStep | "sending" | "empty" | "error";
@@ -31,6 +31,7 @@ export default function Incoming() {
   const [problems, setProblems] = useState<string[]>([]);
   const [readError, setReadError] = useState<unknown>(null);
   const [composed, setComposed] = useState<string | null>(null);
+  const [videoLink, setVideoLink] = useState(false);
   const started = useRef(false);
   const send = useSendShare(undefined, { replace: true });
 
@@ -42,6 +43,22 @@ export default function Incoming() {
     setFile(pending?.file ?? null);
     if (!pending) return;
     if (!pending.file) {
+      const { sourceUrl } = parseShared(pending.text);
+      // A TikTok link: open the video on the phone and read it too. If that fails, the link goes as it is.
+      if (sourceUrl && canReadMedia && detectPlatform(sourceUrl) === "tiktok") {
+        setVideoLink(true);
+        void readTikTokLink(sourceUrl, setPhase)
+          .catch(() => null)
+          .then((r) => {
+            const shared = r ? [pending.text.split(sourceUrl).join(r.pageUrl), r.details].filter(Boolean).join("\n") : pending.text;
+            const all = r?.reading ? composeShareText(shared, r.reading) : shared;
+            if (r?.reading) setProblems(r.reading.problems);
+            setComposed(all);
+            setPhase("sending");
+            send.mutate(all);
+          });
+        return;
+      }
       setComposed(pending.text);
       setPhase("sending");
       send.mutate(pending.text);
@@ -106,13 +123,25 @@ export default function Incoming() {
 
   const { sourceUrl } = parseShared(text ?? "");
   const kind = detectPlatform(text ?? "");
+  const linkOrder: Phase[] = ["opening", "screen", "speech", "sending"];
+  const linkAt = linkOrder.indexOf(phase);
+  const linkState = (p: Phase) => (linkAt < 0 ? "todo" : linkOrder.indexOf(p) < linkAt ? "done" : linkOrder.indexOf(p) === linkAt ? "now" : "todo");
   return (
-    <Screen back="Home" title={send.error ? "Couldn’t send it" : "Sending to TripOS…"}>
+    <Screen back="Home" title={send.error ? "Couldn’t send it" : videoLink && phase !== "sending" ? "Reading the video…" : "Sending to TripOS…"}>
+      {videoLink && (
+        <Card style={{ gap: 12 }}>
+          <Step label="Opening the video" state={linkState("opening")} />
+          <Step label="Reading the words on screen" state={linkState("screen")} />
+          <Step label="Listening to what’s said" state={linkState("speech")} />
+          <Step label="Sending to TripOS" state={send.isSuccess ? "done" : linkState("sending")} />
+        </Card>
+      )}
+      {problems.map((p) => <Notice key={p}>{p}</Notice>)}
       <Card>
         <T size="label" tone="muted">{sourceUrl ? `${kind ? platformName[kind] ?? "Link" : "Link"} · ${hostOf(sourceUrl)}` : "Shared text"}</T>
         <T lines={4}>{text}</T>
       </Card>
-      {send.isPending && <LoadingState label="Sending" />}
+      {send.isPending && !videoLink && <LoadingState label="Sending" />}
       <ErrorNote error={send.error} />
       {!!send.error && (
         <View style={{ flexDirection: "row", gap: 8 }}>
