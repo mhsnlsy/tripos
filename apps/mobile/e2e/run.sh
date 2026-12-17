@@ -19,6 +19,17 @@ close_anr() {
 # Let the freshly booted system settle: wait for the launcher and close any "isn't responding" dialog.
 for i in $(seq 1 30); do adb shell dumpsys window | grep -q "mCurrentFocus=.*[Ll]auncher" && break; sleep 2; done
 adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS > /dev/null || true
+# Play services restarts itself a few times after boot, and Android then kills apps that use its font provider
+# (TripOS fell to the home screen that way). Wait until its main process has kept the same pid for 60 s.
+last=""; stable=0
+for i in $(seq 1 36); do
+  pid=$(adb shell pidof com.google.android.gms.persistent 2>/dev/null | tr -d '\r' || true)
+  if [ -n "$pid" ] && [ "$pid" = "$last" ]; then stable=$((stable + 5)); else stable=0; last=$pid; fi
+  [ "$stable" -ge 60 ] && { echo "Play services settled after $((i * 5)) s"; break; }
+  sleep 5
+done
+[ "$stable" -ge 60 ] || echo "Play services still restarting after 180 s; going on"
+close_anr
 
 # 1. The real build starts and shows its welcome screen (signed out, so it makes no API calls).
 adb install -r "$PROD_APK"
