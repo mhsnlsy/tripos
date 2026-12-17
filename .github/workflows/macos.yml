@@ -58,9 +58,11 @@ jobs:
           cp -R /Volumes/TripOS/TripOS.app /Applications/
           hdiutil detach /Volumes/TripOS
           open /Applications/TripOS.app
-          for i in $(seq 1 30); do pgrep -x TripOS > /dev/null && break; sleep 1; done
+          running() { pgrep -f "/Applications/TripOS.app/Contents/MacOS/" > /dev/null; }
+          for i in $(seq 1 30); do running && break; sleep 1; done
           sleep 20
-          pgrep -x TripOS > /dev/null || { echo "TripOS quit after starting"; exit 1; }
+          running || { echo "TripOS quit after starting"; ls -t ~/Library/Logs/DiagnosticReports 2>/dev/null | head -3; exit 1; }
+          echo "running: $(ps -o comm= -p "$(pgrep -f '/Applications/TripOS.app/Contents/MacOS/' | head -1)")"
           mkdir -p shots && screencapture -x shots/tripos-mac.png || true
           echo "TripOS is running"
       - uses: actions/upload-artifact@v4
