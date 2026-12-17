@@ -179,3 +179,32 @@ describe("place details", () => {
     expect((await app.request(`/v1/places/${pid}`, { method: "PATCH", headers: await auth(), body: JSON.stringify({ note: "x".repeat(2001) }) }, env)).status).toBe(400);
   });
 });
+
+describe("daily itinerary", () => {
+  const item = "6f1c2b8e-0d9a-4c51-9a7e-3b2f1d0c4e5a";
+  const day = "0c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f";
+  const calls: { fn: string; args: Record<string, unknown> | undefined }[] = [];
+  const app = createApp({ resolveKeys: () => keys, rpc: () => async <T>(fn: string, args?: Record<string, unknown>) => { calls.push({ fn, args }); return null as T; } });
+  const send = async (path: string, method: string, b: unknown) =>
+    app.request(path, { method, headers: { Authorization: `Bearer ${await token()}` }, body: JSON.stringify(b) }, env);
+  it("sets a stop's time and length, and moves it to another day", async () => {
+    calls.length = 0;
+    expect((await send(`/v1/trip-items/${item}/plan`, "PATCH", { startTime: "09:30", minutes: 90, dayId: day })).status).toBe(204);
+    expect((await send(`/v1/trip-items/${item}/plan`, "PATCH", { startTime: null, minutes: null })).status).toBe(204);
+    expect(calls).toEqual([
+      { fn: "plan_trip_place", args: { p_item: item, p_start: "09:30", p_minutes: 90, p_day: day } },
+      { fn: "plan_trip_place", args: { p_item: item, p_start: null, p_minutes: null, p_day: null } },
+    ]);
+  });
+  it("rejects a time that isn't HH:MM and a length out of range", async () => {
+    expect((await send(`/v1/trip-items/${item}/plan`, "PATCH", { startTime: "9:30pm", minutes: 60 })).status).toBe(400);
+    expect((await send(`/v1/trip-items/${item}/plan`, "PATCH", { startTime: "24:00", minutes: 60 })).status).toBe(400);
+    expect((await send(`/v1/trip-items/${item}/plan`, "PATCH", { startTime: null, minutes: 2 })).status).toBe(400);
+  });
+  it("saves a day's order", async () => {
+    calls.length = 0;
+    expect((await send(`/v1/trip-days/${day}/order`, "PUT", { itemIds: [item, day] })).status).toBe(204);
+    expect(calls).toEqual([{ fn: "order_trip_day", args: { p_day: day, p_items: [item, day] } }]);
+    expect((await send(`/v1/trip-days/${day}/order`, "PUT", { itemIds: ["nope"] })).status).toBe(400);
+  });
+});

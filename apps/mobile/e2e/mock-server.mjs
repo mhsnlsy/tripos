@@ -41,7 +41,7 @@ function savePlace(m, collectionId) {
   return p;
 }
 const publicPlace = (p) => ({ id: p.id, name: p.name, category: p.category, address: p.address, city: p.city, country: p.country, latitude: p.latitude, longitude: p.longitude });
-const tripDetail = (t) => ({ ...t, days: t.days.map((d) => ({ id: d.id, number: d.number, date: d.date, places: d.items.map((i) => ({ ...publicPlace(state.places.get(i.placeId)), itemId: i.id, note: i.note })) })) });
+const tripDetail = (t) => ({ ...t, days: t.days.map((d) => ({ id: d.id, number: d.number, date: d.date, places: d.items.map((i) => ({ ...publicPlace(state.places.get(i.placeId)), itemId: i.id, note: i.note, startTime: i.startTime ?? null, minutes: i.minutes ?? null })) })) });
 
 const routes = [
   ["GET", /^\/__ping$/, () => [200, { ok: true }]],
@@ -112,6 +112,10 @@ const routes = [
   }],
   ["GET", /^\/v1\/trips\/([^/]+)$/, ([id]) => state.trips.has(id) ? [200, tripDetail(state.trips.get(id))] : [404, { message: "Not found" }]],
   ["POST", /^\/v1\/trips\/([^/]+)\/days$/, ([id]) => { const t = state.trips.get(id); t.days.push({ id: randomUUID(), number: t.days.length + 1, date: null, items: [] }); return [201, { ok: true }]; }],
+  ["PATCH", /^\/v1\/trip-items\/([^/]+)\/plan$/, ([id], body) => {
+    for (const t of state.trips.values()) for (const d of t.days) for (const i of d.items) if (i.id === id) { i.startTime = body.startTime; i.minutes = body.minutes; return [204, undefined]; }
+    return [404, { message: "Not found" }];
+  }],
   ["POST", /^\/v1\/trip-days\/([^/]+)\/places$/, ([id], body) => {
     for (const t of state.trips.values()) for (const d of t.days) if (d.id === id) { d.items.push({ id: randomUUID(), placeId: body.placeId, note: null }); return [201, { ok: true }]; }
     return [404, { message: "Not found" }];

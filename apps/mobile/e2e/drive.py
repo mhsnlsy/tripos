@@ -150,6 +150,9 @@ def main():
     type_into("Trip name", "Istanbul weekend"); type_into("Destination", "Istanbul"); hide_keyboard()
     tap(desc="Create trip"); find(text="Istanbul weekend"); find(text="Day 1")
     tap(desc="Add stop"); tap(text="Namlı Gurme"); find(text="1 stop", contains=True); time.sleep(1); shot("trip")
+    tap(desc="Time for Namlı Gurme"); type_into("Start time", "0930"); hide_keyboard()
+    tap(text="1 h"); tap(desc="Save", last=True); find(text="09:30 · 1 h"); shot("trip-time")
+    assert any(r["body"] == {"startTime": "09:30", "minutes": 60, "dayId": None} for r in requests("PATCH", None)), "stop time not saved"
 
     # Share menu, app already open: the link arrives through onNewIntent.
     share("Look at this https://www.tiktok.com/@istanbul/video/7300000000000000001")
