@@ -8,6 +8,7 @@ export const createShareSchema = z
   .object({
     sourceUrl: httpsUrl.nullish(),
     sharedText: z.string().max(10_000).nullish(),
+    readNotes: z.string().max(2000).nullish(),
     platform: z.enum(["instagram", "tiktok", "youtube", "other"]).optional(),
     locale: z.string().default("en"),
     mediaAssetIds: z.array(z.uuid()).max(10).optional(),

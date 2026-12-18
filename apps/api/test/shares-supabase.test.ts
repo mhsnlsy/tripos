@@ -21,6 +21,13 @@ describe("supabaseShares", () => {
     expect(init.body).not.toContain("u1");
   });
 
+  it("passes the phone's read notes along", async () => {
+    const mock = respond({ kind: "created", id: "job-2" });
+    await repo.create({ ...share, readNotes: "phone: PAGE_403" });
+    expect(mock.mock.calls[1]![0]).toBe("https://db.test/rest/v1/rpc/note_share_read");
+    expect(JSON.parse(mock.mock.calls[1]![1].body)).toEqual({ p_analysis: "job-2", p_notes: "phone: PAGE_403" });
+  });
+
   it("maps conflicts", async () => {
     respond({ kind: "conflict" });
     expect(await repo.create(share)).toEqual({ kind: "conflict" });

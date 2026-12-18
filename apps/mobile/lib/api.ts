@@ -70,10 +70,11 @@ export function parseShared(...parts: (string | null | undefined)[]) {
   return { sourceUrl: url, sharedText: text };
 }
 
-export async function createShare(input: { sourceUrl: string | null; sharedText: string | null }, key: string) {
+export async function createShare(input: { sourceUrl: string | null; sharedText: string | null; notes?: string }, key: string) {
   const res = await api<{ analysisId: string }>("/shares", "POST", {
     ...(input.sourceUrl && { sourceUrl: input.sourceUrl }),
     ...(input.sharedText && { sharedText: input.sharedText }),
+    ...(input.notes && { readNotes: input.notes.slice(0, 2000) }),
   }, { "Idempotency-Key": key });
   return res.analysisId;
 }

@@ -50,12 +50,13 @@ export default function Incoming() {
         void readTikTokLink(sourceUrl, setPhase)
           .catch(() => null)
           .then((r) => {
-            const shared = r ? [pending.text.split(sourceUrl).join(r.pageUrl), r.details].filter(Boolean).join("\n") : pending.text;
+            const withPage = r?.pageUrl ? pending.text.split(sourceUrl).join(r.pageUrl) : pending.text;
+            const shared = [withPage, r?.details].filter(Boolean).join("\n");
             const all = r?.reading ? composeShareText(shared, r.reading) : shared;
             if (r?.reading) setProblems(r.reading.problems);
             setComposed(all);
             setPhase("sending");
-            send.mutate(all);
+            send.mutate({ text: all, notes: r?.notes ? `phone reader: ${r.notes}` : undefined });
           });
         return;
       }

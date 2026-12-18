@@ -436,6 +436,10 @@ components:
       properties:
         sourceUrl: { type: [string, 'null'], format: uri, maxLength: 2048 }
         sharedText: { type: [string, 'null'], maxLength: 10000 }
+        readNotes:
+          type: [string, 'null']
+          maxLength: 2000
+          description: What happened when the phone tried to read the link (steps and sizes only, none of the post's content), kept to trace failed reads.
         platform: { type: string, enum: [instagram, tiktok, youtube, other] }
         locale: { type: string, default: en }
         mediaAssetIds:

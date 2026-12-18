@@ -26,6 +26,12 @@ export function supabaseShares(url: string, publishableKey: string, accessToken:
         }),
       })) as { kind: "created" | "reused" | "conflict"; id?: string };
       if (result.kind === "conflict") return { kind: "conflict" };
+      // The phone's read notes are only for tracing; a failure to keep them never fails the share.
+      if (s.readNotes && result.id)
+        await request("rpc/note_share_read", {
+          method: "POST",
+          body: JSON.stringify({ p_analysis: result.id, p_notes: s.readNotes }),
+        }).catch(() => undefined);
       return {
         kind: result.kind,
         analysis: { analysisId: result.id!, status: "received", reusedExistingJob: result.kind === "reused" },

@@ -25,10 +25,13 @@ export const EXAMPLES = [
 export function useSendShare(onDone?: () => void, { replace = false }: { replace?: boolean } = {}) {
   const attempt = useRef<{ value: string; key: string } | null>(null);
   return useMutation({
-    mutationFn: (raw: string) => {
+    // notes: what the phone saw while reading a link, kept with the share to trace failed reads.
+    mutationFn: (sent: string | { text: string; notes?: string }) => {
+      const raw = typeof sent === "string" ? sent : sent.text;
+      const notes = typeof sent === "string" ? undefined : sent.notes || undefined;
       if (attempt.current?.value !== raw) attempt.current = { value: raw, key: randomUUID() };
       const key = attempt.current.key;
-      return addLinkDetails(parseShared(raw)).then((input) => createShare(input, key));
+      return addLinkDetails({ ...parseShared(raw), notes }).then((input) => createShare(input, key));
     },
     onSuccess: (id) => {
       onDone?.();

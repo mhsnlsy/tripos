@@ -176,62 +176,88 @@ class MediaReaderModule : Module() {
     }
 
     AsyncFunction("fetchTikTok") { link: String ->
+      // What happened at each step, without any of the post's content, so a failed read can be traced.
+      val notes = mutableListOf<String>()
       val cookies = linkedMapOf<String, String>()
-      // 1. Follow the share link (vt.tiktok.com/…) to the video's page, staying on TikTok.
-      var url = link
-      var html: String? = null
-      for (hop in 0 until 6) {
-        val conn = open(url, cookies, "text/html")
-        try {
-          val status = conn.responseCode
-          keepCookies(conn, cookies)
-          if (status in 300..399) {
-            url = URL(URL(url), conn.getHeaderField("Location") ?: break).toString()
-            if (!isTikTokHost(url)) throw CodedException("NOT_TIKTOK", "The link left TikTok", null)
-            continue
-          }
-          if (status != 200) throw CodedException("PAGE_STATUS", "TikTok answered $status", null)
-          html = readLimited(conn, 4L * 1024 * 1024)
-        } finally { conn.disconnect() }
-        break
-      }
-      val page = html ?: throw CodedException("NO_PAGE", "Couldn't reach the video's page", null)
-      // 2. The page carries the video's details as JSON.
-      val json = Regex("""<script[^>]*id="__UNIVERSAL_DATA_FOR_REHYDRATION__"[^>]*>(.*?)</script>""", RegexOption.DOT_MATCHES_ALL)
-        .find(page)?.groupValues?.get(1) ?: throw CodedException("NO_DATA", "The page had no video details", null)
-      val item = JSONObject(json).optJSONObject("__DEFAULT_SCOPE__")?.optJSONObject("webapp.video-detail")
-        ?.optJSONObject("itemInfo")?.optJSONObject("itemStruct") ?: throw CodedException("NO_ITEM", "The page had no video", null)
-      val caption = item.optString("desc", "")
-      val author = item.optJSONObject("author")?.optString("uniqueId", "") ?: ""
-      val video = item.optJSONObject("video")
-      val src = listOf("playAddr", "downloadAddr").map { video?.optString(it, "") ?: "" }.firstOrNull { it.startsWith("https://") }
-        ?: throw CodedException("NO_VIDEO", "The page gave no video address", null)
-      if (!isTikTokHost(src)) throw CodedException("NOT_TIKTOK", "The video is hosted outside TikTok", null)
-      // 3. Download it into TripOS's own cache, like a shared file.
-      val out = File(dir, "${UUID.randomUUID()}.mp4")
-      val conn = open(src, cookies, "video/*,*/*")
-      conn.setRequestProperty("Referer", "https://www.tiktok.com/")
-      try {
-        if (conn.responseCode != 200) throw CodedException("VIDEO_STATUS", "TikTok answered ${conn.responseCode} for the video", null)
-        var size = 0L
-        conn.inputStream.use { input ->
-          out.outputStream().use { dst ->
-            val buf = ByteArray(256 * 1024)
-            while (true) {
-              val n = input.read(buf)
-              if (n < 0) break
-              size += n
-              if (size > MAX_LINKED_VIDEO) throw CodedException("TOO_LARGE", "The video is over 150 MB", null)
-              dst.write(buf, 0, n)
-            }
-          }
+      var pageUrl = link.substringBefore("?")
+      var found: TikTokItem? = null
+      // 1. The video's page, first as a phone browser sees it, then as a computer browser does
+      //    (TikTok gives the two different pages), then TikTok's own public embed of the video.
+      val attempts = listOf("phone" to MOBILE_UA, "computer" to DESKTOP_UA, "embed" to DESKTOP_UA)
+      for ((name, ua) in attempts) {
+        val videoId = Regex("""/video/(\d+)""").find(pageUrl)?.groupValues?.get(1)
+        if (name == "embed" && videoId == null) { notes += "embed: no video number"; continue }
+        val start = if (name == "embed") "https://www.tiktok.com/embed/v2/$videoId"
+          else if (Regex("""/@[^/]+/(video|photo)/\d+""").containsMatchIn(pageUrl)) pageUrl else link
+        val page = try {
+          loadTikTokPage(start, cookies, ua)
+        } catch (e: CodedException) {
+          notes += "$name: ${e.code}"
+          null
+        } catch (e: Exception) {
+          notes += "$name: ${e.javaClass.simpleName}"
+          null
+        } ?: continue
+        if (name != "embed") pageUrl = page.first.substringBefore("?")
+        val item = findTikTokItem(page.second)
+        notes += "$name: ${page.second.length / 1024}KB, " + when {
+          item == null -> "no details"
+          item.video == null -> "caption ${item.caption.length} chars, no video address"
+          else -> "caption ${item.caption.length} chars, video address"
         }
-        Log.i(TAG, "TikTok video downloaded: $size bytes")
-      } catch (e: Exception) {
-        out.delete()
-        throw e
-      } finally { conn.disconnect() }
-      mapOf("path" to out.absolutePath, "caption" to caption, "author" to author, "pageUrl" to url.substringBefore("?"))
+        if (item != null && (found == null || (found.video == null && item.video != null) || found.caption.isBlank())) {
+          found = TikTokItem(
+            caption = item.caption.ifBlank { found?.caption ?: "" },
+            author = item.author.ifBlank { found?.author ?: "" },
+            video = item.video ?: found?.video,
+          )
+        }
+        if (found?.video != null && found.caption.isNotBlank()) break
+      }
+      val item = found
+      // 2. Download the video into TripOS's own cache, like a shared file. A caption alone still helps.
+      var path: String? = null
+      val src = item?.video
+      if (src != null && isTikTokHost(src)) {
+        val out = File(dir, "${UUID.randomUUID()}.mp4")
+        try {
+          val conn = open(src, cookies, "video/*,*/*", DESKTOP_UA)
+          conn.setRequestProperty("Referer", "https://www.tiktok.com/")
+          try {
+            val status = conn.responseCode
+            if (status != 200) throw CodedException("VIDEO_STATUS", "TikTok answered $status for the video", null)
+            var size = 0L
+            conn.inputStream.use { input ->
+              out.outputStream().use { dst ->
+                val buf = ByteArray(256 * 1024)
+                while (true) {
+                  val n = input.read(buf)
+                  if (n < 0) break
+                  size += n
+                  if (size > MAX_LINKED_VIDEO) throw CodedException("TOO_LARGE", "The video is over 150 MB", null)
+                  dst.write(buf, 0, n)
+                }
+              }
+            }
+            if (size < 10_000) throw CodedException("VIDEO_EMPTY", "TikTok sent no video", null)
+            notes += "video: ${size / 1024}KB"
+            path = out.absolutePath
+          } finally { conn.disconnect() }
+        } catch (e: Exception) {
+          out.delete()
+          notes += "video: ${(e as? CodedException)?.code ?: e.javaClass.simpleName}"
+        }
+      } else if (src != null) {
+        notes += "video: address outside TikTok"
+      }
+      Log.i(TAG, "TikTok read: ${notes.joinToString("; ")}")
+      mapOf(
+        "path" to path,
+        "caption" to (item?.caption ?: ""),
+        "author" to (item?.author ?: ""),
+        "pageUrl" to pageUrl,
+        "notes" to notes.joinToString("; "),
+      )
     }
 
     AsyncFunction("forget") { path: String ->
@@ -316,17 +342,85 @@ class MediaReaderModule : Module() {
     url.protocol == "https" && Regex("""(^|\.)(tiktok\.com|tiktokcdn\.com|tiktokcdn-us\.com|tiktokv\.com)$""").containsMatchIn(url.host.lowercase())
   } catch (e: Exception) { false }
 
-  private fun open(u: String, cookies: Map<String, String>, accept: String): HttpURLConnection {
+  private fun open(u: String, cookies: Map<String, String>, accept: String, ua: String = MOBILE_UA): HttpURLConnection {
     if (!isTikTokHost(u)) throw CodedException("NOT_TIKTOK", "Only TikTok addresses are opened", null)
     return (URL(u).openConnection() as HttpURLConnection).apply {
       instanceFollowRedirects = false
       connectTimeout = 15_000
       readTimeout = 30_000
-      setRequestProperty("User-Agent", MOBILE_UA)
+      setRequestProperty("User-Agent", ua)
       setRequestProperty("Accept", accept)
       setRequestProperty("Accept-Language", "en-US,en;q=0.9")
       if (cookies.isNotEmpty()) setRequestProperty("Cookie", cookies.entries.joinToString("; ") { "${it.key}=${it.value}" })
     }
+  }
+
+  private class TikTokItem(val caption: String, val author: String, val video: String?)
+
+  /** Follows a TikTok link to its page, staying on TikTok. Returns the page's address and its HTML. */
+  private fun loadTikTokPage(link: String, cookies: MutableMap<String, String>, ua: String): Pair<String, String> {
+    var url = link
+    for (hop in 0 until 6) {
+      val conn = open(url, cookies, "text/html,application/xhtml+xml", ua)
+      try {
+        val status = conn.responseCode
+        keepCookies(conn, cookies)
+        if (status in 300..399) {
+          url = URL(URL(url), conn.getHeaderField("Location") ?: throw CodedException("NO_LOCATION", "Redirect without an address", null)).toString()
+          if (!isTikTokHost(url)) throw CodedException("NOT_TIKTOK", "The link left TikTok", null)
+          continue
+        }
+        if (status != 200) throw CodedException("PAGE_$status", "TikTok answered $status", null)
+        return url to readLimited(conn, 4L * 1024 * 1024)
+      } finally { conn.disconnect() }
+    }
+    throw CodedException("TOO_MANY_REDIRECTS", "The link kept redirecting", null)
+  }
+
+  /** The caption, author and video address a TikTok page carries, from whichever of its known forms is there. */
+  private fun findTikTokItem(html: String): TikTokItem? {
+    fun script(id: String) = Regex("""<script[^>]*id="$id"[^>]*>(.*?)</script>""", RegexOption.DOT_MATCHES_ALL).find(html)?.groupValues?.get(1)
+    fun fromStruct(o: JSONObject?): TikTokItem? {
+      if (o == null) return null
+      val video = o.optJSONObject("video")
+      val addr = listOfNotNull(
+        video?.optString("playAddr"), video?.optString("downloadAddr"),
+        video?.optJSONObject("playAddrStruct")?.optJSONArray("UrlList")?.optString(0),
+        video?.optJSONArray("bitrateInfo")?.optJSONObject(0)?.optJSONObject("PlayAddr")?.optJSONArray("UrlList")?.optString(0),
+      ).firstOrNull { it.startsWith("https://") }
+      val author = o.optJSONObject("author")?.optString("uniqueId", "") ?: o.optString("author", "")
+      return TikTokItem(o.optString("desc", ""), author, addr)
+    }
+    // The page's data in TikTok's current form, then its older one.
+    try {
+      script("__UNIVERSAL_DATA_FOR_REHYDRATION__")?.let { json ->
+        val item = JSONObject(json).optJSONObject("__DEFAULT_SCOPE__")?.optJSONObject("webapp.video-detail")
+          ?.optJSONObject("itemInfo")?.optJSONObject("itemStruct")
+        fromStruct(item)?.let { return it }
+      }
+    } catch (_: Exception) {}
+    try {
+      script("SIGI_STATE")?.let { json ->
+        val items = JSONObject(json).optJSONObject("ItemModule")
+        val key = items?.keys()?.asSequence()?.firstOrNull()
+        if (key != null) fromStruct(items.optJSONObject(key))?.let { return it }
+      }
+    } catch (_: Exception) {}
+    // Any other page TikTok gives (the embed, a new layout): look for the same fields in its text.
+    fun field(name: String) = Regex(""""$name"\s*:\s*"((?:[^"\\]|\\.)*)"""").find(html)?.groupValues?.get(1)?.let { raw ->
+      try { JSONObject("{\"v\":\"$raw\"}").getString("v") } catch (_: Exception) { null }
+    }
+    val desc = field("desc")
+    val video = (field("playAddr") ?: field("downloadAddr"))?.takeIf { it.startsWith("https://") }
+    val author = field("uniqueId") ?: ""
+    // Last, the page's description, which usually quotes the caption.
+    val meta = Regex("""<meta[^>]+(?:property|name)="(?:og:description|description)"[^>]+content="([^"]*)"""").find(html)?.groupValues?.get(1)
+      ?.replace("&quot;", "\"")?.replace("&#39;", "'")?.replace("&amp;", "&")?.trim()
+      ?.takeUnless { it.isBlank() || Regex("""^(TikTok\s*-\s*)?Make Your Day""", RegexOption.IGNORE_CASE).containsMatchIn(it) }
+      ?.let { Regex(""":\s*["\u201c](.+?)["\u201d]\.?(\s|$)""", RegexOption.DOT_MATCHES_ALL).find(it)?.groupValues?.get(1) ?: it }
+    val caption = desc?.takeIf { it.isNotBlank() } ?: meta ?: ""
+    if (caption.isBlank() && video == null) return null
+    return TikTokItem(caption, author, video)
   }
 
   private fun keepCookies(conn: HttpURLConnection, cookies: MutableMap<String, String>) {
@@ -354,6 +448,7 @@ class MediaReaderModule : Module() {
     private const val TAG = "MediaReader"
     private const val MAX_COPY = 500L * 1024 * 1024
     private const val MAX_LINKED_VIDEO = 150L * 1024 * 1024
+    private const val DESKTOP_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
     private const val MOBILE_UA = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
     private const val MAX_AUDIO_US = 300L * 1_000_000
   }
