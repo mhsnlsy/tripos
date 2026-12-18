@@ -48,7 +48,7 @@ export default function Incoming() {
       if (sourceUrl && canReadMedia && detectPlatform(sourceUrl) === "tiktok") {
         setVideoLink(true);
         void readTikTokLink(sourceUrl, setPhase)
-          .catch(() => null)
+          .catch((e: unknown) => ({ pageUrl: null, details: "", reading: null, notes: `reader threw: ${e instanceof Error ? e.message.slice(0, 120) : "unknown"}` }))
           .then((r) => {
             const withPage = r?.pageUrl ? pending.text.split(sourceUrl).join(r.pageUrl) : pending.text;
             const shared = [withPage, r?.details].filter(Boolean).join("\n");
@@ -56,13 +56,14 @@ export default function Incoming() {
             if (r?.reading) setProblems(r.reading.problems);
             setComposed(all);
             setPhase("sending");
-            send.mutate({ text: all, notes: r?.notes ? `phone reader: ${r.notes}` : undefined });
+            send.mutate({ text: all, notes: `phone reader: ${r?.notes || "no answer"}` });
           });
         return;
       }
       setComposed(pending.text);
       setPhase("sending");
-      send.mutate(pending.text);
+      // Says why the phone didn't open the post itself, without any of its content.
+      send.mutate({ text: pending.text, notes: `share menu: ${sourceUrl ? detectPlatform(sourceUrl) : "no link"}${canReadMedia ? "" : ", no phone reader"}` });
       return;
     }
     readMedia(pending.file, setPhase)

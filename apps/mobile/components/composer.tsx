@@ -48,7 +48,18 @@ export function Composer({ examples, autoFocus }: { examples?: boolean; autoFocu
   const [value, setValue] = useState("");
   const send = useSendShare(() => setValue(""));
   const kind = detectPlatform(value);
-  const submit = () => { if (value.trim() && !send.isPending) send.mutate(value.trim()); };
+  const submit = () => {
+    const text = value.trim();
+    if (!text || send.isPending) return;
+    // A pasted TikTok link is read like one from the Share menu: the phone opens the video too (see app/incoming.tsx).
+    if (canReadMedia && kind === "tiktok") {
+      savePendingShare(text);
+      setValue("");
+      router.push("/incoming");
+      return;
+    }
+    send.mutate(text);
+  };
   const paste = async () => { const t = await Clipboard.getStringAsync().catch(() => ""); if (t) setValue(t); };
   const [picking, setPicking] = useState(false);
   const [pickError, setPickError] = useState<unknown>(null);
