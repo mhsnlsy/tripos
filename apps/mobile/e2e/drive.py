@@ -148,7 +148,7 @@ def main():
     tap(desc="Save note"); time.sleep(1); shot("place"); swipe(up=True); find(text="Pistachio baklava"); find(text="Your note")
     find(text="Found in")
     assert len([r for r in requests("PATCH", None) if r["path"].startswith("/v1/places/")]) == 1, "place note was not saved"
-    time.sleep(1); tap(desc="Back"); gone(text="Your note"); find(text="Karaköy Güllüoğlu")
+    swipe(up=False); swipe(up=False); time.sleep(1); tap(desc="Back"); gone(text="Your note"); find(text="Karaköy Güllüoğlu")
     tap(desc="Share collection"); find(text="Anyone with the link can view"); tap(desc="Link sharing")
     link = find(text="/s/e2eShareToken", contains=True).get("text"); shot("share-link")
     tap(desc="Close"); time.sleep(1)
