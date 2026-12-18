@@ -17,8 +17,11 @@ interface MediaReaderModule {
   readVideo(path: string): Promise<VideoReading>;
   readImage(path: string): Promise<string>;
   postFile(path: string, url: string, contentType: string, headers: Record<string, string>): Promise<{ status: number; body: string }>;
-  /** Opens a TikTok link's public page on the phone and downloads the video into TripOS's cache. */
-  fetchTikTok(link: string): Promise<{ path: string; caption: string; author: string; pageUrl: string }>;
+  /**
+   * Opens a TikTok link's public page on the phone and downloads the video into TripOS's cache.
+   * path is null when only the caption could be read; notes says what happened at each step.
+   */
+  fetchTikTok(link: string): Promise<{ path: string | null; caption: string; author: string; pageUrl: string; notes?: string }>;
   forget(path: string): Promise<boolean>;
 }
 

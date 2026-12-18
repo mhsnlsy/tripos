@@ -62,20 +62,26 @@ export function composeShareText(shared: string, r: Pick<MediaReading, "spoken" 
 
 /**
  * For a shared TikTok link: opens the video on the phone and reads it like a shared file.
- * Returns null whenever that isn't possible (no reader, TikTok refused, no video); the share
- * then goes on as a plain link, so it never fails because of this.
+ * When the video can't be had, the caption alone still comes back. Returns null only when
+ * nothing could be read; the share then goes on as a plain link, so it never fails because of this.
+ * notes says what happened, without any of the post's content, so a failed read can be traced.
  */
 export async function readTikTokLink(link: string, onStep: (s: MediaStep) => void) {
   if (!mediaReader) return null;
   onStep("opening");
-  const got = await mediaReader.fetchTikTok(link).catch(() => null);
-  if (!got) return null;
-  const reading = await readMedia({ path: got.path, mime: "video/mp4" }, onStep).catch(() => null);
+  let failure = "";
+  const got = await mediaReader.fetchTikTok(link).catch((e: unknown) => {
+    failure = `reader failed: ${e instanceof Error ? e.message.slice(0, 120) : "unknown"}`;
+    return null;
+  });
+  if (!got) return { pageUrl: null, details: "", reading: null, notes: failure };
+  const reading = got.path ? await readMedia({ path: got.path, mime: "video/mp4" }, onStep).catch(() => null) : null;
   const caption = got.caption.trim();
   const author = got.author.trim();
   return {
-    pageUrl: got.pageUrl,
+    pageUrl: got.pageUrl || null,
     details: [caption && `Caption: ${caption}`, author && `By: @${author}`].filter(Boolean).join("\n"),
     reading,
+    notes: [got.notes, got.path && !reading ? "video read failed" : ""].filter(Boolean).join("; "),
   };
 }

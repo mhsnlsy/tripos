@@ -389,6 +389,8 @@ export interface components {
             /** Format: uri */
             sourceUrl?: string | null;
             sharedText?: string | null;
+            /** @description What happened when the phone tried to read the link (steps and sizes only, none of the post's content), kept to trace failed reads. */
+            readNotes?: string | null;
             /** @enum {string} */
             platform?: "instagram" | "tiktok" | "youtube" | "other";
             /** @default en */

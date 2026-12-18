@@ -68,6 +68,7 @@ export function createApp(
       sourceUrl,
       normalizedUrl,
       sharedText,
+      readNotes: parsed.data.readNotes?.trim().slice(0, 2000) || null,
       platform: sourceUrl ? detectPlatform(sourceUrl) : (parsed.data.platform ?? "other"),
       sourceHash: await sourceHash(normalizedUrl, sharedText),
     });

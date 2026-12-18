@@ -23,6 +23,7 @@ export function supabaseShares(url: string, publishableKey: string, accessToken:
           p_source_url: s.sourceUrl,
           p_normalized_url: s.normalizedUrl,
           p_shared_text: s.sharedText,
+          p_read_notes: s.readNotes ?? null,
         }),
       })) as { kind: "created" | "reused" | "conflict"; id?: string };
       if (result.kind === "conflict") return { kind: "conflict" };
