@@ -1,12 +1,13 @@
-import { Image, View } from "react-native";
+import { useState } from "react";
+import { Image, Pressable, ScrollView, View } from "react-native";
 import { router } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { radius } from "@tripos/design-system";
+import { radius, space } from "@tripos/design-system";
 import { Composer } from "../../components/composer";
 import { PlaceMap } from "../../components/place-map";
 import {
-  Button, Card, CategoryIcon, DateBox, EmptyState, ErrorNote, IconTile, List, LoadingState, Pill, Row, Screen, SectionHead, T, usePalette, type PillTone,
+  Button, Card, CategoryIcon, DateBox, EmptyState, ErrorNote, IconTile, List, LoadingState, Pill, Row, Screen, SectionHead, T, usePalette, type IconName, type PillTone,
 } from "../../components/ui";
 import { api, type Analysis, type Collection, type HomeData, type Trip } from "../../lib/api";
 import { dateParts, dateRange, platformName, plural, timeAgo, tripTiming } from "../../lib/format";
@@ -63,10 +64,34 @@ const statusPill: Record<Analysis["status"], [string, PillTone]> = {
 };
 const hello = () => { const h = new Date().getHours(); return h < 5 ? "Good night" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"; };
 
-function Thumb({ uri }: { uri: string | null }) {
+const FIND_W = 168;
+const platformIcon: Record<string, IconName> = { tiktok: "music", instagram: "instagram", youtube: "youtube", web: "globe" };
+
+/** A recent share as a card: the post's cover picture, its title, and where the analysis stands. */
+function FindCard({ a }: { a: HomeData["analyses"][number] }) {
   const c = usePalette();
-  if (uri) return <Image source={{ uri }} style={{ width: 40, height: 40, borderRadius: radius.md, backgroundColor: c.surfaceMuted }} />;
-  return <View style={{ width: 40, height: 40, borderRadius: radius.md, backgroundColor: c.surfaceMuted, alignItems: "center", justifyContent: "center" }}><Feather name="link-2" size={16} color={c.textMuted} /></View>;
+  const [broken, setBroken] = useState(false);
+  const [label, tone] = statusPill[a.status] ?? ["", "plain"];
+  const done = a.status === "completed" || a.status === "partial";
+  const title = a.title || a.url?.replace(/^https?:\/\/(www\.)?/, "") || "Shared text";
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={title} onPress={() => router.push(`/analysis/${a.id}`)}
+      style={({ pressed }) => ({ width: FIND_W, borderRadius: radius.lg, backgroundColor: c.surface, borderWidth: 1, borderColor: c.border, overflow: "hidden",
+        transform: [{ scale: pressed ? 0.97 : 1 }] })}>
+      <View style={{ height: 200, backgroundColor: c.surfaceMuted, alignItems: "center", justifyContent: "center" }}>
+        {a.image && !broken
+          ? <Image source={{ uri: a.image }} onError={() => setBroken(true)} resizeMode="cover" style={{ position: "absolute", inset: 0 }} />
+          : <Feather name={platformIcon[a.platform] ?? "link-2"} size={26} color={c.textFaint} />}
+        <View style={{ position: "absolute", left: 8, top: 8 }}>
+          {done ? <Pill label={plural(a.placeCount, "place")} tone="accent" /> : <Pill label={label} tone={tone} />}
+        </View>
+      </View>
+      <View style={{ padding: 10, gap: 2 }}>
+        <T size="label" weight="medium" lines={2} style={{ minHeight: 36 }}>{title}</T>
+        <T size="caption" tone="muted" lines={1}>{`${a.platform !== "other" ? `${platformName[a.platform] ?? a.platform} · ` : ""}${timeAgo(a.requestedAt)}`}</T>
+      </View>
+    </Pressable>
+  );
 }
 
 function Dashboard() {
@@ -89,19 +114,10 @@ function Dashboard() {
           <EmptyState icon="check" title="Nothing here yet" body="Paste a link above, pick an example, or tap Share in another app and choose TripOS. Whatever you send shows up here." />
         )}
         {!!analyses.length && (
-          <List>
-            {analyses.map((a, i) => {
-              const [label, tone] = statusPill[a.status] ?? ["", "plain"];
-              const done = a.status === "completed" || a.status === "partial";
-              return (
-                <Row key={a.id} last={i === analyses.length - 1} onPress={() => router.push(`/analysis/${a.id}`)}
-                  title={a.title || a.url?.replace(/^https?:\/\/(www\.)?/, "") || "Shared text"}
-                  detail={`${a.platform !== "other" ? `${platformName[a.platform] ?? a.platform} · ` : ""}${timeAgo(a.requestedAt)}`}
-                  leading={<Thumb uri={a.image} />}
-                  trailing={done ? <Pill label={plural(a.placeCount, "place")} /> : <Pill label={label} tone={tone} />} />
-              );
-            })}
-          </List>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -space.lg }}
+            contentContainerStyle={{ paddingHorizontal: space.lg, gap: 10 }} decelerationRate="fast" snapToInterval={FIND_W + 10}>
+            {analyses.map((a) => <FindCard key={a.id} a={a} />)}
+          </ScrollView>
         )}
       </View>
       <View style={{ gap: 10 }}>

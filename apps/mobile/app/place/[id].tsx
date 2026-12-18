@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Image, Linking, View } from "react-native";
+import { Image, Linking, Pressable, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -41,6 +41,35 @@ function SourceCard({ s }: { s: PlaceSource }) {
   );
 }
 
+/** The cover picture of the post the place was found in; hidden when the picture no longer loads. */
+function Cover({ uri, label }: { uri: string; label: string }) {
+  const c = usePalette();
+  const [broken, setBroken] = useState(false);
+  if (broken) return null;
+  return (
+    <View style={{ height: 240, borderRadius: radius.lg, overflow: "hidden", backgroundColor: c.surfaceMuted }}>
+      <Image source={{ uri }} onError={() => setBroken(true)} resizeMode="cover" style={{ width: "100%", height: "100%" }} accessibilityLabel={`Picture from the ${label} post`} />
+      <View style={{ position: "absolute", left: 10, bottom: 10, flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 9, paddingVertical: 4, borderRadius: radius.full, backgroundColor: "rgba(0,0,0,0.55)" }}>
+        <Feather name="play-circle" size={12} color="#FFFFFF" />
+        <T size="caption" weight="medium" style={{ color: "#FFFFFF" }}>From {label}</T>
+      </View>
+    </View>
+  );
+}
+
+/** A square-ish button with an icon over its label, for the main things to do with a place. */
+function ActionTile({ icon, label, onPress }: { icon: "navigation" | "globe" | "edit-3"; label: string; onPress: () => void }) {
+  const c = usePalette();
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
+      style={({ pressed }) => ({ flex: 1, alignItems: "center", gap: 6, paddingVertical: 12, borderRadius: radius.lg, borderWidth: 1, borderColor: c.border,
+        backgroundColor: pressed ? c.surfaceMuted : c.surface, transform: [{ scale: pressed ? 0.97 : 1 }] })}>
+      <Feather name={icon} size={18} color={c.accent} />
+      <T size="label" weight="medium">{label}</T>
+    </Pressable>
+  );
+}
+
 function PlaceView({ id }: { id: string }) {
   const pal = usePalette();
   const qc = useQueryClient();
@@ -56,26 +85,29 @@ function PlaceView({ id }: { id: string }) {
   const p = q.data;
   const where = [p.city, p.country].filter(Boolean).join(", ");
   const edit = () => { save.reset(); setText(p.note ?? ""); setEditing(true); };
+  const cover = p.sources.find((s) => s.image)?.image ?? null;
   return (
     <Screen back title={p.name} meta={[categoryLabel[p.category] ?? "Place", where].filter(Boolean).join(" · ")}
       onRefresh={() => void q.refetch()} refreshing={q.isRefetching}>
-      {p.latitude !== null && <PlaceMap places={[p]} height={200} focus={p.id} />}
+      {cover && <Cover uri={cover} label={platformName[p.sources[0]!.platform] ?? "Post"} />}
       {!!p.address && (
         <View style={{ flexDirection: "row", gap: 6 }}>
           <Feather name="map-pin" size={14} color={pal.textMuted} style={{ marginTop: 3 }} />
           <T tone="muted" selectable style={{ flex: 1 }}>{p.address}</T>
         </View>
       )}
-      <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
-        <Button label="Google Maps" icon="external-link" size="sm" variant="secondary" onPress={() => { void Linking.openURL(mapsPlaceUrl(p)); }} />
-        {!!p.website && <Button label="Website" icon="globe" size="sm" variant="secondary" onPress={() => openWeb(p.website)} />}
+      <View style={{ flexDirection: "row", gap: 8 }}>
+        <ActionTile icon="navigation" label="Directions" onPress={() => { void Linking.openURL(mapsPlaceUrl(p)); }} />
+        {!!p.website && <ActionTile icon="globe" label="Website" onPress={() => openWeb(p.website)} />}
+        <ActionTile icon="edit-3" label={p.note ? "Edit note" : "Add note"} onPress={edit} />
       </View>
+      {p.latitude !== null && <PlaceMap places={[p]} height={cover ? 160 : 220} focus={p.id} />}
 
-      <SectionHead title="Your note" action={p.note ? "Edit" : undefined} onAction={p.note ? edit : undefined} />
-      {p.note ? (
-        <Card onPress={edit} accessibilityLabel="Edit note"><T selectable>{p.note}</T></Card>
-      ) : (
-        <Button label="Add a note" icon="file-text" variant="ghost" onPress={edit} />
+      {!!p.note && (
+        <>
+          <SectionHead title="Your note" action="Edit" onAction={edit} />
+          <Card onPress={edit} accessibilityLabel="Edit note"><T selectable>{p.note}</T></Card>
+        </>
       )}
 
       {!!p.sources.length && (

@@ -1,0 +1,146 @@
+import { useMemo, useRef, useState } from "react";
+import { FlatList, Pressable, ScrollView, SectionList, View, useWindowDimensions, type ViewToken } from "react-native";
+import { router } from "expo-router";
+import { Feather } from "@expo/vector-icons";
+import { useQuery } from "@tanstack/react-query";
+import { radius, space } from "@tripos/design-system";
+import { PlaceMap } from "../../components/place-map";
+import { Button, CategoryIcon, Chip, EmptyState, ErrorNote, LoadingState, Screen, Segmented, SignedIn, T, TextField, usePalette } from "../../components/ui";
+import { api, type Place } from "../../lib/api";
+import { categoryLabel, plural } from "../../lib/format";
+
+const where = (p: Place) => [p.city, p.country].filter(Boolean).join(", ") || p.address || "";
+
+/** One place in the strip over the map: tap opens it, swiping to it shows it on the map. */
+function PlaceCard({ p, width, focused }: { p: Place; width: number; focused: boolean }) {
+  const c = usePalette();
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={`Open ${p.name}`} onPress={() => router.push(`/place/${p.id}`)}
+      style={({ pressed }) => ({
+        width, flexDirection: "row", alignItems: "center", gap: 12, padding: 12, borderRadius: radius.lg,
+        backgroundColor: c.surface, borderWidth: 1, borderColor: focused ? c.accent : c.border,
+        shadowColor: "#000", shadowOpacity: 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 4,
+        transform: [{ scale: pressed ? 0.98 : 1 }],
+      })}>
+      <CategoryIcon category={p.category} large />
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <T weight="semibold" lines={1}>{p.name}</T>
+        <T size="label" tone="muted" lines={1}>{[categoryLabel[p.category] ?? "Place", where(p)].filter(Boolean).join(" · ")}</T>
+      </View>
+      <Feather name="chevron-right" size={18} color={c.textFaint} />
+    </Pressable>
+  );
+}
+
+function PlacesView() {
+  const c = usePalette();
+  const { width } = useWindowDimensions();
+  const q = useQuery({ queryKey: ["places"], queryFn: () => api<{ items: Place[] }>("/places") });
+  const [mode, setMode] = useState<"map" | "list">("map");
+  const [text, setText] = useState("");
+  const [cat, setCat] = useState<string | null>(null);
+  const [focus, setFocus] = useState<string | null>(null);
+  const strip = useRef<FlatList<Place>>(null);
+  const items = useMemo(() => q.data?.items ?? [], [q.data]);
+  const cats = useMemo(() => {
+    const n = new Map<string, number>();
+    for (const p of items) n.set(p.category, (n.get(p.category) ?? 0) + 1);
+    return [...n.entries()].sort((a, b) => b[1] - a[1]).map(([k]) => k);
+  }, [items]);
+  const needle = text.trim().toLocaleLowerCase();
+  const shown = useMemo(() => items.filter((p) => (!cat || p.category === cat)
+    && (!needle || [p.name, p.city, p.address, p.country].some((v) => v?.toLocaleLowerCase().includes(needle)))), [items, cat, needle]);
+  // The list groups places by city, biggest first, so the library reads like the trips it came from.
+  const sections = useMemo(() => {
+    const g = new Map<string, Place[]>();
+    for (const p of shown) { const k = p.city || p.country || "Other places"; g.set(k, [...(g.get(k) ?? []), p]); }
+    return [...g.entries()].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0])).map(([title, data]) => ({ title, data }));
+  }, [shown]);
+  const cardWidth = Math.min(width - space.lg * 2 - 28, 360);
+  const step = cardWidth + space.sm;
+  const onViewable = useRef(({ viewableItems }: { viewableItems: ViewToken<Place>[] }) => {
+    const first = viewableItems.find((v) => v.isViewable)?.item;
+    if (first) setFocus(first.id);
+  }).current;
+  const pick = (id: string) => {
+    setFocus(id);
+    const i = shown.findIndex((p) => p.id === id);
+    if (i >= 0) strip.current?.scrollToOffset({ offset: i * step, animated: true });
+  };
+
+  if (q.isPending) return <Screen title="Places"><LoadingState /></Screen>;
+  if (q.error) return <Screen title="Places"><ErrorNote error={q.error} /></Screen>;
+  if (!items.length) return (
+    <Screen title="Places">
+      <EmptyState icon="map-pin" title="Your places land here" body="Share a post or paste a link, confirm the places, and they show up here on a map and in a list.">
+        <Button label="Find places" onPress={() => router.push("/")} />
+      </EmptyState>
+    </Screen>
+  );
+
+  const filters = (
+    <View style={{ gap: space.sm, paddingHorizontal: space.lg }}>
+      <TextField value={text} onChangeText={setText} placeholder="Search your places" accessibilityLabel="Filter places" returnKeyType="search" />
+      {cats.length > 1 && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 6 }}>
+          <Chip label="All" selected={!cat} onPress={() => setCat(null)} />
+          {cats.map((k) => <Chip key={k} label={categoryLabel[k] ?? "Place"} selected={cat === k} onPress={() => setCat(cat === k ? null : k)} />)}
+        </ScrollView>
+      )}
+    </View>
+  );
+
+  return (
+    <Screen title="Places" pad={false} scroll={false}
+      meta={shown.length === items.length ? plural(items.length, "place") : `${shown.length} of ${items.length}`}
+      actions={<View style={{ width: 150 }}><Segmented value={mode} onChange={setMode} options={[["map", "Map"], ["list", "List"]]} /></View>}>
+      {filters}
+      {mode === "map" ? (
+        <View style={{ flex: 1, marginTop: space.md }}>
+          <PlaceMap places={shown} focus={focus} onSelect={pick} height="100%" style={{ borderRadius: 0, borderWidth: 0, borderTopWidth: 1 }} />
+          {!!shown.length && (
+            <FlatList ref={strip} data={shown} keyExtractor={(p) => p.id} horizontal showsHorizontalScrollIndicator={false}
+              style={{ position: "absolute", left: 0, right: 0, bottom: space.md }}
+              contentContainerStyle={{ paddingHorizontal: space.lg, gap: space.sm }}
+              snapToInterval={step} decelerationRate="fast" getItemLayout={(_d, i) => ({ length: step, offset: step * i, index: i })}
+              onViewableItemsChanged={onViewable} viewabilityConfig={{ itemVisiblePercentThreshold: 60 }}
+              renderItem={({ item }) => <PlaceCard p={item} width={cardWidth} focused={focus === item.id} />} />
+          )}
+          {!shown.length && (
+            <View pointerEvents="none" style={{ position: "absolute", left: space.lg, right: space.lg, bottom: space.lg, padding: 12, borderRadius: radius.md, backgroundColor: c.surface }}>
+              <T tone="muted" style={{ textAlign: "center" }}>No saved place matches.</T>
+            </View>
+          )}
+        </View>
+      ) : (
+        <SectionList sections={sections} keyExtractor={(p) => p.id} stickySectionHeadersEnabled={false} keyboardShouldPersistTaps="handled"
+          style={{ marginTop: space.sm }} contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: space.xxl }}
+          ListEmptyComponent={<T tone="muted" style={{ marginTop: space.md }}>No saved place matches.</T>}
+          renderSectionHeader={({ section }) => (
+            <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8, paddingTop: space.lg, paddingBottom: space.sm }}>
+              <T size="title" weight="semibold">{section.title}</T>
+              <T size="label" tone="muted">{section.data.length}</T>
+            </View>
+          )}
+          renderItem={({ item, index, section }) => (
+            <Pressable accessibilityRole="button" onPress={() => router.push(`/place/${item.id}`)}
+              style={({ pressed }) => ({
+                flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, paddingHorizontal: space.md,
+                backgroundColor: pressed ? c.surfaceMuted : c.surface, borderColor: c.border, borderLeftWidth: 1, borderRightWidth: 1,
+                borderTopWidth: index === 0 ? 1 : 0, borderBottomWidth: 1,
+                borderTopLeftRadius: index === 0 ? radius.lg : 0, borderTopRightRadius: index === 0 ? radius.lg : 0,
+                borderBottomLeftRadius: index === section.data.length - 1 ? radius.lg : 0, borderBottomRightRadius: index === section.data.length - 1 ? radius.lg : 0,
+              })}>
+              <CategoryIcon category={item.category} />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <T weight="medium" lines={1}>{item.name}</T>
+                <T size="label" tone="muted" lines={1}>{[categoryLabel[item.category] ?? "Place", item.address].filter(Boolean).join(" · ")}</T>
+              </View>
+              <Feather name="chevron-right" size={16} color={c.textFaint} />
+            </Pressable>
+          )} />
+      )}
+    </Screen>
+  );
+}
+export default function Page() { return <SignedIn title="Places"><PlacesView /></SignedIn>; }

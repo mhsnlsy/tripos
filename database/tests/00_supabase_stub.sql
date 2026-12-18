@@ -7,3 +7,5 @@ do $$ begin
 end $$;
 grant usage on schema public, auth, extensions to authenticated, anon;
 alter default privileges in schema public grant all on tables to authenticated, anon;
+create schema if not exists storage;
+create table if not exists storage.buckets(id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);

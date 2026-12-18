@@ -143,9 +143,9 @@ def main():
     assert len(requests("POST", "/v1/shares")) == 1, "composer did not create a share"
 
     tap(desc="Back"); tab("Collections"); tap(text="Saved"); find(text="Karaköy Güllüoğlu"); shot("collection")
-    tap(text="Karaköy Güllüoğlu"); find(text="Your note")
-    tap(desc="Add a note"); type_into("Note", "Pistachio baklava"); hide_keyboard()
-    tap(desc="Save note"); find(text="Pistachio baklava"); shot("place")
+    tap(text="Karaköy Güllüoğlu"); find(desc="Directions")
+    tap(desc="Add note"); type_into("Note", "Pistachio baklava"); hide_keyboard()
+    tap(desc="Save note"); find(text="Pistachio baklava"); find(text="Your note"); shot("place")
     find(text="Found in")
     assert len([r for r in requests("PATCH", None) if r["path"].startswith("/v1/places/")]) == 1, "place note was not saved"
     time.sleep(1); tap(desc="Back"); gone(text="Your note"); find(text="Karaköy Güllüoğlu")
@@ -154,7 +154,8 @@ def main():
     tap(desc="Close"); time.sleep(1)
     tap(desc="Back")  # the collection page sits above the tabs
 
-    tab("Map"); find(desc="Filter places"); time.sleep(8); shot("map")
+    tab("Places"); find(desc="Filter places"); time.sleep(8); shot("places-map")
+    tap(text="List"); find(text="Istanbul"); shot("places-list"); tap(text="Map")
 
     tab("Trips"); tap(desc="New"); find(text="New trip")
     type_into("Trip name", "Istanbul weekend"); type_into("Destination", "Istanbul"); hide_keyboard()
@@ -177,6 +178,11 @@ def main():
     tap(desc="Find places"); find(text="1 place found", timeout=60); shot("paste-tiktok")
     pasted = [r for r in requests("POST", "/v1/shares") if r["body"].get("sourceUrl", "").endswith("7300000000000000004")]
     assert any("phone reader" in (r["body"].get("readNotes") or "") for r in pasted), "pasted TikTok link did not try the video"
+    back_to_tabs(); tab("Home"); scroll_to("Recent finds")
+    for _ in range(3):
+        if next(nodes(dump(), desc="A video about Galata"), None) is not None: break
+        swipe(up=True)
+    find(desc="A video about Galata"); time.sleep(2); shot("home-finds")
 
     # Share menu, app closed: the link arrives as the launch intent.
     share("https://www.tiktok.com/@istanbul/video/7300000000000000002", cold=True)
