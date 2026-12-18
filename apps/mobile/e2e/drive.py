@@ -32,12 +32,23 @@ def center(n):
     x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
     return (x1 + x2) // 2, (y1 + y2) // 2
 
+_revived = 0
+
 def close_anr():
     # A slow emulator sometimes shows "<system app> isn't responding" on top; stop that app (never TripOS) to close it.
     hung = re.search(r"mCurrentFocus=.*Application Not Responding: ([\w.]+)", adb("shell", "dumpsys", "window", check=False))
     if hung and hung.group(1) != PKG:
         print("closing a stuck", hung.group(1), flush=True)
         adb("shell", "am", "force-stop", hung.group(1), check=False)
+    # When Play services restart on the emulator, Android also kills apps that use its font provider. That is the
+    # emulator, not TripOS: bring the app back once per such kill. A crash of TripOS itself is not restarted.
+    global _revived
+    kills = re.findall(rf"Killing \d+:{re.escape(PKG)}/\S+ \(adj \d+\): depends on provider .* in dying proc",
+                       adb("shell", "logcat", "-d", "-s", "ActivityManager", check=False))
+    if kills and len(kills) > _revived:
+        _revived = len(kills)
+        print("Play services restarted and took TripOS down; opening it again", flush=True)
+        adb("shell", "am", "start", "-n", f"{PKG}/.MainActivity", check=False); time.sleep(4)
 
 def find(text=None, desc=None, contains=False, timeout=25, last=False):
     end = time.time() + timeout
