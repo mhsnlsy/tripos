@@ -29,7 +29,7 @@ describe("trip ideas", () => {
     }), async (q) => { searched.push(q); return map[q.split(",")[0]!] ?? []; }, async () => {}, 0);
     const out = await planner.ideas("Japonya", { skip: ["Tokyo Tower"] });
     expect(out.destination).toEqual({ name: "Japan", country: "Japan", kind: "country" });
-    expect(out.cities).toEqual([{ name: "Tokyo", days: 3, why: "Capital" }, { name: "Kyoto", days: 14, why: "Temples" }]);
+    expect(out.cities).toEqual([{ name: "Tokyo", days: 3, why: "Capital" }, { name: "Kyoto", days: 30, why: "Temples" }]);
     expect(out.ideas.map((i) => [i.name, i.category, i.match.providerPlaceId])).toEqual([["Senso-ji", "attraction", "n/1"], ["Fushimi Inari Taisha", "attraction", "n/2"]]);
     expect(searched).not.toContain("Tokyo Tower, Tokyo, Japan");
   });

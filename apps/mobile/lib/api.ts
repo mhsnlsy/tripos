@@ -57,7 +57,7 @@ export async function api<T = void>(path: string, method = "GET", body?: unknown
   }
   if (!res.ok) {
     const data = (await res.json().catch(() => null)) as { message?: string } | null;
-    throw new Error(data?.message ?? "Something went wrong. Please try again.");
+    throw Object.assign(new Error(data?.message ?? "Something went wrong. Please try again."), { status: res.status });
   }
   return (res.status === 204 ? undefined : await res.json()) as T;
 }

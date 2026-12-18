@@ -9,11 +9,11 @@ import { plural } from "../lib/format";
  * Places worth seeing at the trip's destination, each one found on the map. The user ticks the ones they want; for a
  * country the usual cities come first as filters.
  */
-export function IdeasPicker({ tripId, destination, busy, onAdd, action = "Add" }: {
-  tripId: string; destination: string; busy?: boolean; action?: string;
+export function IdeasPicker({ tripId, destination, busy, onAdd, action = "Add", initialCity = null }: {
+  tripId: string; destination: string; busy?: boolean; action?: string; initialCity?: string | null;
   onAdd: (ideas: TripIdea[], cityDays: number | null) => void;
 }) {
-  const [city, setCity] = useState<string | null>(null);
+  const [city, setCity] = useState<string | null>(initialCity);
   const [picked, setPicked] = useState<Map<string, TripIdea>>(new Map());
   const all = useQuery({ queryKey: ["trip-ideas", tripId, null], queryFn: () => api<TripIdeas>(`/trips/${tripId}/ideas`), staleTime: 3_600_000, retry: 0 });
   const one = useQuery({
