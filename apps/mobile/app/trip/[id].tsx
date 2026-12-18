@@ -117,7 +117,8 @@ function TripView({ id }: { id: string }) {
   const kindOf = (i: number) => kinds[i];
   const kindLabel = (k: DayKind | undefined) => !k ? null
     : k.kind === "travel" ? (k.from && k.to ? `${k.from} → ${k.to}` : "Travel day")
-    : k.kind === "free" ? (k.base ? `Free in ${k.base}` : "Free day") : k.base;
+    : k.kind === "free" ? (k.base ? `Free in ${k.base}` : "Free day")
+    : k.kind === "daytrip" ? (k.base ? `Trip to ${k.base}` : "Day trip") : k.base;
   const timing = tripTiming(t.startsOn, t.endsOn);
   const stops = day?.places ?? [];
   const dayKind = kindOf(Math.min(dayIndex, t.days.length - 1));
@@ -187,8 +188,8 @@ function TripView({ id }: { id: string }) {
             <T size="title" weight="semibold">Day {day.number} <T size="label" tone="muted">{plural(stops.length, "stop")}{walk > 0 ? ` · ${distanceLabel(walk)}` : ""}</T></T>
             {dayKind && dayKind.kind !== "travel" && dayKind.base && stops.length > 0 && (
               <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                <Feather name="home" size={13} color={pal.textMuted} />
-                <T size="label" tone="muted">Staying in {dayKind.base}</T>
+                <Feather name={dayKind.kind === "daytrip" ? "sunrise" : "home"} size={13} color={pal.textMuted} />
+                <T size="label" tone="muted">{dayKind.kind === "daytrip" ? `Day trip from ${dayKind.from ?? "your base"}` : `Staying in ${dayKind.base}`}</T>
               </View>
             )}
             <View style={{ flexDirection: "row", gap: 8 }}>

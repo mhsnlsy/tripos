@@ -67,3 +67,60 @@ describe("baseName", () => {
     expect(days.map((d) => d.length).sort()).toEqual([1, 2]);
   });
 });
+
+describe("planDays in other countries", () => {
+  let n = 0;
+  const P = (name: string, city: string, latitude: number, longitude: number) => ({ id: String(++n), itemId: String(n), name, city, latitude, longitude, address: `${name}, ${city}, Country` });
+  const italy = [
+    P("Uffizi", "Florence", 43.7678, 11.2553), P("Colosseum", "Rome", 41.8902, 12.4922), P("San Marco", "Venice", 45.4341, 12.3388),
+    P("Vatican", "Rome", 41.9065, 12.4536), P("Duomo", "Florence", 43.7731, 11.256), P("Pisa Tower", "Pisa", 43.723, 10.3966),
+    P("Rialto", "Venice", 45.438, 12.3359), P("Trevi", "Rome", 41.9009, 12.4833), P("Pantheon", "Rome", 41.8986, 12.4769), P("Murano", "Venice", 45.4586, 12.3533),
+  ];
+  const cityOrder = (days: { city: string | null }[][]) => days.flat().map((s) => s.city).filter((c, i, a) => c !== a[i - 1]);
+
+  it("orders cities along the shortest route, whatever order they were added in", () => {
+    const order = cityOrder(planDays(italy, 10)).filter((c) => c !== "Pisa");
+    expect([order, [...order].reverse()]).toContainEqual(["Venice", "Florence", "Rome"]);
+  });
+
+  it("makes a small place near a bigger base a day trip, without a travel day", () => {
+    const days = planDays(italy, 10);
+    const kinds = describeDays(days);
+    const pisa = days.findIndex((d) => d.some((s) => s.name === "Pisa Tower"));
+    expect(days[pisa]).toHaveLength(1);
+    expect(kinds[pisa]).toEqual({ kind: "daytrip", base: "Pisa", from: "Florence" });
+    expect(kinds.filter((k) => k.kind === "travel")).toHaveLength(2);
+  });
+
+  it("gives spare days to the cities with most to see, not to a one-stop town", () => {
+    const usa = [
+      P("Times Sq", "New York", 40.758, -73.9855), P("Central Park", "New York", 40.7829, -73.9654), P("Grand Canyon", "Grand Canyon", 36.0544, -112.1401),
+      P("Strip", "Las Vegas", 36.1147, -115.1728), P("Hollywood", "Los Angeles", 34.1341, -118.3215), P("Santa Monica", "Los Angeles", 34.0083, -118.4988),
+    ];
+    const days = planDays(usa, 12);
+    const span = (city: string) => { const i = days.map((d) => d.some((s) => s.city === city)); return i.lastIndexOf(true) - i.indexOf(true) + 1; };
+    expect(days).toHaveLength(12);
+    expect(span("Grand Canyon")).toBe(1);
+    expect(days.flat()).toHaveLength(6);
+  });
+
+  it("fits every place in when there are fewer days than cities", () => {
+    const days = planDays(italy, 2);
+    expect(days).toHaveLength(2);
+    expect(days.flat()).toHaveLength(italy.length);
+    expect(days.every((d) => d.length > 0)).toBe(true);
+  });
+
+  it("keeps every place and the day count for any trip length", () => {
+    for (const len of [1, 2, 3, 5, 7, 10, 14, 21, 30]) {
+      const days = planDays(italy, len);
+      expect(days).toHaveLength(len);
+      expect(new Set(days.flat().map((s) => s.id)).size).toBe(italy.length);
+      if (len >= 4) for (const city of ["Venice", "Rome"]) {
+        const on = days.map((d, i) => (d.some((s) => s.city === city) ? i : -1)).filter((i) => i >= 0);
+        expect(on.every((d, i) => i === 0 || d - on[i - 1]! <= len)).toBe(true);
+        expect(cityOrder(days).filter((c) => c === city)).toHaveLength(1);
+      }
+    }
+  });
+});

@@ -10,6 +10,8 @@ const BASE_KM = 20;
 const SPOT_KM = 2;
 /** How many stops a full sightseeing day holds before it gets crowded. */
 const PER_DAY = 3;
+/** A small place this close to a bigger base is visited as a day trip from it rather than moving hotel. */
+const DAYTRIP_KM = 90;
 
 /** Nearest-neighbour order, starting from the stop closest to `from` (or the first stop). Stops without a location go last. */
 function nearest<S extends Stop>(stops: S[], from?: Located | null): S[] {
@@ -72,18 +74,66 @@ export function bases<S extends Stop>(stops: S[]): S[][] {
   if (groups.length < 2) return groups.map((g) => stops.filter((s) => g.includes(s)));
   const firstStop = stops[0];
   const c = groups.map((g) => ({ g: stops.filter((s) => g.includes(s)), at: centre(g) }));
-  const start = c.find((x) => firstStop && x.g.includes(firstStop)) ?? c[0]!;
-  const order = [start], left = c.filter((x) => x !== start);
-  while (left.length) {
-    const last = order[order.length - 1]!.at;
-    let best = 0;
-    if (last) for (let i = 1; i < left.length; i++) {
-      const a = left[i]!.at, b = left[best]!.at;
-      if (a && (!b || metres(last, a) < metres(last, b))) best = i;
-    }
-    order.push(left.splice(best, 1)[0]!);
-  }
+  const order = shortestPath(c.map((x) => x.at)).map((i) => c[i]!);
+  // Travel the route from the end nearer the first place the user added, which is usually where the trip starts.
+  const startAt = c.find((x) => firstStop && x.g.includes(firstStop))?.at;
+  const far = (a: Located | null) => (a && startAt ? metres(startAt, a) : 0);
+  if (far(order[order.length - 1]!.at) < far(order[0]!.at)) order.reverse();
   return order.map((x) => x.g);
+}
+
+/**
+ * The order of points with the shortest total distance, as an open route (no return to the start). Exact for up to eight
+ * points, otherwise nearest neighbour from every start, improved by reversing stretches (2-opt). Points without a location
+ * go last.
+ */
+function shortestPath(at: (Located | null)[]): number[] {
+  const idx = at.map((_, i) => i).filter((i) => at[i]);
+  const rest = at.map((_, i) => i).filter((i) => !at[i]);
+  const d = (a: number, b: number) => metres(at[a]!, at[b]!);
+  const len = (p: number[]) => p.slice(1).reduce((t, x, i) => t + d(p[i]!, x), 0);
+  let best = idx;
+  if (idx.length <= 8) {
+    let bestLen = Infinity;
+    const walk = (path: number[], left: number[], sofar: number) => {
+      if (sofar >= bestLen) return;
+      if (!left.length) { bestLen = sofar; best = path; return; }
+      for (const x of left) walk([...path, x], left.filter((y) => y !== x), sofar + (path.length ? d(path[path.length - 1]!, x) : 0));
+    };
+    walk([], idx, 0);
+  } else {
+    let bestLen = Infinity;
+    for (const first of idx) {
+      const path = [first], left = idx.filter((x) => x !== first);
+      while (left.length) {
+        const last = path[path.length - 1]!;
+        let k = 0;
+        for (let i = 1; i < left.length; i++) if (d(last, left[i]!) < d(last, left[k]!)) k = i;
+        path.push(left.splice(k, 1)[0]!);
+      }
+      for (let better = true; better; ) {
+        better = false;
+        for (let i = 0; i < path.length - 1; i++) for (let j = i + 1; j < path.length; j++) {
+          const flipped = [...path.slice(0, i), ...path.slice(i, j + 1).reverse(), ...path.slice(j + 1)];
+          if (len(flipped) < len(path) - 1) { path.splice(0, path.length, ...flipped); better = true; }
+        }
+      }
+      const l = len(path);
+      if (l < bestLen) { bestLen = l; best = path; }
+    }
+  }
+  return [...best, ...rest];
+}
+
+/** Splits `spare` days over groups by how many stops each has, groups with more stops first (largest remainder). */
+function extraDays(sizes: number[], spare: number): number[] {
+  const all = sizes.reduce((a, b) => a + b, 0) || 1;
+  const exact = sizes.map((x) => (x / all) * spare);
+  const out = exact.map(Math.floor);
+  let left = spare - out.reduce((a, b) => a + b, 0);
+  const order = exact.map((x, i) => ({ i, r: x - Math.floor(x) })).sort((a, b) => b.r - a.r || sizes[b.i]! - sizes[a.i]!);
+  for (let k = 0; left > 0; k = (k + 1) % order.length, left--) out[order[k]!.i]!++;
+  return out;
 }
 
 /** Splits `total` days over groups by how many stops each has, at least one each (largest remainder). */
@@ -132,68 +182,130 @@ export function planDays<S extends Stop>(stops: S[], days: number): S[][] {
       return groups.slice(from, to).flatMap((g, i) => nearest(g, from + i > 0 ? centre(groups[from + i - 1]!) : null));
     });
   }
-  const alloc = share(groups.map((g) => g.length), n);
+  // A small place near a bigger base is a day trip from there: no hotel change, no travel day.
+  const trips = dayTrips(groups);
+  const stays = groups.filter((g) => !trips.has(g));
+  const tripsOf = (h: S[]) => groups.filter((g) => trips.get(g) === h);
+  // Each stay first gets what it needs (its busy days, a travel day, a day per day trip); spare days then go to the
+  // stays with the most to see, so a one-stop town does not get a run of empty days.
+  const needs = stays.map((h, i) => Math.ceil(h.length / 2) + tripsOf(h).length + (i > 0 ? 1 : 0));
+  const sizes = stays.map((h) => h.length + tripsOf(h).flat().length);
+  const total = needs.reduce((a, b) => a + b, 0);
+  const alloc = total <= n ? needs.map((x, i) => x + extraDays(sizes, n - total)[i]!) : share(sizes, n);
   const out: S[][] = [];
   let prev: Located | null = null;
-  groups.forEach((g, gi) => {
+  stays.forEach((g, gi) => {
     const d = alloc[gi]!;
-    const path = nearest(g, prev);
+    const extra = tripsOf(g);
+    // Each day trip takes a day of its own, when the stay is long enough to keep a day for the base itself.
+    const own = extra.length && d - extra.length >= 1 + (gi > 0 ? 1 : 0) ? d - extra.length : d;
+    const plan = planStay(own === d && extra.length ? [...g, ...extra.flat()] : g, own, gi > 0, prev);
+    if (own !== d) {
+      // Put the day trips on the stay's free days, or between its busy days when it has none.
+      for (const t of extra) {
+        // A free day after the first day of sightseeing in the base, so you see the base before going out.
+        const firstBusy = plan.findIndex((x) => x.length);
+        const free = plan.findIndex((x, i) => !x.length && i > firstBusy);
+        const day = nearest(t, centre(g));
+        if (free >= 0) plan[free] = day;
+        else plan.splice(firstBusy >= 0 ? firstBusy + 1 : plan.length, 0, day);
+      }
+      while (plan.length < d) plan.push([]);
+    }
     prev = centre(g);
-    const spots: S[][] = [];
-    for (const s of path) {
-      const last = spots[spots.length - 1]?.at(-1);
-      if (last && has(last) && has(s) && metres(last as Located, s as Located) <= SPOT_KM * 1000 && spots[spots.length - 1]!.length < PER_DAY) spots[spots.length - 1]!.push(s);
-      else spots.push([s]);
-    }
-    const travel = gi > 0 ? 1 : 0;
-    // About two stops a day, so a stay of several days is used even when its stops sit close together.
-    const need = Math.ceil(g.length / 2);
-    // Too few spots for the busy days: split the biggest spot, keeping the walking order.
-    while (spots.length < need) {
-      let big = 0;
-      spots.forEach((sp, i) => { if (sp.length > spots[big]!.length) big = i; });
-      const sp = spots[big]!;
-      if (sp.length < 2) break;
-      const half = Math.ceil(sp.length / 2);
-      spots.splice(big, 1, sp.slice(0, half), sp.slice(half));
-    }
-    // Leave the arrival day free when the base has days to spare; otherwise use every day.
-    const skip = d - travel >= need ? travel : 0;
-    const active = Math.max(1, Math.min(d - skip, need));
-    const planned = spread(spots, active);
-    // Spread the busy days over the stay, so a base starts and ends with sightseeing and its free days fall in between.
-    const room = d - skip;
-    const at = new Map(planned.map((day, i) => [skip + (active > 1 ? Math.round((i * (room - 1)) / (active - 1)) : 0), day]));
-    for (let i = 0; i < d; i++) out.push(at.get(i) ?? []);
+    out.push(...plan.slice(0, d));
   });
   return out;
 }
 
-export type DayKind = { kind: "stay" | "free"; base: string | null } | { kind: "travel"; from: string | null; to: string | null };
+/** Small groups (two stops at most) within day-trip reach of a bigger group, mapped to that group. */
+function dayTrips<S extends Stop>(groups: S[][]): Map<S[], S[]> {
+  const out = new Map<S[], S[]>();
+  for (const g of groups) {
+    if (g.length > 2) continue;
+    const at = centre(g);
+    // The host has more to see than the trip, so you stay there and go out for the day.
+    if (!at) continue;
+    let host: S[] | null = null, best = DAYTRIP_KM * 1000;
+    for (const h of groups) {
+      const c = centre(h);
+      if (h === g || h.length <= g.length || h.length < 2 || !c) continue;
+      const m = metres(at, c);
+      if (m <= best) { best = m; host = h; }
+    }
+    if (host) out.set(g, host);
+  }
+  return out;
+}
+
+/** Plans `d` days in one base. The arrival day is kept free for the journey when the base is not the first and has room. */
+function planStay<S extends Stop>(g: S[], d: number, arriving: boolean, from: Located | null): S[][] {
+  const path = nearest(g, from);
+  const spots: S[][] = [];
+  for (const s of path) {
+    const last = spots[spots.length - 1]?.at(-1);
+    if (last && has(last) && has(s) && metres(last as Located, s as Located) <= SPOT_KM * 1000 && spots[spots.length - 1]!.length < PER_DAY) spots[spots.length - 1]!.push(s);
+    else spots.push([s]);
+  }
+  const travel = arriving ? 1 : 0;
+  // About two stops a day, so a stay of several days is used even when its stops sit close together.
+  const need = Math.ceil(g.length / 2);
+  // Too few spots for the busy days: split the biggest spot, keeping the walking order.
+  while (spots.length < need) {
+    let big = 0;
+    spots.forEach((sp, i) => { if (sp.length > spots[big]!.length) big = i; });
+    const sp = spots[big]!;
+    if (sp.length < 2) break;
+    const half = Math.ceil(sp.length / 2);
+    spots.splice(big, 1, sp.slice(0, half), sp.slice(half));
+  }
+  // Leave the arrival day free when the base has days to spare; otherwise use every day.
+  const skip = d - travel >= need ? travel : 0;
+  const active = Math.max(1, Math.min(d - skip, need));
+  const planned = spread(spots, active);
+  // Spread the busy days over the stay, so a base starts and ends with sightseeing and its free days fall in between.
+  const room = d - skip;
+  const at = new Map(planned.map((day, i) => [skip + (active > 1 ? Math.round((i * (room - 1)) / (active - 1)) : 0), day]));
+  return Array.from({ length: d }, (_, i) => at.get(i) ?? []);
+}
+
+export type DayKind =
+  | { kind: "stay" | "free"; base: string | null }
+  | { kind: "travel"; from: string | null; to: string | null }
+  | { kind: "daytrip"; base: string | null; from: string | null };
 
 /**
- * What each day of a trip is: a day of sightseeing in a base, a free day there, or a travel day between two bases. Works on
- * the days as they are now, so it follows the user's own changes.
+ * What each day of a trip is: a day of sightseeing in a base, a day trip from it, a free day there, or a travel day between
+ * two bases. Works on the days as they are now, so it follows the user's own changes.
  */
 export function describeDays<S extends Stop>(days: S[][]): DayKind[] {
   const all = days.flat();
   const groups = bases(all);
-  const nameOf = new Map<S, string | null>();
-  for (const g of groups) { const name = baseName(g); for (const s of g) nameOf.set(s, name); }
-  const dayBase = days.map((d) => {
+  const trips = dayTrips(groups);
+  const nameOf = new Map<S, string | null>(), hostOf = new Map<S, string | null>();
+  for (const g of groups) {
+    const name = baseName(g), host = trips.get(g);
+    for (const s of g) { nameOf.set(s, name); hostOf.set(s, host ? baseName(host) : name); }
+  }
+  const pick = (d: S[], of: Map<S, string | null>) => {
     const counts = new Map<string | null, number>();
-    for (const s of d) counts.set(nameOf.get(s) ?? null, (counts.get(nameOf.get(s) ?? null) ?? 0) + 1);
-    return d.length ? [...counts].sort((a, b) => b[1] - a[1])[0]![0] : undefined;
-  });
+    for (const s of d) counts.set(of.get(s) ?? null, (counts.get(of.get(s) ?? null) ?? 0) + 1);
+    return [...counts].sort((a, b) => b[1] - a[1])[0]![0];
+  };
+  // Where you sleep each day with stops: a day trip still sleeps in its host base.
+  const dayBase = days.map((d) => (d.length ? pick(d, hostOf) : undefined));
   return dayBase.map((b, i) => {
-    if (b !== undefined) return { kind: "stay", base: b };
+    if (b !== undefined) {
+      const seen = pick(days[i]!, nameOf);
+      return seen !== b ? { kind: "daytrip", base: seen, from: b } : { kind: "stay", base: b };
+    }
     let before: string | null | undefined, after: string | null | undefined;
     for (let j = i - 1; j >= 0 && before === undefined; j--) before = dayBase[j];
     for (let j = i + 1; j < dayBase.length && after === undefined; j++) after = dayBase[j];
     if (before !== undefined && after !== undefined && before !== after) {
-      // Only the first empty day after leaving a base is the journey; the rest are free days in the next base.
-      const firstGap = dayBase[i - 1] !== undefined;
-      return firstGap ? { kind: "travel", from: before, to: after } : { kind: "free", base: after };
+      // The empty day just before the next base's first busy day is the journey; earlier ones are free days where you are.
+      const lastGap = dayBase[i + 1] !== undefined;
+      return lastGap ? { kind: "travel", from: before, to: after } : { kind: "free", base: before };
     }
     return { kind: "free", base: before ?? after ?? null };
   });
