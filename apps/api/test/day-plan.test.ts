@@ -56,4 +56,14 @@ describe("baseName", () => {
     expect(baseName(stops.filter((s) => s.address.includes("Tokyo")))).toBe("Tokyo");
     expect(baseName(stops.filter((s) => s.address.includes("Kyoto")))).toBe("Kyoto");
   });
+
+  it("uses both days for close stops in one city", () => {
+    const ist = [
+      { id: "a", itemId: "a", name: "Hagia Sophia", city: "Istanbul", address: "Sultanahmet, Fatih, Istanbul, Türkiye", latitude: 41.0086, longitude: 28.9802 },
+      { id: "b", itemId: "b", name: "Namlı Gurme", city: "Istanbul", address: "Rıhtım Cd. 1, Karaköy, Istanbul, Türkiye", latitude: 41.0227, longitude: 28.9771 },
+      { id: "c", itemId: "c", name: "Galata Tower", city: "Istanbul", address: "Bereketzade, Galata, Istanbul, Türkiye", latitude: 41.0256, longitude: 28.9742 },
+    ];
+    const days = planDays(ist, 2);
+    expect(days.map((d) => d.length).sort()).toEqual([1, 2]);
+  });
 });

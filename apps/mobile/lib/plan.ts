@@ -146,7 +146,17 @@ export function planDays<S extends Stop>(stops: S[], days: number): S[][] {
       else spots.push([s]);
     }
     const travel = gi > 0 ? 1 : 0;
-    const need = Math.min(spots.length, Math.max(Math.ceil(g.length / PER_DAY), Math.ceil(g.length / 2)));
+    // About two stops a day, so a stay of several days is used even when its stops sit close together.
+    const need = Math.ceil(g.length / 2);
+    // Too few spots for the busy days: split the biggest spot, keeping the walking order.
+    while (spots.length < need) {
+      let big = 0;
+      spots.forEach((sp, i) => { if (sp.length > spots[big]!.length) big = i; });
+      const sp = spots[big]!;
+      if (sp.length < 2) break;
+      const half = Math.ceil(sp.length / 2);
+      spots.splice(big, 1, sp.slice(0, half), sp.slice(half));
+    }
     // Leave the arrival day free when the base has days to spare; otherwise use every day.
     const skip = d - travel >= need ? travel : 0;
     const active = Math.max(1, Math.min(d - skip, need));
