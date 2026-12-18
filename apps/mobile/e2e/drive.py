@@ -114,6 +114,16 @@ def fill_sign_in():
 def tab(name):
     tap(desc=f"{name} tab")
 
+def back_to_tabs(tries=4):
+    """Goes back until the tab bar shows; a shared link can open above another stacked page."""
+    for _ in range(tries):
+        tree = dump()
+        if next(nodes(tree, desc="Home tab"), None) is not None: return
+        if next(nodes(tree, desc="Back"), None) is not None: tap(desc="Back")
+        else: adb("shell", "input", "keyevent", "4"); time.sleep(0.8)
+        time.sleep(1)
+    find(desc="Home tab")
+
 def main():
     adb("shell", "am", "start", "-n", f"{PKG}/.MainActivity")
     find(text="Saw a place online?", timeout=90); time.sleep(2); shot("welcome")
@@ -162,7 +172,7 @@ def main():
     assert any("phone reader" in (r["body"].get("readNotes") or "") for r in warm), "share menu did not try the video"
 
     # A TikTok link pasted on Home goes through the same reading as one from the Share menu.
-    tap(desc="Back"); time.sleep(1)
+    back_to_tabs()
     tab("Home"); type_into("Link or text to find places in", "https://www.tiktok.com/@istanbul/video/7300000000000000004"); hide_keyboard()
     tap(desc="Find places"); find(text="1 place found", timeout=60); shot("paste-tiktok")
     pasted = [r for r in requests("POST", "/v1/shares") if r["body"].get("sourceUrl", "").endswith("7300000000000000004")]
