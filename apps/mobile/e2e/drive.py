@@ -145,7 +145,7 @@ def main():
     tap(desc="Back"); tab("Collections"); tap(text="Saved"); find(text="Karaköy Güllüoğlu"); shot("collection")
     tap(text="Karaköy Güllüoğlu"); find(desc="Directions")
     tap(desc="Add note"); type_into("Note", "Pistachio baklava"); hide_keyboard()
-    tap(desc="Save note"); find(text="Pistachio baklava"); find(text="Your note"); shot("place")
+    tap(desc="Save note"); time.sleep(1); shot("place"); swipe(up=True); find(text="Pistachio baklava"); find(text="Your note")
     find(text="Found in")
     assert len([r for r in requests("PATCH", None) if r["path"].startswith("/v1/places/")]) == 1, "place note was not saved"
     time.sleep(1); tap(desc="Back"); gone(text="Your note"); find(text="Karaköy Güllüoğlu")

@@ -47,7 +47,7 @@ function Cover({ uri, label }: { uri: string; label: string }) {
   const [broken, setBroken] = useState(false);
   if (broken) return null;
   return (
-    <View style={{ height: 240, borderRadius: radius.lg, overflow: "hidden", backgroundColor: c.surfaceMuted }}>
+    <View style={{ height: 220, borderRadius: radius.lg, overflow: "hidden", backgroundColor: c.surfaceMuted }}>
       <Image source={{ uri }} onError={() => setBroken(true)} resizeMode="cover" style={{ width: "100%", height: "100%" }} accessibilityLabel={`Picture from the ${label} post`} />
       <View style={{ position: "absolute", left: 10, bottom: 10, flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 9, paddingVertical: 4, borderRadius: radius.full, backgroundColor: "rgba(0,0,0,0.55)" }}>
         <Feather name="play-circle" size={12} color="#FFFFFF" />
@@ -101,14 +101,13 @@ function PlaceView({ id }: { id: string }) {
         {!!p.website && <ActionTile icon="globe" label="Website" onPress={() => openWeb(p.website)} />}
         <ActionTile icon="edit-3" label={p.note ? "Edit note" : "Add note"} onPress={edit} />
       </View>
-      {p.latitude !== null && <PlaceMap places={[p]} height={cover ? 160 : 220} focus={p.id} />}
-
       {!!p.note && (
         <>
           <SectionHead title="Your note" action="Edit" onAction={edit} />
           <Card onPress={edit} accessibilityLabel="Edit note"><T selectable>{p.note}</T></Card>
         </>
       )}
+      {p.latitude !== null && <PlaceMap places={[p]} height={cover ? 160 : 220} focus={p.id} />}
 
       {!!p.sources.length && (
         <>
