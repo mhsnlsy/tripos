@@ -63,8 +63,19 @@ const REFUSED_PAUSE_S = 600;
 
 class Refused extends Error {}
 
-async function nominatim(fetcher: Fetcher, base: string, q: string): Promise<PlaceMatch[]> {
-  const url = `${base}/search?format=jsonv2&addressdetails=1&limit=4&q=${encodeURIComponent(q)}`;
+/** A box to search inside, around a place already found (south, west, north, east in degrees). */
+export interface Area { south: number; west: number; north: number; east: number }
+
+/** A box of about km kilometres each way around a point. */
+export function areaAround(lat: number, lon: number, km: number): Area {
+  const dLat = km / 111;
+  const dLon = km / (111 * Math.max(0.2, Math.cos((lat * Math.PI) / 180)));
+  return { south: lat - dLat, west: lon - dLon, north: lat + dLat, east: lon + dLon };
+}
+
+async function nominatim(fetcher: Fetcher, base: string, q: string, area?: Area): Promise<PlaceMatch[]> {
+  const box = area ? `&viewbox=${area.west},${area.north},${area.east},${area.south}&bounded=1` : "";
+  const url = `${base}/search?format=jsonv2&addressdetails=1&limit=${area ? 8 : 4}&q=${encodeURIComponent(q)}${box}`;
   const res = await fetcher(url, { headers, signal: AbortSignal.timeout(6000) });
   if (res.status === 403 || res.status === 429) throw new Refused(`nominatim ${res.status}`);
   if (!res.ok) throw new Error(`nominatim ${res.status}`);
@@ -81,8 +92,9 @@ async function nominatim(fetcher: Fetcher, base: string, q: string): Promise<Pla
   }));
 }
 
-async function photon(fetcher: Fetcher, base: string, q: string): Promise<PlaceMatch[]> {
-  const res = await fetcher(`${base}/api/?limit=4&lang=en&q=${encodeURIComponent(q)}`, { headers, signal: AbortSignal.timeout(6000) });
+async function photon(fetcher: Fetcher, base: string, q: string, area?: Area): Promise<PlaceMatch[]> {
+  const box = area ? `&bbox=${area.west},${area.south},${area.east},${area.north}` : "";
+  const res = await fetcher(`${base}/api/?limit=${area ? 8 : 4}&lang=en&q=${encodeURIComponent(q)}${box}`, { headers, signal: AbortSignal.timeout(6000) });
   if (res.status === 403 || res.status === 429) throw new Refused(`photon ${res.status}`);
   if (!res.ok) throw new Error(`photon ${res.status}`);
   const data = (await res.json()) as { features?: Json[] };
@@ -102,16 +114,19 @@ async function photon(fetcher: Fetcher, base: string, q: string): Promise<PlaceM
   });
 }
 
+const inside = (m: PlaceMatch, a: Area) => m.latitude >= a.south && m.latitude <= a.north && m.longitude >= a.west && m.longitude <= a.east;
+
 /** The cache key: the same search typed with other spacing or capitals is the same search. */
 export const cacheKey = (q: string) => q.normalize("NFC").toLocaleLowerCase("en").replace(/\s+/g, " ").trim().slice(0, 300);
 
 const base = (url: string | undefined, fallback: string) => (url === undefined || url === "" ? fallback : url).replace(/\/+$/, "");
 
-/** Returns [] when nothing matches and throws only when every provider is unreachable. */
-export async function searchPlaces(fetcher: Fetcher, q: string, config: GeocoderConfig = {}): Promise<PlaceMatch[]> {
+/** Returns [] when nothing matches and throws only when every provider is unreachable. With area, only places inside it. */
+export async function searchPlaces(fetcher: Fetcher, q: string, config: GeocoderConfig = {}, area?: Area): Promise<PlaceMatch[]> {
   const { store } = config;
   const pause = config.pause ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
-  const key = cacheKey(q);
+  const r3 = (n: number) => n.toFixed(3);
+  const key = cacheKey(q) + (area ? ` @${r3(area.south)},${r3(area.west)},${r3(area.north)},${r3(area.east)}` : "");
   if (store) {
     const cached = await store.get(key).catch((err) => { console.error("geocoder cache read failed", err); return null; });
     if (cached) return cached;
@@ -130,7 +145,7 @@ export async function searchPlaces(fetcher: Fetcher, q: string, config: Geocoder
       if (wait > 0) await pause(wait);
     }
     try {
-      const found = await call(fetcher, url, q);
+      const found = (await call(fetcher, url, q, area)).filter((m) => !area || inside(m, area));
       if (found.length) {
         await store?.put(key, found).catch((err) => console.error("geocoder cache write failed", err));
         return found;
