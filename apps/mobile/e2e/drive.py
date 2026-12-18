@@ -158,6 +158,15 @@ def main():
     share("Look at this https://www.tiktok.com/@istanbul/video/7300000000000000001")
     find(text="1 place found", timeout=40); find(text="TikTok", contains=True); shot("share-while-open")
     assert any(r["body"].get("sourceUrl", "").endswith("7300000000000000001") for r in requests("POST", "/v1/shares")), "warm share not sent"
+    warm = [r for r in requests("POST", "/v1/shares") if r["body"].get("sourceUrl", "").endswith("7300000000000000001")]
+    assert any("phone reader" in (r["body"].get("readNotes") or "") for r in warm), "share menu did not try the video"
+
+    # A TikTok link pasted on Home goes through the same reading as one from the Share menu.
+    adb("shell", "input", "keyevent", "4"); time.sleep(1)
+    tab("Home"); type_into("Link or text to find places in", "https://www.tiktok.com/@istanbul/video/7300000000000000004"); hide_keyboard()
+    tap(desc="Find places"); find(text="1 place found", timeout=60); shot("paste-tiktok")
+    pasted = [r for r in requests("POST", "/v1/shares") if r["body"].get("sourceUrl", "").endswith("7300000000000000004")]
+    assert any("phone reader" in (r["body"].get("readNotes") or "") for r in pasted), "pasted TikTok link did not try the video"
 
     # Share menu, app closed: the link arrives as the launch intent.
     share("https://www.tiktok.com/@istanbul/video/7300000000000000002", cold=True)
