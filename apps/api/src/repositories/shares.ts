@@ -52,7 +52,7 @@ export function postgresShares(url: string): ShareRepository {
           const [source] = await tx`
             insert into public.sources (user_id, platform, source_url, normalized_url, shared_text, source_hash, read_notes)
             values (${s.userId}, ${s.platform}, ${s.sourceUrl}, ${s.normalizedUrl}, ${s.sharedText}, ${s.sourceHash}, ${s.readNotes ?? null})
-            on conflict (user_id, source_hash) do update set source_hash = excluded.source_hash, read_notes = coalesce(excluded.read_notes, public.sources.read_notes)
+            on conflict (user_id, source_hash) do update set source_hash = excluded.source_hash, read_notes = coalesce(excluded.read_notes, sources.read_notes)
             returning id`;
           const [job] = await tx`
             insert into public.analysis_jobs (user_id, source_id, idempotency_key)

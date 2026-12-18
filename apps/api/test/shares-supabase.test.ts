@@ -24,7 +24,8 @@ describe("supabaseShares", () => {
   it("passes the phone's read notes along", async () => {
     const mock = respond({ kind: "created", id: "job-2" });
     await repo.create({ ...share, readNotes: "phone: PAGE_403" });
-    expect(JSON.parse(mock.mock.calls[0]![1].body)).toMatchObject({ p_read_notes: "phone: PAGE_403" });
+    expect(mock.mock.calls[1]![0]).toBe("https://db.test/rest/v1/rpc/note_share_read");
+    expect(JSON.parse(mock.mock.calls[1]![1].body)).toEqual({ p_analysis: "job-2", p_notes: "phone: PAGE_403" });
   });
 
   it("maps conflicts", async () => {
