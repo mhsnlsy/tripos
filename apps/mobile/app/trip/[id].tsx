@@ -14,7 +14,7 @@ import {
 } from "../../components/ui";
 import { api, type Place, type PlaceMatch, type TripDetail, type TripIdea } from "../../lib/api";
 import { categoryLabel, dateParts, dateRange, daysBetween, mapsRouteUrl, plural, tripTiming } from "../../lib/format";
-import { legHint, planDays } from "../../lib/plan";
+import { legHint, planDays, describeDays, type DayKind } from "../../lib/plan";
 import { bestOrder, distanceLabel, minutesLabel, pathLength } from "../../lib/route";
 
 const LENGTHS: [number | null, string][] = [[null, "No length"], [30, "30 min"], [60, "1 h"], [90, "1 h 30 min"], [120, "2 h"], [180, "3 h"]];
@@ -28,6 +28,8 @@ function normaliseTime(v: string): string {
 type Item = TripDetail["days"][number]["places"][number];
 type SheetState = "add" | "search" | "ideas" | "days" | "edit" | "delete" | "share" | { note: Item } | { plan: Item } | null;
 
+const MAX_DAYS = 30;
+const short = (s: string) => (s.length > 18 ? `${s.slice(0, 17)}…` : s);
 const dateDays = (t: { startsOn: string | null; endsOn: string | null }) => (t.startsOn && t.endsOn && t.endsOn >= t.startsOn ? daysBetween(t.startsOn, t.endsOn) + 1 : null);
 
 /** Spreads every stop of the trip over `n` days (adding days when needed) and puts each day in a short walking order. */
@@ -49,7 +51,10 @@ async function arrangeDays(tripId: string, n: number) {
       if (p.dayId === dayId) continue;
       try {
         await api(`/trip-items/${p.itemId}/plan`, "PATCH", { startTime: p.startTime ? p.startTime.slice(0, 5) : null, minutes: p.minutes ?? null, dayId });
-      } catch { /* The same place is already on that day: leave this copy where it is. */ }
+      } catch (err) {
+        // The same place is already on that day: leave this copy where it is. Anything else stops the plan and shows why.
+        if ((err as { status?: number }).status !== 409) throw err;
+      }
     }
   }
   trip = await api<TripDetail>(`/trips/${tripId}`);
@@ -75,6 +80,7 @@ function TripView({ id }: { id: string }) {
   const [length, setLength] = useState<number | null>(null);
   const [moveTo, setMoveTo] = useState<string | null>(null);
   const [dayCount, setDayCount] = useState(1);
+  const [ideasCity, setIdeasCity] = useState<string | null>(null);
   const close = () => setSheet(null);
   const act = useMutation({
     mutationFn: (fn: () => Promise<unknown>) => fn(),
@@ -102,12 +108,19 @@ function TripView({ id }: { id: string }) {
       const r = await api<{ placeId: string }>("/places", "POST", { place: i.match });
       await api(`/trip-days/${day!.id}/places`, "POST", { placeId: r.placeId });
     }
-    const n = Math.min(14, dateDays(t) ?? cityDays ?? Math.ceil(ideas.length / 4));
+    const n = Math.min(MAX_DAYS, dateDays(t) ?? Math.max(t.days.length, cityDays ?? Math.ceil(ideas.length / 3)));
     if (wasEmpty && ideas.length > 1 && n > 1) await arrangeDays(id, n);
   });
-  const openDays = () => { setDayCount(Math.max(1, Math.min(14, dateDays(t) ?? Math.max(t.days.length, Math.ceil(allStops.length / 4))))); open("days"); };
+  const tripDays = dateDays(t);
+  const openDays = () => { setDayCount(Math.max(1, Math.min(MAX_DAYS, tripDays ?? Math.max(t.days.length, Math.ceil(allStops.length / 3))))); open("days"); };
+  const kinds = describeDays(t.days.map((d) => d.places));
+  const kindOf = (i: number) => kinds[i];
+  const kindLabel = (k: DayKind | undefined) => !k ? null
+    : k.kind === "travel" ? (k.from && k.to ? `${k.from} → ${k.to}` : "Travel day")
+    : k.kind === "free" ? (k.base ? `Free in ${k.base}` : "Free day") : k.base;
   const timing = tripTiming(t.startsOn, t.endsOn);
   const stops = day?.places ?? [];
+  const dayKind = kindOf(Math.min(dayIndex, t.days.length - 1));
   const route = mapsRouteUrl(stops);
   const needle = filter.trim().toLocaleLowerCase();
   const country = qc.getQueryData<{ destination: { country: string | null } | null }>(["trip-ideas", id, null])?.destination?.country?.toLocaleLowerCase();
@@ -147,7 +160,7 @@ function TripView({ id }: { id: string }) {
       {allStops.length > 1 && (
         <View style={{ flexDirection: "row", gap: 8 }}>
           <View style={{ flex: 1 }}><Button label="Plan my days" icon="calendar" variant="secondary" block disabled={act.isPending} onPress={openDays} /></View>
-          {place && <View style={{ flex: 1 }}><Button label="More ideas" icon="star" variant="secondary" block onPress={() => open("ideas")} /></View>}
+          {place && <View style={{ flex: 1 }}><Button label="More ideas" icon="star" variant="secondary" block onPress={() => { setIdeasCity(null); open("ideas"); }} /></View>}
         </View>
       )}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }} accessibilityRole="tablist">
@@ -159,6 +172,7 @@ function TripView({ id }: { id: string }) {
               style={{ paddingVertical: 8, paddingHorizontal: 14, borderRadius: radius.md, borderWidth: 1, borderColor: on ? pal.ink : pal.border, backgroundColor: on ? pal.ink : pal.surface }}>
               <T size="label" weight="semibold" style={{ color: on ? pal.onInk : pal.text }}>Day {d.number}</T>
               <T size="caption" style={{ color: on ? pal.onInk : pal.textMuted }}>{parts ? `${parts.weekday} ${parts.day} ${parts.month.toLowerCase()}` : plural(d.places.length, "stop")}</T>
+              {!!kindLabel(kindOf(i)) && <T size="caption" style={{ color: on ? pal.onInk : pal.textMuted }}>{short(kindLabel(kindOf(i))!)}</T>}
             </Pressable>
           );
         })}
@@ -171,6 +185,12 @@ function TripView({ id }: { id: string }) {
         <>
           <View style={{ gap: 8 }}>
             <T size="title" weight="semibold">Day {day.number} <T size="label" tone="muted">{plural(stops.length, "stop")}{walk > 0 ? ` · ${distanceLabel(walk)}` : ""}</T></T>
+            {dayKind && dayKind.kind !== "travel" && dayKind.base && stops.length > 0 && (
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                <Feather name="home" size={13} color={pal.textMuted} />
+                <T size="label" tone="muted">Staying in {dayKind.base}</T>
+              </View>
+            )}
             <View style={{ flexDirection: "row", gap: 8 }}>
               {route && <View style={{ flex: 1 }}><Button label="Directions" icon="navigation" size="sm" variant="secondary" block onPress={() => { void Linking.openURL(route); }} /></View>}
               <View style={{ flex: 1 }}><Button label="Add stop" icon="plus" size="sm" block onPress={() => open("add")} /></View>
@@ -186,7 +206,15 @@ function TripView({ id }: { id: string }) {
           )}
           {stops.length > 0 && <Segmented value={view} onChange={setView} options={[["plan", "Plan"], ["map", "Map"]]} />}
           {!stops.length ? (
-            allStops.length > 0 ? <EmptyState icon="calendar" title={`Nothing planned for day ${day.number}`} body="Add a stop, or use Plan my days to spread your places over every day." /> : null
+            allStops.length === 0 ? null : dayKind?.kind === "travel" ? (
+              <EmptyState icon="truck" title={dayKind.from && dayKind.to ? `Travel day: ${dayKind.from} to ${dayKind.to}` : "Travel day"}
+                body="This day is kept light for the journey. Getting there and around below has the ways to travel. Add a stop if you want to see something on the way." />
+            ) : (
+              <EmptyState icon="sun" title={dayKind?.base ? `Free day in ${dayKind.base}` : `Nothing planned for day ${day.number}`}
+                body={dayKind?.base ? `Rest, wander, or add a few more places in ${dayKind.base}.` : "Add a stop, or use Plan my days to spread your places over every day."}>
+                {place && <Button label={dayKind?.base ? `Ideas for ${dayKind.base}` : "Ideas"} icon="star" variant="secondary" onPress={() => { setIdeasCity(dayKind?.base ?? null); open("ideas"); }} />}
+              </EmptyState>
+            )
           ) : view === "map" ? (
             <PlaceMap places={pins} numbered height={460} focus={focus} onSelect={(iid) => { setFocus(iid); setView("plan"); }} />
           ) : (
@@ -248,23 +276,24 @@ function TripView({ id }: { id: string }) {
           {saved.data?.items.length === 0 && <T tone="muted">You haven’t saved any places yet.</T>}
           {!!saved.data?.items.length && !options.length && <T tone="muted">No saved place matches.</T>}
           <Button label="Search for a new place" icon="search" variant="secondary" onPress={() => setSheet("search")} />
-          {place && <Button label={`Ideas for ${place}`} icon="star" variant="secondary" onPress={() => setSheet("ideas")} />}
+          {place && <Button label={`Ideas for ${place}`} icon="star" variant="secondary" onPress={() => { setIdeasCity(null); setSheet("ideas"); }} />}
           <ErrorNote error={act.error ?? saved.error} />
         </Sheet>
       )}
       {sheet === "ideas" && place && (
         <Sheet title={`Ideas for ${place}`} onClose={close}>
           <T size="label" tone="muted">Ticked places go to day {day?.number}.</T>
-          <IdeasPicker tripId={id} destination={place} busy={act.isPending} onAdd={addIdeas} />
+          <IdeasPicker tripId={id} destination={place} busy={act.isPending} onAdd={addIdeas} initialCity={ideasCity} />
           <ErrorNote error={act.error} />
         </Sheet>
       )}
       {sheet === "days" && (
         <Sheet title="Plan my days" onClose={close}>
-          <T tone="muted">I’ll spread all {plural(allStops.length, "stop")} over the days: places in the same city stay together, and each day follows a short path. Times you set stay.</T>
+          <T tone="muted">I’ll spread all {plural(allStops.length, "stop")} over the days. Places close to each other share a base where you sleep, each base gets days in a row, the first day in a new base is kept light for the journey, and each day follows a short path. Times you set stay.</T>
+          {!!tripDays && <T size="label" tone="muted">Your trip is {plural(tripDays, "day")} long.</T>}
           <Field label="Days">
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-              {Array.from({ length: Math.min(14, Math.max(allStops.length, 1)) }, (_, k) => k + 1).map((k) => (
+              {Array.from({ length: Math.min(MAX_DAYS, Math.max(14, tripDays ?? 0, t.days.length)) }, (_, k) => k + 1).map((k) => (
                 <Chip key={k} label={String(k)} selected={dayCount === k} onPress={() => setDayCount(k)} />
               ))}
             </View>

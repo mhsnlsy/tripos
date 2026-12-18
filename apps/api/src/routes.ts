@@ -1,3 +1,4 @@
+import { describeDays } from "../../mobile/lib/plan";
 import type { Context, Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "./env";
@@ -243,13 +244,18 @@ export function mountRoutes(app: Hono<AppEnv>, deps: RouteDeps) {
     const g = geocoder(c);
     return workersAiPlanner(c.env.AI, g.search, deps.pause ?? ((ms) => new Promise((r) => setTimeout(r, ms))), g.searchGapMs ?? 1100);
   };
-  type TripData = { destination: string | null; title: string; days: { places: { name: string; city: string | null }[] }[] };
+  type TripStop = { itemId: string; id: string; name: string; city: string | null; address: string | null; latitude: number | null; longitude: number | null };
+  type TripData = { destination: string | null; title: string; startsOn: string | null; endsOn: string | null; days: { places: TripStop[] }[] };
+  const tripLength = (t: TripData) => {
+    if (!t.startsOn || !t.endsOn || t.endsOn < t.startsOn) return null;
+    return Math.round((Date.parse(t.endsOn) - Date.parse(t.startsOn)) / 86_400_000) + 1;
+  };
   app.get("/trips/:id/ideas", async (c) => {
     const trip = found(await rpc(c)<TripData | null>("get_trip", { p_id: id(c) }));
     const city = c.req.query("city")?.trim().slice(0, 80) || null;
     const destination = (trip.destination || trip.title).trim();
     try {
-      return c.json(await planner(c).ideas(destination, { city, skip: trip.days.flatMap((d) => d.places.map((p) => p.name)) }));
+      return c.json(await planner(c).ideas(destination, { city, days: tripLength(trip), skip: trip.days.flatMap((d) => d.places.map((p) => p.name)) }));
     } catch (err) {
       if (err instanceof HttpError) throw err;
       console.error(c.get("requestId"), "ideas failed", err);
@@ -259,12 +265,10 @@ export function mountRoutes(app: Hono<AppEnv>, deps: RouteDeps) {
   // How to get between the trip's cities and around each one. Suggestions for the user to check, not bookings or timetables.
   app.get("/trips/:id/travel-tips", async (c) => {
     const trip = found(await rpc(c)<TripData | null>("get_trip", { p_id: id(c) }));
+    // The bases the trip sleeps in, in day order: Shibuya and Chuo are both Tokyo, so the legs are between real stays.
     const cities: string[] = [];
-    for (const d of trip.days) {
-      const counts = new Map<string, number>();
-      for (const p of d.places) if (p.city) counts.set(p.city, (counts.get(p.city) ?? 0) + 1);
-      const top = [...counts].sort((a, b) => b[1] - a[1])[0]?.[0];
-      if (top && cities[cities.length - 1] !== top) cities.push(top);
+    for (const k of describeDays(trip.days.map((d) => d.places))) {
+      if (k.kind === "stay" && k.base && cities[cities.length - 1] !== k.base) cities.push(k.base);
     }
     if (!cities.length) return c.json({ cities: [], legs: [] });
     try {
