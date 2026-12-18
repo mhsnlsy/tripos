@@ -83,13 +83,13 @@ describe("planDays in other countries", () => {
     expect([order, [...order].reverse()]).toContainEqual(["Venice", "Florence", "Rome"]);
   });
 
-  it("makes a small place near a bigger base a day trip, without a travel day", () => {
+  it("does not make a place more than 20 km away a day trip: it gets a stay of its own", () => {
     const days = planDays(italy, 10);
     const kinds = describeDays(days);
     const pisa = days.findIndex((d) => d.some((s) => s.name === "Pisa Tower"));
-    expect(days[pisa]).toHaveLength(1);
-    expect(kinds[pisa]).toEqual({ kind: "daytrip", base: "Pisa", from: "Florence" });
-    expect(kinds.filter((k) => k.kind === "travel")).toHaveLength(2);
+    expect(kinds[pisa]).toEqual({ kind: "stay", base: "Pisa" });
+    expect(kinds.some((k) => k.kind === "daytrip")).toBe(false);
+    expect(kinds.filter((k) => k.kind === "travel")).toHaveLength(3);
   });
 
   it("gives spare days to the cities with most to see, not to a one-stop town", () => {

@@ -10,8 +10,8 @@ const BASE_KM = 20;
 const SPOT_KM = 2;
 /** How many stops a full sightseeing day holds before it gets crowded. */
 const PER_DAY = 3;
-/** A small place this close to a bigger base is visited as a day trip from it rather than moving hotel. */
-const DAYTRIP_KM = 90;
+/** A small place this close to a bigger base is visited as a day trip from it rather than moving hotel; farther places get a stay of their own. */
+const DAYTRIP_KM = 20;
 
 /** Nearest-neighbour order, starting from the stop closest to `from` (or the first stop). Stops without a location go last. */
 function nearest<S extends Stop>(stops: S[], from?: Located | null): S[] {
