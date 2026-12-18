@@ -65,7 +65,8 @@ export function workersAiPlanner(ai: AiBinding, search: (q: string, area?: Area)
       const out = await ask(ai, IDEAS, `Destination: ${want}\nAlready planned, do not repeat: ${skip.slice(0, 40).join("; ") || "nothing yet"}\nGive 10 places${city ? " in that city only" : ""}.`);
       const d = (out.destination ?? {}) as Record<string, unknown>;
       const kind = d.kind === "country" || d.kind === "region" ? d.kind : "city";
-      const country = str(d.country, 100);
+      // Models often leave country empty when the destination is the country itself.
+      const country = str(d.country, 100) ?? (kind === "country" ? str(d.name, 100) : null);
       const dest = { name: str(d.name, 120) ?? destination, country, kind } as Ideas["destination"] & object;
       const cities: CityIdea[] = city ? [] : (Array.isArray(out.cities) ? out.cities : []).flatMap((c: any) => { // eslint-disable-line @typescript-eslint/no-explicit-any
         const name = str(c?.name, 80);
