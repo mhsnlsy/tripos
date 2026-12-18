@@ -7,6 +7,7 @@ import { analyze } from "./services/analyze";
 import type { Fetcher } from "./services/content";
 import { workersAiExtractor, type PlaceExtractor } from "./services/extract";
 import { databaseGeocoderStore, searchPlaces, type Area, type GeocoderStore } from "./services/geocode";
+import { workersAiPlanner, type Planner } from "./services/plan";
 import { MAX_AUDIO_BYTES, MAX_AUDIO_SECONDS, workersAiTranscriber, type Transcriber } from "./services/transcribe";
 
 export interface RouteDeps {
@@ -17,6 +18,7 @@ export interface RouteDeps {
   rpc?: (token: string | null) => Rpc;
   pause?: (ms: number) => Promise<void>;
   geocoderStore?: GeocoderStore | null;
+  planner?: Planner;
 }
 
 const text = (max: number) => z.string().trim().max(max);
@@ -232,6 +234,46 @@ export function mountRoutes(app: Hono<AppEnv>, deps: RouteDeps) {
     const b = await body(c, z.object({ action: z.enum(["up", "down", "remove", "note"]), note: optional(1000) }));
     await rpc(c)("edit_trip_place", { p_item: id(c), p_action: b.action, p_note: b.note });
     return c.body(null, 204);
+  });
+
+  // Ideas for a trip: places to visit at its destination (each one found on the map) and, for a country, the cities to see.
+  const planner = (c: Context<AppEnv>): Planner => {
+    if (deps.planner) return deps.planner;
+    if (!c.env.AI) throw new HttpError(503, "planner_not_configured", "Trip ideas are not configured");
+    const g = geocoder(c);
+    return workersAiPlanner(c.env.AI, g.search, deps.pause ?? ((ms) => new Promise((r) => setTimeout(r, ms))), g.searchGapMs ?? 1100);
+  };
+  type TripData = { destination: string | null; title: string; days: { places: { name: string; city: string | null }[] }[] };
+  app.get("/trips/:id/ideas", async (c) => {
+    const trip = found(await rpc(c)<TripData | null>("get_trip", { p_id: id(c) }));
+    const city = c.req.query("city")?.trim().slice(0, 80) || null;
+    const destination = (trip.destination || trip.title).trim();
+    try {
+      return c.json(await planner(c).ideas(destination, { city, skip: trip.days.flatMap((d) => d.places.map((p) => p.name)) }));
+    } catch (err) {
+      if (err instanceof HttpError) throw err;
+      console.error(c.get("requestId"), "ideas failed", err);
+      throw new HttpError(502, "ideas_unavailable", "Couldn’t come up with ideas right now. Try again in a minute.");
+    }
+  });
+  // How to get between the trip's cities and around each one. Suggestions for the user to check, not bookings or timetables.
+  app.get("/trips/:id/travel-tips", async (c) => {
+    const trip = found(await rpc(c)<TripData | null>("get_trip", { p_id: id(c) }));
+    const cities: string[] = [];
+    for (const d of trip.days) {
+      const counts = new Map<string, number>();
+      for (const p of d.places) if (p.city) counts.set(p.city, (counts.get(p.city) ?? 0) + 1);
+      const top = [...counts].sort((a, b) => b[1] - a[1])[0]?.[0];
+      if (top && cities[cities.length - 1] !== top) cities.push(top);
+    }
+    if (!cities.length) return c.json({ cities: [], legs: [] });
+    try {
+      return c.json(await planner(c).travelTips(trip.destination, cities));
+    } catch (err) {
+      if (err instanceof HttpError) throw err;
+      console.error(c.get("requestId"), "travel tips failed", err);
+      throw new HttpError(502, "tips_unavailable", "Couldn’t get travel tips right now. Try again in a minute.");
+    }
   });
 
   // Share links: one read-only link per trip or collection, which the owner turns on or off.

@@ -265,17 +265,22 @@ export function Sheet({ title, onClose, children, scroll = true }: { title: stri
   );
 }
 
-export function Option({ title, detail, leading, onPress, disabled }: { title: string; detail?: string | null; leading?: ReactNode; onPress: () => void; disabled?: boolean }) {
+export function Option({ title, detail, leading, onPress, disabled, selected }: { title: string; detail?: string | null; leading?: ReactNode; onPress: () => void; disabled?: boolean; selected?: boolean }) {
   const c = usePalette();
   return (
-    <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress}
-      style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, padding: 12, borderRadius: radius.md, borderWidth: 1, borderColor: c.border,
+    <Pressable accessibilityRole={selected === undefined ? "button" : "checkbox"} accessibilityState={selected === undefined ? undefined : { checked: selected }} disabled={disabled} onPress={onPress}
+      style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, padding: 12, borderRadius: radius.md, borderWidth: 1, borderColor: selected ? c.accent : c.border,
         backgroundColor: pressed ? c.surfaceMuted : c.surface, opacity: disabled ? 0.5 : 1 })}>
       {leading}
       <View style={{ flex: 1, minWidth: 0 }}>
         <T weight="medium" lines={1}>{title}</T>
         {!!detail && <T size="label" tone="muted" lines={2}>{detail}</T>}
       </View>
+      {selected !== undefined && (
+        <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, borderColor: selected ? c.accent : c.borderStrong, backgroundColor: selected ? c.accent : "transparent", alignItems: "center", justifyContent: "center" }}>
+          {selected && <Feather name="check" size={13} color={c.onAccent} />}
+        </View>
+      )}
     </Pressable>
   );
 }

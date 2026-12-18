@@ -159,11 +159,22 @@ def main():
 
     tab("Trips"); tap(desc="New"); find(text="New trip")
     type_into("Trip name", "Istanbul weekend"); type_into("Destination", "Istanbul"); hide_keyboard()
-    tap(desc="Create trip"); find(text="Istanbul weekend"); find(text="Day 1")
-    tap(desc="Add stop"); tap(text="Namlı Gurme"); find(text="1 stop", contains=True); time.sleep(1); shot("trip")
+    tap(desc="Create trip"); find(text="Istanbul weekend"); find(text="Places to see in Istanbul")
+    find(text="Hagia Sophia", timeout=40); time.sleep(1); shot("trip-ideas")
+    tap(text="Hagia Sophia"); tap(text="Galata Tower"); tap(desc="Plan 2 places")
+    gone(text="Places to see in Istanbul", timeout=40); find(text="2 stops", contains=True)
+    find(text="public transport", contains=True); time.sleep(1); shot("trip")
+    tap(desc="Add stop"); tap(text="Namlı Gurme"); find(text="3 stops", contains=True)
     tap(desc="Time for Namlı Gurme"); type_into("Start time", "0930"); hide_keyboard()
     tap(text="1 h"); tap(desc="Save", last=True); find(text="09:30 · 1 h"); shot("trip-time")
     assert any(r["body"] == {"startTime": "09:30", "minutes": 60, "dayId": None} for r in requests("PATCH", None)), "stop time not saved"
+    swipe(up=False); tap(desc="Plan my days"); find(text="Plan my days", last=True); tap(text="2"); tap(desc="Plan 2 days")
+    gone(desc="Plan 2 days", timeout=40); find(text="Day 2"); time.sleep(1); shot("trip-planned")
+    assert any(r["path"].endswith("/days") for r in requests("POST", None)), "no day added"
+    assert any((r["body"] or {}).get("dayId") for r in requests("PATCH", None)), "no stop moved to the new day"
+    scroll_to("Getting there and around"); tap(desc="Getting there and around", last=True)
+    time.sleep(2); swipe(up=True); find(text="Istanbulkart", contains=True, timeout=40); shot("trip-tips")
+    swipe(up=False); swipe(up=False)
 
     # Share menu, app already open: the link arrives through onNewIntent.
     share("Look at this https://www.tiktok.com/@istanbul/video/7300000000000000001")

@@ -8,11 +8,13 @@ import { PlaceMap } from "../../components/place-map";
 import { PlaceSearch } from "../../components/place-search";
 import { ShareButton, ShareSheet } from "../../components/share-sheet";
 import { TripForm, type TripInput } from "../../components/trip-form";
+import { IdeasPicker, TravelTipsCard } from "../../components/trip-ideas";
 import {
   Button, Card, CategoryIcon, Chip, EmptyState, ErrorNote, Field, IconButton, LoadingState, Option, Screen, Segmented, Sheet, SignedIn, T, TextField, usePalette,
 } from "../../components/ui";
-import { api, type Place, type PlaceMatch, type TripDetail } from "../../lib/api";
-import { categoryLabel, dateParts, dateRange, mapsRouteUrl, plural, tripTiming } from "../../lib/format";
+import { api, type Place, type PlaceMatch, type TripDetail, type TripIdea } from "../../lib/api";
+import { categoryLabel, dateParts, dateRange, daysBetween, mapsRouteUrl, plural, tripTiming } from "../../lib/format";
+import { legHint, planDays } from "../../lib/plan";
 import { bestOrder, distanceLabel, minutesLabel, pathLength } from "../../lib/route";
 
 const LENGTHS: [number | null, string][] = [[null, "No length"], [30, "30 min"], [60, "1 h"], [90, "1 h 30 min"], [120, "2 h"], [180, "3 h"]];
@@ -24,7 +26,39 @@ function normaliseTime(v: string): string {
 }
 
 type Item = TripDetail["days"][number]["places"][number];
-type SheetState = "add" | "search" | "edit" | "delete" | "share" | { note: Item } | { plan: Item } | null;
+type SheetState = "add" | "search" | "ideas" | "days" | "edit" | "delete" | "share" | { note: Item } | { plan: Item } | null;
+
+const dateDays = (t: { startsOn: string | null; endsOn: string | null }) => (t.startsOn && t.endsOn && t.endsOn >= t.startsOn ? daysBetween(t.startsOn, t.endsOn) + 1 : null);
+
+/** Spreads every stop of the trip over `n` days (adding days when needed) and puts each day in a short walking order. */
+async function arrangeDays(tripId: string, n: number) {
+  let trip = await api<TripDetail>(`/trips/${tripId}`);
+  if (trip.days.length < n) {
+    for (let k = trip.days.length; k < n; k++) await api(`/trips/${tripId}/days`, "POST");
+    trip = await api<TripDetail>(`/trips/${tripId}`);
+  }
+  const items = trip.days.flatMap((d) => d.places.map((p) => ({ ...p, dayId: d.id })));
+  const seen = new Set<string>();
+  const unique = items.filter((p) => (seen.has(p.id) ? false : (seen.add(p.id), true)));
+  const plan = planDays(unique, n);
+  const rank = new Map<string, number>();
+  for (const [i, list] of plan.entries()) {
+    const dayId = trip.days[i]!.id;
+    for (const [j, p] of list.entries()) {
+      rank.set(p.itemId, j);
+      if (p.dayId === dayId) continue;
+      try {
+        await api(`/trip-items/${p.itemId}/plan`, "PATCH", { startTime: p.startTime ? p.startTime.slice(0, 5) : null, minutes: p.minutes ?? null, dayId });
+      } catch { /* The same place is already on that day: leave this copy where it is. */ }
+    }
+  }
+  trip = await api<TripDetail>(`/trips/${tripId}`);
+  for (const d of trip.days) {
+    const ids = d.places.map((p) => p.itemId);
+    const sorted = [...ids].sort((a, b) => (rank.get(a) ?? 1e6) - (rank.get(b) ?? 1e6));
+    if (sorted.length > 1 && sorted.some((x, i) => x !== ids[i])) await api(`/trip-days/${d.id}/order`, "PUT", { itemIds: sorted });
+  }
+}
 
 function TripView({ id }: { id: string }) {
   const pal = usePalette();
@@ -40,6 +74,7 @@ function TripView({ id }: { id: string }) {
   const [start, setStart] = useState("");
   const [length, setLength] = useState<number | null>(null);
   const [moveTo, setMoveTo] = useState<string | null>(null);
+  const [dayCount, setDayCount] = useState(1);
   const close = () => setSheet(null);
   const act = useMutation({
     mutationFn: (fn: () => Promise<unknown>) => fn(),
@@ -59,12 +94,28 @@ function TripView({ id }: { id: string }) {
     const r = await api<{ placeId: string }>("/places", "POST", { place: m });
     await api(`/trip-days/${day!.id}/places`, "POST", { placeId: r.placeId });
   });
+  const allStops = t.days.flatMap((d) => d.places);
+  const place = t.destination?.trim() || null;
+  const addIdeas = (ideas: TripIdea[], cityDays: number | null) => act.mutate(async () => {
+    const wasEmpty = allStops.length === 0;
+    for (const i of ideas) {
+      const r = await api<{ placeId: string }>("/places", "POST", { place: i.match });
+      await api(`/trip-days/${day!.id}/places`, "POST", { placeId: r.placeId });
+    }
+    const n = Math.min(14, dateDays(t) ?? cityDays ?? Math.ceil(ideas.length / 4));
+    if (wasEmpty && ideas.length > 1 && n > 1) await arrangeDays(id, n);
+  });
+  const openDays = () => { setDayCount(Math.max(1, Math.min(14, dateDays(t) ?? Math.max(t.days.length, Math.ceil(allStops.length / 4))))); open("days"); };
   const timing = tripTiming(t.startsOn, t.endsOn);
   const stops = day?.places ?? [];
   const route = mapsRouteUrl(stops);
   const needle = filter.trim().toLocaleLowerCase();
+  const country = qc.getQueryData<{ destination: { country: string | null } | null }>(["trip-ideas", id, null])?.destination?.country?.toLocaleLowerCase();
+  const here = (p: Place) => (!!country && p.country?.toLocaleLowerCase() === country)
+    || (!!place && [p.city, p.country].some((v) => !!v && place.toLocaleLowerCase().includes(v.toLocaleLowerCase())));
   const options = (saved.data?.items ?? []).filter((p) => !stops.some((x) => x.id === p.id)
-    && (!needle || [p.name, p.city, p.address].some((v) => v?.toLocaleLowerCase().includes(needle))));
+    && (!needle || [p.name, p.city, p.address].some((v) => v?.toLocaleLowerCase().includes(needle))))
+    .sort((a, b) => Number(here(b)) - Number(here(a)));
   const pins = stops.map((p) => ({ ...p, id: p.itemId }));
   const walk = pathLength(stops);
   const better = bestOrder(stops);
@@ -80,6 +131,25 @@ function TripView({ id }: { id: string }) {
         </>
       }>
       {!!t.notes && <T tone="muted">{t.notes}</T>}
+      {allStops.length === 0 && place && (
+        <Card>
+          <T size="title" weight="semibold">Places to see in {place}</T>
+          <T size="label" tone="muted">Tick the ones you want. I’ll spread them over the days and put each day in a short walking order.</T>
+          <IdeasPicker tripId={id} destination={place} busy={act.isPending} onAdd={addIdeas} action="Plan" />
+          <ErrorNote error={act.error} />
+        </Card>
+      )}
+      {allStops.length === 0 && !place && (
+        <EmptyState icon="map-pin" title="Where are you going?" body="Add a city or country to the trip and I’ll suggest places to see and plan the days.">
+          <Button label="Add a destination" icon="edit-2" onPress={() => open("edit")} />
+        </EmptyState>
+      )}
+      {allStops.length > 1 && (
+        <View style={{ flexDirection: "row", gap: 8 }}>
+          <View style={{ flex: 1 }}><Button label="Plan my days" icon="calendar" variant="secondary" block disabled={act.isPending} onPress={openDays} /></View>
+          {place && <View style={{ flex: 1 }}><Button label="More ideas" icon="star" variant="secondary" block onPress={() => open("ideas")} /></View>}
+        </View>
+      )}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }} accessibilityRole="tablist">
         {t.days.map((d, i) => {
           const parts = d.date ? dateParts(d.date) : null;
@@ -114,12 +184,21 @@ function TripView({ id }: { id: string }) {
           )}
           {stops.length > 0 && <Segmented value={view} onChange={setView} options={[["plan", "Plan"], ["map", "Map"]]} />}
           {!stops.length ? (
-            <EmptyState icon="calendar" title={`Nothing planned for day ${day.number}`} body="Pick from places you’ve saved, or search for a new one. Stops show up in order on the map." />
+            allStops.length > 0 ? <EmptyState icon="calendar" title={`Nothing planned for day ${day.number}`} body="Add a stop, or use Plan my days to spread your places over every day." /> : null
           ) : view === "map" ? (
             <PlaceMap places={pins} numbered height={460} focus={focus} onSelect={(iid) => { setFocus(iid); setView("plan"); }} />
           ) : (
-            stops.map((p, i) => (
-              <View key={p.itemId} style={{ flexDirection: "row", gap: 10 }}>
+            stops.map((p, i) => {
+              const hint = i > 0 ? legHint(stops[i - 1]!, p) : null;
+              return (
+              <View key={p.itemId} style={{ gap: 6 }}>
+              {hint && (
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 6 }}>
+                  <Feather name={hint.icon} size={13} color={pal.textMuted} />
+                  <T size="caption" tone="muted" style={{ flex: 1 }}>{hint.text}</T>
+                </View>
+              )}
+              <View style={{ flexDirection: "row", gap: 10 }}>
                 <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: pal.accent, alignItems: "center", justifyContent: "center", marginTop: 12 }}>
                   <T size="label" weight="semibold" style={{ color: pal.onAccent }}>{i + 1}</T>
                 </View>
@@ -146,9 +225,17 @@ function TripView({ id }: { id: string }) {
                   </View>
                 </Card>
               </View>
-            ))
+              </View>
+              );
+            })
           )}
         </>
+      )}
+      {allStops.some((p) => p.city) && (
+        <Card>
+          <T size="title" weight="semibold">Getting there and around</T>
+          <TravelTipsCard tripId={id} stamp={[...new Set(allStops.map((p) => p.city).filter(Boolean))].join("|")} />
+        </Card>
       )}
       {sheet === "add" && (
         <Sheet title={`Add to day ${day?.number}`} onClose={close}>
@@ -159,7 +246,30 @@ function TripView({ id }: { id: string }) {
           {saved.data?.items.length === 0 && <T tone="muted">You haven’t saved any places yet.</T>}
           {!!saved.data?.items.length && !options.length && <T tone="muted">No saved place matches.</T>}
           <Button label="Search for a new place" icon="search" variant="secondary" onPress={() => setSheet("search")} />
+          {place && <Button label={`Ideas for ${place}`} icon="star" variant="secondary" onPress={() => setSheet("ideas")} />}
           <ErrorNote error={act.error ?? saved.error} />
+        </Sheet>
+      )}
+      {sheet === "ideas" && place && (
+        <Sheet title={`Ideas for ${place}`} onClose={close}>
+          <T size="label" tone="muted">Ticked places go to day {day?.number}.</T>
+          <IdeasPicker tripId={id} destination={place} busy={act.isPending} onAdd={addIdeas} />
+          <ErrorNote error={act.error} />
+        </Sheet>
+      )}
+      {sheet === "days" && (
+        <Sheet title="Plan my days" onClose={close}>
+          <T tone="muted">I’ll spread all {plural(allStops.length, "stop")} over the days: places in the same city stay together, and each day follows a short path. Times you set stay.</T>
+          <Field label="Days">
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+              {Array.from({ length: Math.min(14, Math.max(allStops.length, 1)) }, (_, k) => k + 1).map((k) => (
+                <Chip key={k} label={String(k)} selected={dayCount === k} onPress={() => setDayCount(k)} />
+              ))}
+            </View>
+          </Field>
+          {t.days.length > dayCount && <T size="label" tone="muted">Days after day {dayCount} will be left empty.</T>}
+          <Button label={`Plan ${plural(dayCount, "day")}`} size="lg" block busy={act.isPending} disabled={act.isPending} onPress={() => act.mutate(() => arrangeDays(id, dayCount))} />
+          <ErrorNote error={act.error} />
         </Sheet>
       )}
       {sheet === "search" && <Sheet title="Find a place" onClose={close}><PlaceSearch busy={act.isPending} onPick={addFound} /><ErrorNote error={act.error} /></Sheet>}
