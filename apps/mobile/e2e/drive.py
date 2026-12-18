@@ -86,12 +86,12 @@ def swipe(up=True):
     a, b = (int(h * 0.75), int(h * 0.30)) if up else (int(h * 0.30), int(h * 0.75))
     adb("shell", "input", "swipe", str(w // 2), str(a), str(w // 2), str(b), "300"); time.sleep(0.8)
 
-def scroll_to(text, tries=4, contains=False):
-    """Scrolls down until text is on screen; the composer can push lower sections below the fold."""
+def scroll_to(text=None, tries=4, contains=False, desc=None):
+    """Scrolls down until text (or desc) is on screen; the composer can push lower sections below the fold."""
     for _ in range(tries):
-        if next(nodes(dump(), text=text, contains=contains), None) is not None: return
+        if next(nodes(dump(), text=text, desc=desc, contains=contains), None) is not None: return
         swipe(up=True)
-    find(text=text, contains=contains)
+    find(text=text, desc=desc, contains=contains)
 
 def hide_keyboard():
     if "mInputShown=true" in adb("shell", "dumpsys", "input_method"):
@@ -177,10 +177,10 @@ def main():
     time.sleep(1); shot("trip")
     scroll_to("public transport", contains=True); swipe(up=False); swipe(up=False)
     tap(desc="Add stop"); tap(text="Namlı Gurme"); find(text="3 stops", contains=True)
-    tap(desc="Time for Namlı Gurme"); type_into("Start time", "0930"); hide_keyboard()
+    scroll_to(desc="Time for Namlı Gurme"); tap(desc="Time for Namlı Gurme"); type_into("Start time", "0930"); hide_keyboard()
     tap(text="1 h"); tap(desc="Save", last=True); find(text="09:30 · 1 h"); shot("trip-time")
     assert any(r["body"] == {"startTime": "09:30", "minutes": 60, "dayId": None} for r in requests("PATCH", None)), "stop time not saved"
-    swipe(up=False); tap(desc="Plan my days"); find(text="Plan my days", last=True); tap(text="2"); tap(desc="Plan 2 days")
+    swipe(up=False); swipe(up=False); tap(desc="Plan my days"); find(text="Plan my days", last=True); tap(text="2"); tap(desc="Plan 2 days")
     gone(desc="Plan 2 days", timeout=40); find(text="Day 2"); time.sleep(1); shot("trip-planned")
     assert any(r["path"].endswith("/days") for r in requests("POST", None)), "no day added"
     assert any((r["body"] or {}).get("dayId") for r in requests("PATCH", None)), "no stop moved to the new day"
