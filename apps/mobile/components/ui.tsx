@@ -80,7 +80,8 @@ export function Button({ label, onPress, disabled, variant = "primary", size, ic
       style={({ pressed }) => ({
         minHeight: h, borderRadius: radius.md, paddingHorizontal: size === "sm" ? 12 : 16, flexDirection: "row", gap: 6,
         alignItems: "center", justifyContent: "center", backgroundColor: bg, alignSelf: block ? "stretch" : "flex-start",
-        borderWidth: variant === "secondary" ? 1 : 0, borderColor: c.borderStrong, opacity: disabled ? 0.45 : pressed ? 0.8 : 1,
+        borderWidth: variant === "secondary" ? 1 : 0, borderColor: c.borderStrong, opacity: disabled ? 0.45 : pressed ? 0.85 : 1,
+        transform: [{ scale: pressed && !disabled ? 0.98 : 1 }],
       })}>
       {busy ? <ActivityIndicator size="small" color={fg} /> : icon && <Feather name={icon} size={size === "sm" ? 14 : 16} color={fg} />}
       <Text style={{ color: fg, fontFamily: font.medium, fontSize: size === "sm" ? 13.5 : 15 }}>{label}</Text>
@@ -117,7 +118,7 @@ export function Card({ children, style, onPress, focused, accessibilityLabel }: 
   const c = usePalette();
   const base: ViewStyle = { backgroundColor: c.surface, borderRadius: radius.lg, padding: space.md, gap: space.sm, borderWidth: 1, borderColor: focused ? c.accent : c.border };
   if (!onPress) return <View style={[base, style]}>{children}</View>;
-  return <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel} onPress={onPress} style={({ pressed }) => [base, pressed && { backgroundColor: c.surfaceMuted }, style]}>{children}</Pressable>;
+  return <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel} onPress={onPress} style={({ pressed }) => [base, pressed && { backgroundColor: c.surfaceMuted, transform: [{ scale: 0.99 }] }, style]}>{children}</Pressable>;
 }
 
 /** A tappable list row: leading icon, title and detail, trailing content. */

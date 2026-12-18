@@ -2,10 +2,12 @@
 // A stand-in for Supabase Auth and the TripOS API, for the Android end-to-end test on CI.
 // Keeps everything in memory and logs each request as one JSON line to the file given as argv[2].
 import { createServer } from "node:http";
-import { appendFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 
 const LOG = process.argv[2] ?? "mock-requests.log";
+const COVER = readFileSync(new URL("./cover.jpg", import.meta.url));
+const COVER_URL = "http://127.0.0.1:8787/e2e/cover.jpg";
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
 const now = () => Math.floor(Date.now() / 1000);
 const user = { id: "00000000-0000-4000-8000-000000000001", aud: "authenticated", role: "authenticated", email: "e2e@tripos.test", app_metadata: { provider: "email" }, user_metadata: {}, created_at: new Date().toISOString() };
@@ -52,13 +54,13 @@ const routes = [
   ["POST", /^\/auth\/v1\/logout$/, () => [204]],
   ["GET", /^\/v1\/home$/, () => [200, {
     placeCount: state.places.size,
-    analyses: [...state.analyses.values()].reverse().map((a) => ({ id: a.id, status: a.status, url: a.source.url, platform: a.source.platform, title: a.source.title, image: null, placeCount: a.candidates.filter((c) => c.status === "confirmed").length, requestedAt: a.at })),
+    analyses: [...state.analyses.values()].reverse().map((a) => ({ id: a.id, status: a.status, url: a.source.url, platform: a.source.platform, title: a.source.title, image: a.source.image, placeCount: a.candidates.filter((c) => c.status === "confirmed").length, requestedAt: a.at })),
   }]],
   ["POST", /^\/v1\/shares$/, (_m, body) => {
     const text = [body.sourceUrl, body.sharedText].filter(Boolean).join(" ");
     const platform = /tiktok\.com/.test(body.sourceUrl ?? "") ? "tiktok" : body.sourceUrl ? "other" : "other";
     const a = { id: randomUUID(), at: new Date().toISOString(), status: "received", errorCode: null, text,
-      source: { url: body.sourceUrl ?? null, text: body.sharedText ?? null, platform, title: body.sourceUrl ? "A video about Galata" : null, author: null, image: null }, candidates: [] };
+      source: { url: body.sourceUrl ?? null, text: body.sharedText ?? null, platform, title: body.sourceUrl ? "A video about Galata" : null, author: null, image: body.sourceUrl ? COVER_URL : null }, candidates: [] };
     state.analyses.set(a.id, a);
     return [201, { analysisId: a.id }];
   }],
@@ -80,7 +82,7 @@ const routes = [
   ["GET", /^\/v1\/places\/([0-9a-f-]{36})$/, ([id]) => {
     const p = state.places.get(id); if (!p) return [404, { message: "Not found" }];
     const collections = [...state.collections.values()].filter((c) => c.places.includes(id)).map((c) => ({ id: c.id, title: c.title, note: null }));
-    const sources = [{ id: "src-1", analysisId: "a-1", platform: "instagram", url: "https://www.instagram.com/p/e2e/", title: "Breakfast in Karaköy", author: "istanbul.eats", image: null, sharedAt: new Date().toISOString(), evidence: p.name }];
+    const sources = [{ id: "src-1", analysisId: "a-1", platform: "instagram", url: "https://www.instagram.com/p/e2e/", title: "Breakfast in Karaköy", author: "istanbul.eats", image: COVER_URL, sharedAt: new Date().toISOString(), evidence: p.name }];
     return [200, { ...publicPlace(p), note: p.note ?? null, website: null, collections, trips: [], sources }];
   }],
   ["PATCH", /^\/v1\/places\/([0-9a-f-]{36})$/, ([id], body) => {
@@ -124,6 +126,7 @@ const routes = [
 
 createServer(async (req, res) => {
   const url = new URL(req.url, "http://127.0.0.1");
+  if (url.pathname === "/e2e/cover.jpg") { res.writeHead(200, { "Content-Type": "image/jpeg" }); res.end(COVER); return; }
   const chunks = []; for await (const chunk of req) chunks.push(chunk);
   const bytes = Buffer.concat(chunks);
   const type = req.headers["content-type"] ?? "";

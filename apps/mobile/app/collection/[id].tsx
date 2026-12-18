@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Linking, View } from "react-native";
+import { Linking, Pressable, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -58,15 +58,15 @@ function CollectionView({ id }: { id: string }) {
       ) : (
         c.places.map((p) => (
           <Card key={p.id} focused={focus === p.id}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+            <Pressable accessible={false} onPress={() => router.push(`/place/${p.id}`)}
+              style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, opacity: pressed ? 0.7 : 1 })}>
               <CategoryIcon category={p.category} large />
               <View style={{ flex: 1, minWidth: 0 }}>
-                <T weight="semibold" onPress={() => router.push(`/place/${p.id}`)}>{p.name}</T>
-                <T size="label" tone="muted">{categoryLabel[p.category] ?? "Place"}{p.city ? ` · ${p.city}` : ""}</T>
+                <T weight="semibold" lines={1}>{p.name}</T>
+                <T size="label" tone="muted" lines={1}>{categoryLabel[p.category] ?? "Place"}{p.city ? ` · ${p.city}` : ""}</T>
               </View>
-              <IconButton icon="file-text" label={p.note ? "Edit note" : "Add note"} onPress={() => { setText(p.note ?? ""); open({ note: p }); }} />
-              <IconButton icon="x" label="Remove from collection" onPress={() => open({ remove: p })} />
-            </View>
+              <Feather name="chevron-right" size={18} color={pal.textMuted} />
+            </Pressable>
             {!!p.address && (
               <View style={{ flexDirection: "row", gap: 6 }}>
                 <Feather name="map-pin" size={13} color={pal.textMuted} style={{ marginTop: 3 }} />
@@ -74,7 +74,12 @@ function CollectionView({ id }: { id: string }) {
               </View>
             )}
             {!!p.note && <View style={{ backgroundColor: pal.surfaceMuted, borderRadius: 8, padding: 10 }}><T size="label">{p.note}</T></View>}
-            <Button label="Google Maps" icon="external-link" variant="ghost" size="sm" onPress={() => { void Linking.openURL(mapsPlaceUrl(p)); }} />
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginTop: 2 }}>
+              <Button label="Google Maps" icon="external-link" variant="ghost" size="sm" onPress={() => { void Linking.openURL(mapsPlaceUrl(p)); }} />
+              <View style={{ flex: 1 }} />
+              <IconButton icon="file-text" label={p.note ? "Edit note" : "Add note"} onPress={() => { setText(p.note ?? ""); open({ note: p }); }} />
+              <IconButton icon="x" label="Remove from collection" onPress={() => open({ remove: p })} />
+            </View>
           </Card>
         ))
       )}

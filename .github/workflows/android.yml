@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write # only to keep a pull request's emulator screenshots on the e2e-screens branch
   id-token: write # only to prove to the upload-apk function that this is main's build
 
 concurrency:
@@ -129,6 +129,19 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: e2e-screens, path: e2e-screens, if-no-files-found: ignore }
+      # Small copies of the emulator screenshots on a branch of their own, so a change to the screens can be
+      # looked at without downloading the artifact. The branch holds only the latest pull request's screens.
+      - name: Keep the screenshots on the e2e-screens branch
+        if: always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env: { TOKEN: "${{ github.token }}", SHA: "${{ github.event.pull_request.head.sha }}", REPO: "${{ github.repository }}" }
+        run: |
+          set -eu
+          ls e2e-screens/*.png > /dev/null 2>&1 || exit 0
+          out=$(mktemp -d)
+          for f in e2e-screens/*.png; do ffmpeg -loglevel error -y -i "$f" -vf scale=480:-1 -q:v 4 "$out/$(basename "${f%.png}").jpg"; done
+          cd "$out" && git init -q -b e2e-screens && git add . \
+            && git -c user.name=tripos-ci -c user.email=ci@users.noreply.github.com commit -qm "Emulator screens of $SHA" \
+            && git push -qf "https://x-access-token:$TOKEN@github.com/$REPO.git" HEAD:e2e-screens
       - uses: actions/upload-artifact@v4
         with: { name: apk, path: dist/TripOS.apk }
 

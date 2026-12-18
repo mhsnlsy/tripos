@@ -43,7 +43,10 @@ export default function RootLayout() {
   return (
     <QueryClientProvider client={client}>
       <StatusBar style="auto" />
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.background } }} />
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.background }, animation: "slide_from_right", animationDuration: 260, gestureEnabled: true }}>
+        <Stack.Screen name="incoming" options={{ animation: "fade_from_bottom" }} />
+        <Stack.Screen name="auth" options={{ animation: "fade_from_bottom" }} />
+      </Stack>
     </QueryClientProvider>
   );
 }

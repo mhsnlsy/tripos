@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Linking, View } from "react-native";
+import { Image, Linking, Pressable, View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -149,7 +149,7 @@ function AnalysisView({ id }: { id: string }) {
       meta={`${source.url ? platformName[source.platform] ?? hostOf(source.url) : "Shared text"}${source.author ? ` · ${source.author}` : ""}`}
       title={working ? "Looking for places…" : live.length ? `${plural(live.length, "place")} found` : "No places yet"}>
       {source.url
-        ? <T size="label" tone="muted" lines={1} onPress={() => { void Linking.openURL(source.url!); }}>↗ {source.title || source.url}</T>
+        ? <SourceLink url={source.url} title={source.title || source.url} image={source.image} />
         : !!source.text && <T tone="muted" lines={3}>{source.text}</T>}
 
       {working && !run.error && (
@@ -196,6 +196,23 @@ function AnalysisView({ id }: { id: string }) {
       )}
       {bulk && <CollectionPicker title={`Save ${plural(ready.length, "place")} to`} onClose={() => setBulk(false)} busy={saveAll.isPending} error={saveAll.error} onPick={(cid) => saveAll.mutate(cid)} />}
     </Screen>
+  );
+}
+
+/** The post the places came from: its cover, if it has one, and its title, opening the original. */
+function SourceLink({ url, title, image }: { url: string; title: string; image: string | null }) {
+  const pal = usePalette();
+  const [broken, setBroken] = useState(false);
+  const cover = image && !broken;
+  return (
+    <Pressable accessible={false} onPress={() => { void Linking.openURL(url); }}
+      style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, opacity: pressed ? 0.7 : 1 })}>
+      {cover && <Image source={{ uri: image }} onError={() => setBroken(true)} style={{ width: 56, height: 72, borderRadius: 10, backgroundColor: pal.surfaceMuted }} />}
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+        <T size={cover ? "body" : "label"} weight={cover ? "medium" : "regular"} tone={cover ? "default" : "muted"} lines={cover ? 2 : 1}>{cover ? title : `↗ ${title}`}</T>
+        {cover && <T size="label" tone="accent">Open the original ↗</T>}
+      </View>
+    </Pressable>
   );
 }
 

@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { View } from "react-native";
+import { ActivityIndicator, Pressable, View } from "react-native";
 import { router } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
@@ -13,7 +13,7 @@ import { detectPlatform, platformName } from "../lib/format";
 import { savePendingShare } from "../lib/pending-share";
 import { canReadMedia } from "../lib/read-media";
 import { mediaReader } from "../modules/media-reader/src";
-import { Button, Chip, ErrorNote, T, TextField, usePalette } from "./ui";
+import { Button, Chip, ErrorNote, IconButton, T, TextField, usePalette } from "./ui";
 
 export const EXAMPLES = [
   { label: "Breakfast in Karaköy", text: "Best breakfast in Karaköy: Namlı Gurme for the spread, then baklava at Karaköy Güllüoğlu." },
@@ -88,15 +88,26 @@ export function Composer({ examples, autoFocus }: { examples?: boolean; autoFocu
       <View style={{ borderRadius: radius.lg, borderWidth: 1, borderColor: c.borderStrong, backgroundColor: c.surface, padding: 6, gap: 6 }}>
         <TextField multiline value={value} onChangeText={setValue} maxLength={10000} editable={!send.isPending} autoFocus={autoFocus}
           placeholder="Paste a TikTok, Instagram or YouTube link, an article, or a list of places" accessibilityLabel="Link or text to find places in"
-          style={{ borderWidth: 0, minHeight: 72, backgroundColor: "transparent", paddingHorizontal: 10 }} />
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 6, paddingBottom: 4 }}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 5, flex: 1 }}>
-            <Feather name={kind === "text" ? "file-text" : "link-2"} size={13} color={kind ? c.accent : c.textFaint} />
-            <T size="label" tone={kind ? "accent" : "faint"}>{kind ? platformName[kind] ?? "Web link" : "Link or text"}</T>
-          </View>
-          {!value && <Button label="Paste" icon="clipboard" size="sm" variant="ghost" onPress={() => { void paste(); }} />}
-          {canReadMedia && <Button label="Video" icon="film" size="sm" variant="ghost" busy={picking} accessibilityLabel="Pick a video or screenshot" onPress={() => { void pick(); }} />}
-          <Button label={send.isPending ? "Sending…" : "Find places"} icon="arrow-up" size="sm" disabled={!value.trim()} busy={send.isPending} onPress={submit} />
+          style={{ borderWidth: 0, minHeight: 72, maxHeight: 160, backgroundColor: "transparent", paddingHorizontal: 10, textAlignVertical: "top" }} />
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 4, paddingBottom: 2 }}>
+          {value ? (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 5, flex: 1, paddingLeft: 6 }}>
+              <Feather name={kind === "text" ? "file-text" : "link-2"} size={13} color={kind ? c.accent : c.textFaint} />
+              <T size="label" tone={kind ? "accent" : "faint"} lines={1}>{kind ? platformName[kind] ?? "Web link" : "Link or text"}</T>
+            </View>
+          ) : (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 2, flex: 1 }}>
+              <Button label="Paste" icon="clipboard" size="sm" variant="ghost" onPress={() => { void paste(); }} />
+              {canReadMedia && <Button label="Video" icon="film" size="sm" variant="ghost" busy={picking} accessibilityLabel="Pick a video or screenshot" onPress={() => { void pick(); }} />}
+            </View>
+          )}
+          {!!value && canReadMedia && <IconButton icon="film" label="Pick a video or screenshot" disabled={picking} onPress={() => { void pick(); }} />}
+          <Pressable accessibilityRole="button" accessibilityLabel="Find places" accessibilityState={{ disabled: !value.trim() || send.isPending }}
+            disabled={!value.trim() || send.isPending} onPress={submit}
+            style={({ pressed }) => ({ width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center",
+              backgroundColor: value.trim() ? c.accent : c.surfaceMuted, transform: [{ scale: pressed ? 0.94 : 1 }] })}>
+            {send.isPending ? <ActivityIndicator size="small" color="#fff" /> : <Feather name="arrow-up" size={19} color={value.trim() ? "#fff" : c.textFaint} />}
+          </Pressable>
         </View>
       </View>
       <ErrorNote error={send.error ?? pickError} />
