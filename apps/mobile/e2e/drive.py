@@ -86,12 +86,12 @@ def swipe(up=True):
     a, b = (int(h * 0.75), int(h * 0.30)) if up else (int(h * 0.30), int(h * 0.75))
     adb("shell", "input", "swipe", str(w // 2), str(a), str(w // 2), str(b), "300"); time.sleep(0.8)
 
-def scroll_to(text, tries=4):
+def scroll_to(text, tries=4, contains=False):
     """Scrolls down until text is on screen; the composer can push lower sections below the fold."""
     for _ in range(tries):
-        if next(nodes(dump(), text=text), None) is not None: return
+        if next(nodes(dump(), text=text, contains=contains), None) is not None: return
         swipe(up=True)
-    find(text=text)
+    find(text=text, contains=contains)
 
 def hide_keyboard():
     if "mInputShown=true" in adb("shell", "dumpsys", "input_method"):
@@ -174,7 +174,8 @@ def main():
     find(text="Hagia Sophia", timeout=40); time.sleep(1); shot("trip-ideas")
     tap(text="Hagia Sophia"); tap(text="Galata Tower"); tap(desc="Plan 2 places")
     gone(text="Places to see in Istanbul", timeout=40); find(text="2 stops", contains=True)
-    find(text="public transport", contains=True); time.sleep(1); shot("trip")
+    time.sleep(1); shot("trip")
+    scroll_to("public transport", contains=True); swipe(up=False); swipe(up=False)
     tap(desc="Add stop"); tap(text="Namlı Gurme"); find(text="3 stops", contains=True)
     tap(desc="Time for Namlı Gurme"); type_into("Start time", "0930"); hide_keyboard()
     tap(text="1 h"); tap(desc="Save", last=True); find(text="09:30 · 1 h"); shot("trip-time")

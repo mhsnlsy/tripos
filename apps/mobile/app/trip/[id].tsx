@@ -169,10 +169,12 @@ function TripView({ id }: { id: string }) {
       </ScrollView>
       {day && (
         <>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-            <T size="title" weight="semibold" style={{ flex: 1 }}>Day {day.number} <T size="label" tone="muted">{plural(stops.length, "stop")}{walk > 0 ? ` · ${distanceLabel(walk)}` : ""}</T></T>
-            {route && <Button label="Directions" icon="navigation" size="sm" variant="secondary" onPress={() => { void Linking.openURL(route); }} />}
-            <Button label="Add stop" icon="plus" size="sm" onPress={() => open("add")} />
+          <View style={{ gap: 8 }}>
+            <T size="title" weight="semibold">Day {day.number} <T size="label" tone="muted">{plural(stops.length, "stop")}{walk > 0 ? ` · ${distanceLabel(walk)}` : ""}</T></T>
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              {route && <View style={{ flex: 1 }}><Button label="Directions" icon="navigation" size="sm" variant="secondary" block onPress={() => { void Linking.openURL(route); }} /></View>}
+              <View style={{ flex: 1 }}><Button label="Add stop" icon="plus" size="sm" block onPress={() => open("add")} /></View>
+            </View>
           </View>
           {!sheet && <ErrorNote error={act.error} />}
           {better && view === "plan" && (
