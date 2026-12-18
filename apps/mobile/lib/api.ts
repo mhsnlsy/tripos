@@ -103,3 +103,10 @@ export async function getShared(token: string): Promise<Shared | null> {
 
 /** The public address of a share link. The apps and the website open the same /s/ address. */
 export const shareUrl = (token: string) => `${config.webUrl}/s/${token}`;
+
+export interface TripIdea { name: string; city: string | null; category: string; why: string; match: PlaceMatch }
+export interface TripIdeas { destination: { name: string; country: string | null; kind: "city" | "country" | "region" } | null; cities: { name: string; days: number; why: string }[]; ideas: TripIdea[] }
+export interface TravelTips {
+  legs: { from: string; to: string; options: { mode: string; duration: string | null; cost: string | null; note: string | null }[] }[];
+  cities: { city: string; tips: string[] }[];
+}

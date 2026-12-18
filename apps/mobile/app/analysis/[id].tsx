@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CollectionPicker } from "../../components/collection-picker";
 import { PlaceMap } from "../../components/place-map";
 import { PlaceSearch } from "../../components/place-search";
+import { TripPicker } from "../../components/trip-picker";
 import {
   Button, Card, CategoryIcon, ErrorNote, LoadingState, Notice, Option, Pill, Screen, Segmented, Sheet, SignedIn, T, TextField, usePalette,
 } from "../../components/ui";
@@ -29,7 +30,7 @@ function CandidateCard({ c, match, setMatch, focused, onFocus, refresh }: {
   c: Candidate; match: PlaceMatch | null; setMatch: (m: PlaceMatch) => void; focused: boolean; onFocus: () => void; refresh: () => void;
 }) {
   const pal = usePalette();
-  const [sheet, setSheet] = useState<"search" | "matches" | "save" | null>(null);
+  const [sheet, setSheet] = useState<"search" | "matches" | "save" | "trip" | null>(null);
   const close = useCallback(() => setSheet(null), []);
   const decide = useMutation({
     mutationFn: (body: object) => api(`/candidates/${c.id}`, "POST", body),
@@ -75,7 +76,13 @@ function CandidateCard({ c, match, setMatch, focused, onFocus, refresh }: {
           )}
         </View>
       )}
-      {saved && shown && <Button label="Google Maps" icon="external-link" variant="ghost" size="sm" onPress={() => { void Linking.openURL(mapsPlaceUrl({ ...shown })); }} />}
+      {saved && shown && (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+          {c.place && <Button label="Add to trip" icon="map" size="sm" variant="secondary" onPress={() => setSheet("trip")} />}
+          <Button label="Google Maps" icon="external-link" variant="ghost" size="sm" onPress={() => { void Linking.openURL(mapsPlaceUrl({ ...shown })); }} />
+        </View>
+      )}
+      {sheet === "trip" && c.place && <TripPicker placeIds={[c.place.id]} suggestion={c.place.city ?? c.city} onClose={close} />}
       {!sheet && <ErrorNote error={decide.error} />}
       {sheet === "matches" && (
         <Sheet title="Which one is it?" onClose={close}>
@@ -118,6 +125,7 @@ function AnalysisView({ id }: { id: string }) {
   const [chosen, setChosen] = useState<Record<string, PlaceMatch>>({});
   const [focus, setFocus] = useState<string | null>(null);
   const [bulk, setBulk] = useState(false);
+  const [toTrip, setToTrip] = useState(false);
   const [view, setView] = useState<"list" | "map">("list");
   const refresh = useCallback(() => {
     for (const k of [["analysis", id], ["home"], ["collections"], ["collection"], ["places"]]) void qc.invalidateQueries({ queryKey: k });
@@ -138,6 +146,7 @@ function AnalysisView({ id }: { id: string }) {
   const data = q.data;
   const working = run.isPending || WORKING.includes(data.status);
   const live = data.candidates.filter((c) => c.status !== "rejected");
+  const savedPlaces = data.candidates.flatMap((c) => (c.status === "confirmed" && c.place ? [c.place] : []));
   const pins = live.flatMap((c) => {
     const p = c.status === "confirmed" && c.place ? c.place : matchOf(c);
     return p && p.latitude !== null ? [{ id: c.id, name: p.name, address: p.address, latitude: p.latitude, longitude: p.longitude }] : [];
@@ -180,6 +189,12 @@ function AnalysisView({ id }: { id: string }) {
             <PlaceMap places={pins} height={460} focus={focus} onSelect={(cid) => { setFocus(cid); setView("list"); }} />
           ) : (
             <>
+              {savedPlaces.length > 0 && (
+                <Card style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                  <T style={{ flex: 1 }}>Going there? Add {savedPlaces.length === 1 ? "it" : `all ${savedPlaces.length}`} to a trip and I’ll help plan the days.</T>
+                  <Button label="Add to trip" icon="map" size="sm" onPress={() => setToTrip(true)} />
+                </Card>
+              )}
               {ready.length > 1 && (
                 <Card style={{ flexDirection: "row", alignItems: "center" }}>
                   <T style={{ flex: 1 }}><T weight="semibold">{ready.length}</T> places are ready to save</T>
@@ -194,6 +209,7 @@ function AnalysisView({ id }: { id: string }) {
           )}
         </>
       )}
+      {toTrip && <TripPicker placeIds={savedPlaces.map((p) => p.id)} suggestion={savedPlaces[0]?.city} onClose={() => setToTrip(false)} />}
       {bulk && <CollectionPicker title={`Save ${plural(ready.length, "place")} to`} onClose={() => setBulk(false)} busy={saveAll.isPending} error={saveAll.error} onPick={(cid) => saveAll.mutate(cid)} />}
     </Screen>
   );

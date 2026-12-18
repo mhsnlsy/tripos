@@ -10,7 +10,7 @@ const COUNTRY_ALIASES: Record<string, string> = {
   uk: "united kingdom", "great britain": "united kingdom", england: "united kingdom", scotland: "united kingdom", wales: "united kingdom",
   holland: "netherlands", "the netherlands": "netherlands", "czech republic": "czechia", deutschland: "germany", espana: "spain", italia: "italy",
 };
-const countryKey = (c: string | null | undefined) => { const f = fold(c ?? ""); return f ? COUNTRY_ALIASES[f] ?? f : ""; };
+export const countryKey = (c: string | null | undefined) => { const f = fold(c ?? ""); return f ? COUNTRY_ALIASES[f] ?? f : ""; };
 
 /** The city and country most of the post's places share, so a name with no city of its own is looked for there. */
 export function sharedArea(places: { city: string | null; country: string | null }[]): { city: string | null; country: string } | null {

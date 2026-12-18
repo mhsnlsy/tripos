@@ -32,12 +32,23 @@ def center(n):
     x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
     return (x1 + x2) // 2, (y1 + y2) // 2
 
+_revived = 0
+
 def close_anr():
     # A slow emulator sometimes shows "<system app> isn't responding" on top; stop that app (never TripOS) to close it.
     hung = re.search(r"mCurrentFocus=.*Application Not Responding: ([\w.]+)", adb("shell", "dumpsys", "window", check=False))
     if hung and hung.group(1) != PKG:
         print("closing a stuck", hung.group(1), flush=True)
         adb("shell", "am", "force-stop", hung.group(1), check=False)
+    # When Play services restart on the emulator, Android also kills apps that use its font provider. That is the
+    # emulator, not TripOS: bring the app back once per such kill. A crash of TripOS itself is not restarted.
+    global _revived
+    kills = re.findall(rf"Killing \d+:{re.escape(PKG)}/\S+ \(adj \d+\): depends on provider .* in dying proc",
+                       adb("shell", "logcat", "-d", "-s", "ActivityManager", check=False))
+    if kills and len(kills) > _revived:
+        _revived = len(kills)
+        print("Play services restarted and took TripOS down; opening it again", flush=True)
+        adb("shell", "am", "start", "-n", f"{PKG}/.MainActivity", check=False); time.sleep(4)
 
 def find(text=None, desc=None, contains=False, timeout=25, last=False):
     end = time.time() + timeout
@@ -75,12 +86,12 @@ def swipe(up=True):
     a, b = (int(h * 0.75), int(h * 0.30)) if up else (int(h * 0.30), int(h * 0.75))
     adb("shell", "input", "swipe", str(w // 2), str(a), str(w // 2), str(b), "300"); time.sleep(0.8)
 
-def scroll_to(text, tries=4):
-    """Scrolls down until text is on screen; the composer can push lower sections below the fold."""
+def scroll_to(text=None, tries=4, contains=False, desc=None):
+    """Scrolls down until text (or desc) is on screen; the composer can push lower sections below the fold."""
     for _ in range(tries):
-        if next(nodes(dump(), text=text), None) is not None: return
+        if next(nodes(dump(), text=text, desc=desc, contains=contains), None) is not None: return
         swipe(up=True)
-    find(text=text)
+    find(text=text, desc=desc, contains=contains)
 
 def hide_keyboard():
     if "mInputShown=true" in adb("shell", "dumpsys", "input_method"):
@@ -159,11 +170,23 @@ def main():
 
     tab("Trips"); tap(desc="New"); find(text="New trip")
     type_into("Trip name", "Istanbul weekend"); type_into("Destination", "Istanbul"); hide_keyboard()
-    tap(desc="Create trip"); find(text="Istanbul weekend"); find(text="Day 1")
-    tap(desc="Add stop"); tap(text="Namlı Gurme"); find(text="1 stop", contains=True); time.sleep(1); shot("trip")
-    tap(desc="Time for Namlı Gurme"); type_into("Start time", "0930"); hide_keyboard()
+    tap(desc="Create trip"); find(text="Istanbul weekend"); find(text="Places to see in Istanbul")
+    find(text="Hagia Sophia", timeout=40); time.sleep(1); shot("trip-ideas")
+    tap(text="Hagia Sophia"); tap(text="Galata Tower"); tap(desc="Plan 2 places")
+    gone(text="Places to see in Istanbul", timeout=40); find(text="2 stops", contains=True)
+    time.sleep(1); shot("trip")
+    scroll_to("public transport", contains=True); swipe(up=False); swipe(up=False)
+    tap(desc="Add stop"); tap(text="Namlı Gurme"); find(text="3 stops", contains=True)
+    scroll_to(desc="Time for Namlı Gurme"); tap(desc="Time for Namlı Gurme"); type_into("Start time", "0930"); hide_keyboard()
     tap(text="1 h"); tap(desc="Save", last=True); find(text="09:30 · 1 h"); shot("trip-time")
     assert any(r["body"] == {"startTime": "09:30", "minutes": 60, "dayId": None} for r in requests("PATCH", None)), "stop time not saved"
+    swipe(up=False); swipe(up=False); tap(desc="Plan my days"); find(text="Plan my days", last=True); tap(text="2"); tap(desc="Plan 2 days")
+    gone(desc="Plan 2 days", timeout=40); find(text="Day 2"); time.sleep(1); shot("trip-planned")
+    assert any(r["path"].endswith("/days") for r in requests("POST", None)), "no day added"
+    assert any((r["body"] or {}).get("dayId") for r in requests("PATCH", None)), "no stop moved to the new day"
+    scroll_to("Getting there and around"); tap(desc="Getting there and around", last=True)
+    time.sleep(2); swipe(up=True); find(text="Istanbulkart", contains=True, timeout=40); shot("trip-tips")
+    swipe(up=False); swipe(up=False)
 
     # Share menu, app already open: the link arrives through onNewIntent.
     share("Look at this https://www.tiktok.com/@istanbul/video/7300000000000000001")

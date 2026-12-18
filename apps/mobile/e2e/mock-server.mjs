@@ -19,6 +19,7 @@ const MATCHES = {
   "Karaköy Güllüoğlu": { provider: "osm", providerPlaceId: "node/2", name: "Karaköy Güllüoğlu", category: "cafe", address: "Mumhane Cd. 171, Karaköy", city: "Istanbul", country: "Türkiye", latitude: 41.0222, longitude: 28.9772 },
   "Galata Tower": { provider: "osm", providerPlaceId: "node/3", name: "Galata Tower", category: "viewpoint", address: "Bereketzade, Galata", city: "Istanbul", country: "Türkiye", latitude: 41.0256, longitude: 28.9742 },
 };
+const HAGIA_SOPHIA = { provider: "osm", providerPlaceId: "way/4", name: "Hagia Sophia", category: "attraction", address: "Sultanahmet", city: "Istanbul", country: "Türkiye", latitude: 41.0086, longitude: 28.9802 };
 const state = { analyses: new Map(), places: new Map(), collections: new Map(), trips: new Map(), shares: new Map() };
 
 function candidatesFor(text) {
@@ -114,8 +115,25 @@ const routes = [
   }],
   ["GET", /^\/v1\/trips\/([^/]+)$/, ([id]) => state.trips.has(id) ? [200, tripDetail(state.trips.get(id))] : [404, { message: "Not found" }]],
   ["POST", /^\/v1\/trips\/([^/]+)\/days$/, ([id]) => { const t = state.trips.get(id); t.days.push({ id: randomUUID(), number: t.days.length + 1, date: null, items: [] }); return [201, { ok: true }]; }],
+  ["GET", /^\/v1\/trips\/([^/]+)\/ideas$/, () => [200, {
+    destination: { name: "Istanbul", country: "Türkiye", kind: "city" }, cities: [],
+    ideas: [
+      { name: "Hagia Sophia", city: "Istanbul", category: "attraction", why: "Byzantine church, then mosque, with a huge dome.", match: HAGIA_SOPHIA },
+      { name: "Galata Tower", city: "Istanbul", category: "viewpoint", why: "Views over the Golden Horn.", match: MATCHES["Galata Tower"] },
+    ],
+  }]],
+  ["GET", /^\/v1\/trips\/([^/]+)\/travel-tips$/, () => [200, { legs: [], cities: [{ city: "Istanbul", tips: ["Get an Istanbulkart for trams, metro and ferries."] }] }]],
+  ["PUT", /^\/v1\/trip-days\/([^/]+)\/order$/, ([id], body) => {
+    for (const t of state.trips.values()) for (const d of t.days) if (d.id === id) { d.items.sort((a, b) => body.itemIds.indexOf(a.id) - body.itemIds.indexOf(b.id)); return [204, undefined]; }
+    return [404, { message: "Not found" }];
+  }],
   ["PATCH", /^\/v1\/trip-items\/([^/]+)\/plan$/, ([id], body) => {
-    for (const t of state.trips.values()) for (const d of t.days) for (const i of d.items) if (i.id === id) { i.startTime = body.startTime; i.minutes = body.minutes; return [204, undefined]; }
+    for (const t of state.trips.values()) for (const d of t.days) for (const i of d.items) if (i.id === id) {
+      i.startTime = body.startTime; i.minutes = body.minutes;
+      const to = body.dayId && t.days.find((x) => x.id === body.dayId);
+      if (to && to !== d) { d.items.splice(d.items.indexOf(i), 1); to.items.push(i); }
+      return [204, undefined];
+    }
     return [404, { message: "Not found" }];
   }],
   ["POST", /^\/v1\/trip-days\/([^/]+)\/places$/, ([id], body) => {

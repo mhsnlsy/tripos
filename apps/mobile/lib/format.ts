@@ -24,7 +24,7 @@ export const isoDate = (x: Date) => `${x.getFullYear()}-${String(x.getMonth() + 
 export const fromIso = (s: string) => { const [y, m, day] = s.split("-").map(Number); return new Date(y!, m! - 1, day!); };
 
 const todayIso = () => isoDate(new Date());
-const daysBetween = (a: string, b: string) => Math.round((Date.parse(b + "T00:00:00Z") - Date.parse(a + "T00:00:00Z")) / 86_400_000);
+export const daysBetween = (a: string, b: string) => Math.round((Date.parse(b + "T00:00:00Z") - Date.parse(a + "T00:00:00Z")) / 86_400_000);
 
 /** "In 12 days", "Tomorrow", "Happening now", "Past" for a trip. */
 export function tripTiming(startsOn: string | null, endsOn: string | null): { label: string; state: "upcoming" | "now" | "past" | "undated" } {
