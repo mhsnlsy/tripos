@@ -162,7 +162,7 @@ def main():
     assert any("phone reader" in (r["body"].get("readNotes") or "") for r in warm), "share menu did not try the video"
 
     # A TikTok link pasted on Home goes through the same reading as one from the Share menu.
-    adb("shell", "input", "keyevent", "4"); time.sleep(1)
+    tap(desc="Back"); time.sleep(1)
     tab("Home"); type_into("Link or text to find places in", "https://www.tiktok.com/@istanbul/video/7300000000000000004"); hide_keyboard()
     tap(desc="Find places"); find(text="1 place found", timeout=60); shot("paste-tiktok")
     pasted = [r for r in requests("POST", "/v1/shares") if r["body"].get("sourceUrl", "").endswith("7300000000000000004")]
