@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { analyze } from "../src/services/analyze";
+import { analyze, namesMatch, sharedArea } from "../src/services/analyze";
 import { canonicalTikTok, gatherContent, isSafeUrl, parseHtml } from "../src/services/content";
 import { parsePlaces } from "../src/services/extract";
-import { searchPlaces } from "../src/services/geocode";
+import { searchPlaces, type Area, type PlaceMatch } from "../src/services/geocode";
 
 const caption = "Sabah Forno Balat'ta kahvaltı, sonra Kariye Camii'ne yürüdük";
 const found = [{ osm_type: "way", osm_id: 7, name: "Kariye Camii", category: "historic", type: "mosque", display_name: "Kariye Camii, Fatih", lat: "41.03", lon: "28.93", address: { city: "Istanbul", country: "Turkey" } }];
@@ -115,6 +115,50 @@ describe("analyze", () => {
   it("fails honestly when the model is unavailable", async () => {
     const out = await analyze({ fetcher: vi.fn(), extractor: { extract: () => Promise.reject(new Error("quota")) }, pause }, { url: null, platform: "other", texts: [caption] });
     expect(out).toMatchObject({ status: "failed", candidates: [] });
+  });
+});
+
+describe("places in one area", () => {
+  const pause = async () => {};
+  const m = (name: string, country: string, latitude: number, longitude: number, id: string): PlaceMatch => ({
+    provider: "osm", providerPlaceId: id, name, category: "shop", address: null, city: null, country, latitude, longitude,
+  });
+  const extractor = { extract: async () => [
+    { name: "GODIVA", category: "shop", city: null, country: null, evidence: "GODIVA", confidence: 0.8 },
+    { name: "Tersane İstanbul", category: "other", city: "Istanbul", country: "Turkey", evidence: "Tersane İstanbul", confidence: 0.9 },
+    { name: "MAGNUM", category: "shop", city: null, country: null, evidence: "MAGNUM", confidence: 0.8 },
+  ] };
+  const tersane = m("Tersane İstanbul", "Türkiye", 41.0358, 28.9551, "W1");
+  it("looks for chain shops next to the place the video is in, and never in another country", async () => {
+    const calls: [string, Area | undefined][] = [];
+    const search = async (q: string, area?: Area): Promise<PlaceMatch[]> => {
+      calls.push([q, area]);
+      if (q.startsWith("Tersane")) return [tersane];
+      if (q === "GODIVA" && area) return [m("Godiva", "Türkiye", 41.2, 29.1, "far"), m("Godiva", "Türkiye", 41.036, 28.956, "near")];
+      if (q.startsWith("MAGNUM")) return [m("Magnum", "Netherlands", 53.4, 6.8, "nl"), m("Rio Grande do Sul", "Türkiye", 41.0, 29.0, "x")];
+      return [];
+    };
+    const out = await analyze({ fetcher: vi.fn(), extractor, pause, search }, { url: null, platform: "other", texts: ["Tersane İstanbul GODIVA MAGNUM"] });
+    expect(calls[0]![0]).toBe("Tersane İstanbul, Istanbul, Turkey");
+    expect(calls[1]).toEqual(["GODIVA", expect.objectContaining({ south: expect.any(Number) })]);
+    expect(out.candidates.map((c: any) => c.name)).toEqual(["GODIVA", "Tersane İstanbul", "MAGNUM"]); // eslint-disable-line @typescript-eslint/no-explicit-any
+    expect(out.candidates[0]).toMatchObject({ matches: [{ providerPlaceId: "near" }, { providerPlaceId: "far" }] });
+    expect(out.candidates[2]).toMatchObject({ matches: [] });
+    expect(out.status).toBe("partial");
+  });
+  it("finds the area from the other places and keeps the right country", () => {
+    expect(sharedArea([{ city: null, country: null }, { city: "Istanbul", country: "Turkey" }, { city: "Kadıköy", country: "Türkiye" }]))
+      .toEqual({ city: "Istanbul", country: "Turkey" });
+    expect(namesMatch("Magnum", "Rio Grande do Sul")).toBe(false);
+    expect(namesMatch("Karaköy Güllüoğlu", "Güllüoğlu Karaköy")).toBe(true);
+    expect(namesMatch("Kahve Istanbul", "Istanbul", ["Istanbul"])).toBe(false);
+  });
+  it("leaves a chain unresolved when none of its branches is by the place the video is in", async () => {
+    const search = async (q: string, area?: Area): Promise<PlaceMatch[]> =>
+      q.startsWith("Tersane") ? [tersane] : q.startsWith("GODIVA") && !area ? [m("Godiva", "Türkiye", 41.08, 29.01, "a"), m("Godiva", "Türkiye", 40.98, 29.03, "b")] : [];
+    const out = await analyze({ fetcher: vi.fn(), extractor, pause, search }, { url: null, platform: "other", texts: ["Tersane İstanbul GODIVA MAGNUM"] });
+    expect(out.candidates[0]).toMatchObject({ name: "GODIVA", matches: [] });
+    expect(out.candidates[1]).toMatchObject({ matches: [{ providerPlaceId: "W1" }] });
   });
 });
 

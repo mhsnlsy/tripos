@@ -6,7 +6,7 @@ import { supabaseRpc, type Rpc } from "./repositories/rpc";
 import { analyze } from "./services/analyze";
 import type { Fetcher } from "./services/content";
 import { workersAiExtractor, type PlaceExtractor } from "./services/extract";
-import { databaseGeocoderStore, searchPlaces, type GeocoderStore } from "./services/geocode";
+import { databaseGeocoderStore, searchPlaces, type Area, type GeocoderStore } from "./services/geocode";
 import { MAX_AUDIO_BYTES, MAX_AUDIO_SECONDS, workersAiTranscriber, type Transcriber } from "./services/transcribe";
 
 export interface RouteDeps {
@@ -68,7 +68,7 @@ export function mountRoutes(app: Hono<AppEnv>, deps: RouteDeps) {
   const geocoder = (c: Context<AppEnv>) => {
     const store = deps.geocoderStore !== undefined ? deps.geocoderStore : databaseGeocoderStore(rpc(c), c.env.GEOCODER_SECRET);
     const config = { store, pause: deps.pause, nominatimUrl: c.env.NOMINATIM_URL, photonUrl: c.env.PHOTON_URL };
-    return { search: (q: string) => searchPlaces(fetcher(), q, config), searchGapMs: store ? 0 : undefined };
+    return { search: (q: string, area?: Area) => searchPlaces(fetcher(), q, config, area), searchGapMs: store ? 0 : undefined };
   };
   const id = (c: Context<AppEnv>, name = "id") => {
     const r = z.uuid().safeParse(c.req.param(name));
