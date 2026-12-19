@@ -14,8 +14,9 @@ import {
   fill, useGradients,
 } from "../../components/ui";
 import { api, type Place, type PlaceMatch, type TripDetail, type TripIdea } from "../../lib/api";
-import { categoryLabel, dateParts, dateRange, daysBetween, mapsRouteUrl, plural, tripTiming } from "../../lib/format";
-import { legHint, planDays, describeDays, type DayKind } from "../../lib/plan";
+import { categoryLabel, dateParts, dateRange, mapsRouteUrl, plural, tripTiming } from "../../lib/format";
+import { legHint, describeDays, type DayKind } from "../../lib/plan";
+import { MAX_DAYS, arrangeDays, dateDays } from "../../lib/trip-plan";
 import { bestOrder, distanceLabel, minutesLabel, pathLength } from "../../lib/route";
 
 const LENGTHS: [number | null, string][] = [[null, "No length"], [30, "30 min"], [60, "1 h"], [90, "1 h 30 min"], [120, "2 h"], [180, "3 h"]];
@@ -29,42 +30,7 @@ function normaliseTime(v: string): string {
 type Item = TripDetail["days"][number]["places"][number];
 type SheetState = "add" | "search" | "ideas" | "days" | "edit" | "delete" | "share" | { note: Item } | { plan: Item } | null;
 
-const MAX_DAYS = 30;
 const short = (s: string) => (s.length > 18 ? `${s.slice(0, 17)}…` : s);
-const dateDays = (t: { startsOn: string | null; endsOn: string | null }) => (t.startsOn && t.endsOn && t.endsOn >= t.startsOn ? daysBetween(t.startsOn, t.endsOn) + 1 : null);
-
-/** Spreads every stop of the trip over `n` days (adding days when needed) and puts each day in a short walking order. */
-async function arrangeDays(tripId: string, n: number) {
-  let trip = await api<TripDetail>(`/trips/${tripId}`);
-  if (trip.days.length < n) {
-    for (let k = trip.days.length; k < n; k++) await api(`/trips/${tripId}/days`, "POST");
-    trip = await api<TripDetail>(`/trips/${tripId}`);
-  }
-  const items = trip.days.flatMap((d) => d.places.map((p) => ({ ...p, dayId: d.id })));
-  const seen = new Set<string>();
-  const unique = items.filter((p) => (seen.has(p.id) ? false : (seen.add(p.id), true)));
-  const plan = planDays(unique, n);
-  const rank = new Map<string, number>();
-  for (const [i, list] of plan.entries()) {
-    const dayId = trip.days[i]!.id;
-    for (const [j, p] of list.entries()) {
-      rank.set(p.itemId, j);
-      if (p.dayId === dayId) continue;
-      try {
-        await api(`/trip-items/${p.itemId}/plan`, "PATCH", { startTime: p.startTime ? p.startTime.slice(0, 5) : null, minutes: p.minutes ?? null, dayId });
-      } catch (err) {
-        // The same place is already on that day: leave this copy where it is. Anything else stops the plan and shows why.
-        if ((err as { status?: number }).status !== 409) throw err;
-      }
-    }
-  }
-  trip = await api<TripDetail>(`/trips/${tripId}`);
-  for (const d of trip.days) {
-    const ids = d.places.map((p) => p.itemId);
-    const sorted = [...ids].sort((a, b) => (rank.get(a) ?? 1e6) - (rank.get(b) ?? 1e6));
-    if (sorted.length > 1 && sorted.some((x, i) => x !== ids[i])) await api(`/trip-days/${d.id}/order`, "PUT", { itemIds: sorted });
-  }
-}
 
 function TripView({ id }: { id: string }) {
   const pal = usePalette();

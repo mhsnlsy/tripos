@@ -5,6 +5,7 @@ import { Feather } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { PlaceMap } from "../../components/place-map";
 import { PlaceSearch } from "../../components/place-search";
+import { TripPicker } from "../../components/trip-picker";
 import { ShareButton, ShareSheet } from "../../components/share-sheet";
 import {
   Button, Card, CategoryIcon, EmptyState, ErrorNote, Field, IconButton, LoadingState, Screen, Segmented, Sheet, SignedIn, T, TextField, usePalette,
@@ -13,7 +14,7 @@ import {
 import { api, type CollectionDetail, type Place, type PlaceMatch } from "../../lib/api";
 import { categoryLabel, mapsPlaceUrl, plural } from "../../lib/format";
 
-type SheetState = "add" | "edit" | "delete" | "share" | { note: Place } | { remove: Place } | null;
+type SheetState = "add" | "edit" | "delete" | "share" | "trip" | { note: Place } | { remove: Place } | null;
 
 function CollectionView({ id }: { id: string }) {
   const pal = usePalette();
@@ -53,6 +54,9 @@ function CollectionView({ id }: { id: string }) {
         {!!c.places.length && <View style={{ flex: 1 }}><Segmented value={view} onChange={setView} options={[["list", "List"], ["map", "Map"]]} /></View>}
         <Button label="Add place" icon="plus" size="sm" onPress={() => open("add")} />
       </View>
+      {c.places.length > 1 && (
+        <Button label={`Plan a trip with these ${c.places.length} places`} icon="map" variant="secondary" block onPress={() => open("trip")} />
+      )}
       {!c.places.length ? (
         <EmptyState icon="bookmark" title="Nothing saved here yet" body="Search for a place by name, or save places from a post you share with TripOS." />
       ) : view === "map" ? (
@@ -99,6 +103,7 @@ function CollectionView({ id }: { id: string }) {
           <ErrorNote error={act.error} />
         </Sheet>
       )}
+      {sheet === "trip" && <TripPicker placeIds={c.places.map((p) => p.id)} suggestion={cities[0] ?? c.title} onClose={close} />}
       {sheet === "share" && <ShareSheet kind="collection" id={c.id} title={c.title} onClose={close} />}
       {sheet === "delete" && (
         <Sheet title={`Delete “${c.title}”?`} onClose={close}>

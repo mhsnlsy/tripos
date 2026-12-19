@@ -3,7 +3,7 @@ import type { Context, Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "./env";
 import { HttpError } from "./errors";
-import { supabaseRpc, type Rpc } from "./repositories/rpc";
+import { supabaseInsert, supabaseRpc, type Insert, type Rpc } from "./repositories/rpc";
 import { analyze } from "./services/analyze";
 import type { Fetcher } from "./services/content";
 import { workersAiExtractor, type PlaceExtractor } from "./services/extract";
@@ -17,6 +17,7 @@ export interface RouteDeps {
   transcriber?: Transcriber;
   /** A null token calls the database anonymously (public share links). */
   rpc?: (token: string | null) => Rpc;
+  insert?: (token: string) => Insert;
   pause?: (ms: number) => Promise<void>;
   geocoderStore?: GeocoderStore | null;
   planner?: Planner;
@@ -46,6 +47,13 @@ const database = (c: Context<AppEnv>, deps: RouteDeps, token: string | null): Rp
   const { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } = c.env;
   if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY) throw new HttpError(503, "database_not_configured", "Database is not configured");
   return supabaseRpc(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, token);
+};
+
+const inserter = (c: Context<AppEnv>, deps: RouteDeps, token: string): Insert => {
+  if (deps.insert) return deps.insert(token);
+  const { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } = c.env;
+  if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY) throw new HttpError(503, "database_not_configured", "Database is not configured");
+  return supabaseInsert(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, token);
 };
 
 /** Share link tokens: 24-64 URL-safe characters (see database/migrations/0006_share_links.sql). */
@@ -185,6 +193,17 @@ export function mountRoutes(app: Hono<AppEnv>, deps: RouteDeps) {
   });
   app.delete("/collections/:id", async (c) => {
     await rpc(c)("delete_collection", { p_id: id(c) });
+    return c.body(null, 204);
+  });
+  // Adds a place already in the person's library to one of their collections. A place already there is not an error.
+  app.post("/collections/:id/places", async (c) => {
+    const b = await body(c, z.object({ placeId: z.uuid() }));
+    const token = c.req.header("Authorization")!.replace(/^Bearer\s+/i, "");
+    try {
+      await inserter(c, deps, token)("collection_places", { collection_id: id(c), place_id: b.placeId });
+    } catch (e) {
+      if (!(e instanceof HttpError && e.status === 409)) throw e;
+    }
     return c.body(null, 204);
   });
   app.patch("/collections/:id/places/:placeId", async (c) => {

@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { SignJWT, createLocalJWKSet, exportJWK, generateKeyPair, type JWTVerifyGetKey } from "jose";
 import { createApp } from "../src/app";
+import { HttpError } from "../src/errors";
 
 const env = { SUPABASE_URL: "https://test.supabase.co" };
 const iss = "https://test.supabase.co/auth/v1";
@@ -206,5 +207,34 @@ describe("daily itinerary", () => {
     expect((await send(`/v1/trip-days/${day}/order`, "PUT", { itemIds: [item, day] })).status).toBe(204);
     expect(calls).toEqual([{ fn: "order_trip_day", args: { p_day: day, p_items: [item, day] } }]);
     expect((await send(`/v1/trip-days/${day}/order`, "PUT", { itemIds: ["nope"] })).status).toBe(400);
+  });
+});
+
+describe("adding a saved place to a collection", () => {
+  const collection = "0c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f";
+  const place = "6f1c2b8e-0d9a-4c51-9a7e-3b2f1d0c4e5a";
+  const rows: { table: string; row: Record<string, unknown> }[] = [];
+  let already = false;
+  const app = createApp({
+    resolveKeys: () => keys,
+    rpc: () => async <T>() => null as T,
+    insert: () => async (table, row) => {
+      if (already) throw new HttpError(409, "conflict", "already");
+      rows.push({ table, row });
+    },
+  });
+  const send = async (b: unknown) =>
+    app.request(`/v1/collections/${collection}/places`, { method: "POST", headers: { Authorization: `Bearer ${await token()}` }, body: JSON.stringify(b) }, env);
+  it("adds the place as the signed-in person", async () => {
+    expect((await send({ placeId: place })).status).toBe(204);
+    expect(rows).toEqual([{ table: "collection_places", row: { collection_id: collection, place_id: place } }]);
+  });
+  it("treats a place that is already there as done", async () => {
+    already = true;
+    expect((await send({ placeId: place })).status).toBe(204);
+    already = false;
+  });
+  it("rejects a place id that isn't one", async () => {
+    expect((await send({ placeId: "nope" })).status).toBe(400);
   });
 });
