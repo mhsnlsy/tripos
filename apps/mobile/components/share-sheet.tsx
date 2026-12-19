@@ -4,7 +4,7 @@ import * as Clipboard from "expo-clipboard";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { radius } from "@tripos/design-system";
 import { api, shareUrl } from "../lib/api";
-import { Button, ErrorNote, IconButton, IconTile, LoadingState, Sheet, T, usePalette } from "./ui";
+import { Button, ErrorNote, IconButton, IconTile, LoadingState, Sheet, T, fill, useGradients, usePalette } from "./ui";
 
 type Kind = "trip" | "collection";
 const base = (kind: Kind, id: string) => `/${kind === "trip" ? "trips" : "collections"}/${id}/share`;
@@ -29,6 +29,7 @@ function Switch({ on, disabled, onPress }: { on: boolean; disabled?: boolean; on
 
 export function ShareSheet({ kind, id, title, onClose }: { kind: Kind; id: string; title: string; onClose: () => void }) {
   const c = usePalette();
+  const g = useGradients();
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["share", kind, id], queryFn: () => api<{ token: string | null }>(base(kind, id)) });
   const set = useMutation({
@@ -54,7 +55,7 @@ export function ShareSheet({ kind, id, title, onClose }: { kind: Kind; id: strin
           </View>
           {token && (
             <>
-              <View style={{ borderRadius: radius.md, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface, padding: 12 }}>
+              <View style={{ borderRadius: radius.md, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface, padding: 12, ...fill(g.surface) }}>
                 <T size="label" selectable lines={2}>{url}</T>
               </View>
               <View style={{ flexDirection: "row", gap: 8 }}>

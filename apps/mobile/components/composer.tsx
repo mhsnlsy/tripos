@@ -13,7 +13,7 @@ import { detectPlatform, platformName } from "../lib/format";
 import { savePendingShare } from "../lib/pending-share";
 import { canReadMedia } from "../lib/read-media";
 import { mediaReader } from "../modules/media-reader/src";
-import { Button, Chip, ErrorNote, IconButton, T, TextField, usePalette } from "./ui";
+import { Button, Chip, ErrorNote, IconButton, T, TextField, fill, useGradients, usePalette } from "./ui";
 
 export const EXAMPLES = [
   { label: "Breakfast in Karaköy", text: "Best breakfast in Karaköy: Namlı Gurme for the spread, then baklava at Karaköy Güllüoğlu." },
@@ -45,6 +45,7 @@ export function useSendShare(onDone?: () => void, { replace = false }: { replace
 /** The paste box: a link, a caption or a friend's notes go in, places come out. */
 export function Composer({ examples, autoFocus }: { examples?: boolean; autoFocus?: boolean }) {
   const c = usePalette();
+  const g = useGradients();
   const [value, setValue] = useState("");
   const send = useSendShare(() => setValue(""));
   const kind = detectPlatform(value);
@@ -85,7 +86,7 @@ export function Composer({ examples, autoFocus }: { examples?: boolean; autoFocu
   };
   return (
     <View style={{ gap: 10 }}>
-      <View style={{ borderRadius: radius.lg, borderWidth: 1, borderColor: c.borderStrong, backgroundColor: c.surface, padding: 6, gap: 6 }}>
+      <View style={{ borderRadius: radius.lg, borderWidth: 1, borderColor: c.borderStrong, backgroundColor: c.surface, padding: 6, gap: 6, ...fill(g.surface) }}>
         <TextField multiline value={value} onChangeText={setValue} maxLength={10000} editable={!send.isPending} autoFocus={autoFocus}
           placeholder="Paste a TikTok, Instagram or YouTube link, an article, or a list of places" accessibilityLabel="Link or text to find places in"
           style={{ borderWidth: 0, minHeight: 72, maxHeight: 160, backgroundColor: "transparent", paddingHorizontal: 10, textAlignVertical: "top" }} />

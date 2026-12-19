@@ -8,6 +8,7 @@ import { Composer } from "../../components/composer";
 import { PlaceMap } from "../../components/place-map";
 import {
   Button, Card, CategoryIcon, DateBox, EmptyState, ErrorNote, IconTile, List, LoadingState, Pill, Row, Screen, SectionHead, T, usePalette, type IconName, type PillTone,
+  fill, useGradients,
 } from "../../components/ui";
 import { api, type Analysis, type Collection, type HomeData, type Trip } from "../../lib/api";
 import { dateParts, dateRange, platformName, plural, timeAgo, tripTiming } from "../../lib/format";
@@ -70,15 +71,16 @@ const platformIcon: Record<string, IconName> = { tiktok: "music", instagram: "in
 /** A recent share as a card: the post's cover picture, its title, and where the analysis stands. */
 function FindCard({ a }: { a: HomeData["analyses"][number] }) {
   const c = usePalette();
+  const g = useGradients();
   const [broken, setBroken] = useState(false);
   const [label, tone] = statusPill[a.status] ?? ["", "plain"];
   const done = a.status === "completed" || a.status === "partial";
   const title = a.title || a.url?.replace(/^https?:\/\/(www\.)?/, "") || "Shared text";
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={title} onPress={() => router.push(`/analysis/${a.id}`)}
-      style={({ pressed }) => ({ width: FIND_W, borderRadius: radius.lg, backgroundColor: c.surface, borderWidth: 1, borderColor: c.border, overflow: "hidden",
+      style={({ pressed }) => ({ width: FIND_W, borderRadius: radius.lg, backgroundColor: c.surface, borderWidth: 1, borderColor: c.border, overflow: "hidden", ...fill(g.surface),
         transform: [{ scale: pressed ? 0.97 : 1 }] })}>
-      <View style={{ height: 200, backgroundColor: c.surfaceMuted, alignItems: "center", justifyContent: "center" }}>
+      <View style={{ height: 200, backgroundColor: c.surfaceMuted, alignItems: "center", justifyContent: "center", ...fill(g.accentSoft) }}>
         {a.image && !broken
           ? <Image source={{ uri: a.image }} onError={() => setBroken(true)} resizeMode="cover" style={{ position: "absolute", inset: 0 }} />
           : <Feather name={platformIcon[a.platform] ?? "link-2"} size={26} color={c.textFaint} />}

@@ -108,10 +108,12 @@ function TripView({ id }: { id: string }) {
       const r = await api<{ placeId: string }>("/places", "POST", { place: i.match });
       await api(`/trip-days/${day!.id}/places`, "POST", { placeId: r.placeId });
     }
-    const n = Math.min(MAX_DAYS, dateDays(t) ?? Math.max(t.days.length, cityDays ?? Math.ceil(ideas.length / 3)));
-    if (wasEmpty && ideas.length > 1 && n > 1) await arrangeDays(id, n);
+    const n = Math.min(MAX_DAYS, dateDays(t) ?? (wasEmpty ? Math.max(t.days.length, cityDays ?? Math.ceil(ideas.length / 3)) : t.days.length));
+    // Spread what was added over the whole trip, so it never piles up on the day that happened to be open.
+    if (ideas.length && n > 1 && (!wasEmpty || ideas.length > 1)) await arrangeDays(id, n);
   });
   const tripDays = dateDays(t);
+  const spreadDays = Math.min(MAX_DAYS, tripDays ?? t.days.length);
   const openDays = () => { setDayCount(Math.max(1, Math.min(MAX_DAYS, tripDays ?? Math.max(t.days.length, Math.ceil(allStops.length / 3))))); open("days"); };
   const kinds = describeDays(t.days.map((d) => d.places));
   const kindOf = (i: number) => kinds[i];
@@ -283,7 +285,7 @@ function TripView({ id }: { id: string }) {
       )}
       {sheet === "ideas" && place && (
         <Sheet title={`Ideas for ${place}`} onClose={close}>
-          <T size="label" tone="muted">Ticked places go to day {day?.number}.</T>
+          <T size="label" tone="muted">{spreadDays > 1 ? `Ticked places are spread over your ${spreadDays} days by city and distance.` : `Ticked places go to day ${day?.number}.`}</T>
           <IdeasPicker tripId={id} destination={place} busy={act.isPending} onAdd={addIdeas} initialCity={ideasCity} />
           <ErrorNote error={act.error} />
         </Sheet>
