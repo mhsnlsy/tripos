@@ -96,12 +96,36 @@ function FindCard({ a }: { a: HomeData["analyses"][number] }) {
   );
 }
 
+/** The next trip, large, with how long until it starts: the step from saved places to travel. */
+function NextTrip({ t }: { t: Trip }) {
+  const g = useGradients();
+  const timing = tripTiming(t.startsOn, t.endsOn);
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={`Open ${t.title}`} onPress={() => router.push(`/trip/${t.id}`)}
+      style={({ pressed }) => ({ borderRadius: radius.lg, padding: space.md, gap: 6, overflow: "hidden", backgroundColor: "#F0531C", ...fill(g.hero),
+        boxShadow: "0px 8px 20px rgba(240, 83, 28, 0.25)", transform: [{ scale: pressed ? 0.98 : 1 }] })}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+        <Feather name={timing.state === "now" ? "navigation" : "calendar"} size={14} color="rgba(255,255,255,0.9)" />
+        <T size="label" weight="medium" style={{ color: "rgba(255,255,255,0.9)" }}>{timing.state === "undated" ? "Your next trip" : timing.label}</T>
+      </View>
+      <T size="title" weight="semibold" style={{ color: "#FFFFFF" }} lines={2}>{t.title}</T>
+      <T size="label" style={{ color: "rgba(255,255,255,0.85)" }}>
+        {[t.startsOn ? dateRange(t.startsOn, t.endsOn) : null, plural(t.placeCount, "place")].filter(Boolean).join(" · ")}
+      </T>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginTop: 4 }}>
+        <T size="label" weight="semibold" style={{ color: "#FFFFFF" }}>{t.placeCount ? "Open the plan" : "Add places"}</T>
+        <Feather name="arrow-right" size={14} color="#FFFFFF" />
+      </View>
+    </Pressable>
+  );
+}
+
 function Dashboard() {
   const qc = useQueryClient();
   const home = useQuery({ queryKey: ["home"], queryFn: () => api<HomeData>("/home") });
   const collections = useQuery({ queryKey: ["collections"], queryFn: () => api<{ items: Collection[] }>("/collections") });
   const trips = useQuery({ queryKey: ["trips"], queryFn: () => api<{ items: Trip[] }>("/trips") });
-  const upcoming = trips.data?.items.filter((t) => tripTiming(t.startsOn, t.endsOn).state !== "past").slice(0, 3) ?? [];
+  const upcoming = trips.data?.items.filter((t) => tripTiming(t.startsOn, t.endsOn).state !== "past").slice(0, 4) ?? [];
   const analyses = home.data?.analyses ?? [];
   const refresh = () => { void qc.invalidateQueries(); };
   return (
@@ -124,12 +148,13 @@ function Dashboard() {
       </View>
       <View style={{ gap: 10 }}>
         <SectionHead title="Trips" action={upcoming.length ? "All" : "Plan one"} onAction={() => router.push("/trips")} />
-        {trips.isPending ? <LoadingState /> : !!upcoming.length && (
+        {!!upcoming.length && <NextTrip t={upcoming[0]!} />}
+        {trips.isPending ? <LoadingState /> : upcoming.length > 1 && (
           <List>
-            {upcoming.map((t, i) => {
+            {upcoming.slice(1).map((t, i, rest) => {
               const p = t.startsOn ? dateParts(t.startsOn) : null;
               const timing = tripTiming(t.startsOn, t.endsOn);
-              return <Row key={t.id} last={i === upcoming.length - 1} onPress={() => router.push(`/trip/${t.id}`)} title={t.title}
+              return <Row key={t.id} last={i === rest.length - 1} onPress={() => router.push(`/trip/${t.id}`)} title={t.title}
                 detail={timing.state === "undated" ? plural(t.placeCount, "place") : `${timing.label} · ${dateRange(t.startsOn, t.endsOn)}`}
                 leading={<DateBox month={p?.month} day={p?.day} />} />;
             })}

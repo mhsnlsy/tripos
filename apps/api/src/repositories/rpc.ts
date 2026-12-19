@@ -20,3 +20,24 @@ export function supabaseRpc(url: string, publishableKey: string, accessToken: st
     throw new Error(`rpc ${fn} failed: ${res.status} ${body.slice(0, 300)}`);
   };
 }
+
+export type Insert = (table: string, row: Record<string, unknown>) => Promise<void>;
+
+/** Adds a row to a table through Supabase's Data API as the signed-in user, so row-level security decides. */
+export function supabaseInsert(url: string, publishableKey: string, accessToken: string): Insert {
+  return async (table, row) => {
+    const res = await fetch(`${url.replace(/\/+$/, "")}/rest/v1/${table}`, {
+      method: "POST",
+      headers: { apikey: publishableKey, Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json", Prefer: "return=minimal" },
+      body: JSON.stringify(row),
+    });
+    if (res.ok) return;
+    const body = await res.text();
+    let code = "";
+    try { code = (JSON.parse(body) as { code?: string }).code ?? ""; } catch { /* not JSON */ }
+    if (code === "23505") throw new HttpError(409, "conflict", "That place is already in this collection");
+    if (code === "42501" || code === "23503") throw new HttpError(404, "not_found", "Not found");
+    if (code === "22P02") throw new HttpError(400, "invalid_request", "That request isn't valid");
+    throw new Error(`insert ${table} failed: ${res.status} ${body.slice(0, 300)}`);
+  };
+}

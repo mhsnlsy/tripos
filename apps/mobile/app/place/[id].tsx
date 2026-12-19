@@ -5,6 +5,8 @@ import { Feather } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { radius } from "@tripos/design-system";
 import { PlaceMap } from "../../components/place-map";
+import { CollectionPicker } from "../../components/collection-picker";
+import { TripPicker } from "../../components/trip-picker";
 import {
   Button, Card, CategoryIcon, ErrorNote, IconButton, List, LoadingState, Row, Screen, SectionHead, Sheet, SignedIn, T, TextField, usePalette,
   fill, useGradients,
@@ -60,12 +62,13 @@ function Cover({ uri, label }: { uri: string; label: string }) {
 }
 
 /** A square-ish button with an icon over its label, for the main things to do with a place. */
-function ActionTile({ icon, label, onPress }: { icon: "navigation" | "globe" | "edit-3"; label: string; onPress: () => void }) {
+function ActionTile({ icon, label, onPress }: { icon: "navigation" | "globe" | "edit-3" | "bookmark" | "map"; label: string; onPress: () => void }) {
   const c = usePalette();
+  const g = useGradients();
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
       style={({ pressed }) => ({ flex: 1, alignItems: "center", gap: 6, paddingVertical: 12, borderRadius: radius.lg, borderWidth: 1, borderColor: c.border,
-        backgroundColor: pressed ? c.surfaceMuted : c.surface, transform: [{ scale: pressed ? 0.97 : 1 }] })}>
+        backgroundColor: pressed ? c.surfaceMuted : c.surface, ...fill(pressed ? g.surfacePressed : g.surface), transform: [{ scale: pressed ? 0.97 : 1 }] })}>
       <Feather name={icon} size={18} color={c.accent} />
       <T size="label" weight="medium">{label}</T>
     </Pressable>
@@ -78,6 +81,17 @@ function PlaceView({ id }: { id: string }) {
   const q = useQuery({ queryKey: ["place", id], queryFn: () => api<PlaceDetail>(`/places/${id}`) });
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState("");
+  const [sheet, setSheet] = useState<"collection" | "trip" | "remove" | null>(null);
+  const refresh = () => { for (const k of ["place", "places", "collections", "collection", "home"]) void qc.invalidateQueries({ queryKey: [k] }); };
+  const addTo = useMutation({
+    mutationFn: (collectionId: string) => api(`/collections/${collectionId}/places`, "POST", { placeId: id }),
+    onSuccess: () => { setSheet(null); refresh(); },
+  });
+  const forget = useMutation({
+    // A place is in your library while it is in one of your collections, so taking it out of all of them removes it.
+    mutationFn: async (collectionIds: string[]) => { for (const cid of collectionIds) await api(`/collections/${cid}/places/${id}`, "DELETE"); },
+    onSuccess: () => { setSheet(null); refresh(); if (router.canGoBack()) router.back(); else router.replace("/places"); },
+  });
   const save = useMutation({
     mutationFn: (note: string) => api(`/places/${id}`, "PATCH", { note }),
     onSuccess: () => { setEditing(false); void qc.invalidateQueries({ queryKey: ["place", id] }); },
@@ -102,6 +116,10 @@ function PlaceView({ id }: { id: string }) {
         <ActionTile icon="navigation" label="Directions" onPress={() => { void Linking.openURL(mapsPlaceUrl(p)); }} />
         {!!p.website && <ActionTile icon="globe" label="Website" onPress={() => openWeb(p.website)} />}
         <ActionTile icon="edit-3" label={p.note ? "Edit note" : "Add note"} onPress={edit} />
+      </View>
+      <View style={{ flexDirection: "row", gap: 8 }}>
+        <ActionTile icon="bookmark" label="Add to collection" onPress={() => { addTo.reset(); setSheet("collection"); }} />
+        <ActionTile icon="map" label="Add to trip" onPress={() => setSheet("trip")} />
       </View>
       {!!p.note && (
         <>
@@ -141,6 +159,28 @@ function PlaceView({ id }: { id: string }) {
         </>
       )}
 
+      {!!p.collections.length && (
+        <Button label="Remove from my places" icon="trash-2" variant="ghost" onPress={() => { forget.reset(); setSheet("remove"); }} />
+      )}
+
+      {sheet === "collection" && (
+        <CollectionPicker title={`Add ${p.name} to`} onClose={() => setSheet(null)} busy={addTo.isPending} error={addTo.error}
+          onPick={(cid) => { if (cid) addTo.mutate(cid); }} />
+      )}
+      {sheet === "trip" && <TripPicker placeIds={[p.id]} suggestion={p.city} onClose={() => setSheet(null)} />}
+      {sheet === "remove" && (
+        <Sheet title={`Remove ${p.name}?`} onClose={() => setSheet(null)}>
+          <T tone="muted">
+            {p.collections.length === 1 ? `It comes out of ${p.collections[0]!.title}` : `It comes out of your ${p.collections.length} collections`}
+            {p.trips.length ? ", and stays in the trips it is planned in." : "."} You can save it again from the post you found it in.
+          </T>
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            <Button label="Remove" variant="danger" disabled={forget.isPending} busy={forget.isPending} onPress={() => forget.mutate(p.collections.map((x) => x.id))} />
+            <Button label="Keep it" variant="ghost" onPress={() => setSheet(null)} />
+          </View>
+          <ErrorNote error={forget.error} />
+        </Sheet>
+      )}
       {editing && (
         <Sheet title={p.name} onClose={() => setEditing(false)}>
           <TextField multiline value={text} onChangeText={setText} maxLength={2000}
