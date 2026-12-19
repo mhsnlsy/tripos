@@ -5,7 +5,7 @@ import { Feather } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 import { radius, space } from "@tripos/design-system";
 import { PlaceMap } from "../../components/place-map";
-import { Button, CategoryIcon, Chip, EmptyState, ErrorNote, LoadingState, Screen, Segmented, SignedIn, T, TextField, usePalette } from "../../components/ui";
+import { Button, CategoryIcon, Chip, EmptyState, ErrorNote, LoadingState, Screen, Segmented, SignedIn, T, TextField, fill, useGradients, usePalette } from "../../components/ui";
 import { api, type Place } from "../../lib/api";
 import { categoryLabel, plural } from "../../lib/format";
 
@@ -14,11 +14,12 @@ const where = (p: Place) => [p.city, p.country].filter(Boolean).join(", ") || p.
 /** One place in the strip over the map: tap opens it, swiping to it shows it on the map. */
 function PlaceCard({ p, width, focused }: { p: Place; width: number; focused: boolean }) {
   const c = usePalette();
+  const g = useGradients();
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`Open ${p.name}`} onPress={() => router.push(`/place/${p.id}`)}
       style={({ pressed }) => ({
         width, flexDirection: "row", alignItems: "center", gap: 12, padding: 12, borderRadius: radius.lg,
-        backgroundColor: c.surface, borderWidth: 1, borderColor: focused ? c.accent : c.border,
+        backgroundColor: c.surface, borderWidth: 1, borderColor: focused ? c.accent : c.border, ...fill(g.surface),
         shadowColor: "#000", shadowOpacity: 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 4,
         transform: [{ scale: pressed ? 0.98 : 1 }],
       })}>

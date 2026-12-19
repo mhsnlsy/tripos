@@ -11,6 +11,7 @@ import { TripForm, type TripInput } from "../../components/trip-form";
 import { IdeasPicker, TravelTipsCard } from "../../components/trip-ideas";
 import {
   Button, Card, CategoryIcon, Chip, EmptyState, ErrorNote, Field, IconButton, LoadingState, Option, Screen, Segmented, Sheet, SignedIn, T, TextField, usePalette,
+  fill, useGradients,
 } from "../../components/ui";
 import { api, type Place, type PlaceMatch, type TripDetail, type TripIdea } from "../../lib/api";
 import { categoryLabel, dateParts, dateRange, daysBetween, mapsRouteUrl, plural, tripTiming } from "../../lib/format";
@@ -67,6 +68,7 @@ async function arrangeDays(tripId: string, n: number) {
 
 function TripView({ id }: { id: string }) {
   const pal = usePalette();
+  const grad = useGradients();
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["trip", id], queryFn: () => api<TripDetail>(`/trips/${id}`) });
   const saved = useQuery({ queryKey: ["places"], queryFn: () => api<{ items: Place[] }>("/places") });
@@ -108,10 +110,12 @@ function TripView({ id }: { id: string }) {
       const r = await api<{ placeId: string }>("/places", "POST", { place: i.match });
       await api(`/trip-days/${day!.id}/places`, "POST", { placeId: r.placeId });
     }
-    const n = Math.min(MAX_DAYS, dateDays(t) ?? Math.max(t.days.length, cityDays ?? Math.ceil(ideas.length / 3)));
-    if (wasEmpty && ideas.length > 1 && n > 1) await arrangeDays(id, n);
+    const n = Math.min(MAX_DAYS, dateDays(t) ?? (wasEmpty ? Math.max(t.days.length, cityDays ?? Math.ceil(ideas.length / 3)) : t.days.length));
+    // Spread what was added over the whole trip, so it never piles up on the day that happened to be open.
+    if (ideas.length && n > 1 && (!wasEmpty || ideas.length > 1)) await arrangeDays(id, n);
   });
   const tripDays = dateDays(t);
+  const spreadDays = Math.min(MAX_DAYS, tripDays ?? t.days.length);
   const openDays = () => { setDayCount(Math.max(1, Math.min(MAX_DAYS, tripDays ?? Math.max(t.days.length, Math.ceil(allStops.length / 3))))); open("days"); };
   const kinds = describeDays(t.days.map((d) => d.places));
   const kindOf = (i: number) => kinds[i];
@@ -170,10 +174,10 @@ function TripView({ id }: { id: string }) {
           const on = d.id === day?.id;
           return (
             <Pressable key={d.id} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => { setDayIndex(i); setFocus(null); }}
-              style={{ paddingVertical: 8, paddingHorizontal: 14, borderRadius: radius.md, borderWidth: 1, borderColor: on ? pal.ink : pal.border, backgroundColor: on ? pal.ink : pal.surface }}>
-              <T size="label" weight="semibold" style={{ color: on ? pal.onInk : pal.text }}>Day {d.number}</T>
-              <T size="caption" style={{ color: on ? pal.onInk : pal.textMuted }}>{parts ? `${parts.weekday} ${parts.day} ${parts.month.toLowerCase()}` : plural(d.places.length, "stop")}</T>
-              {!!kindLabel(kindOf(i)) && <T size="caption" style={{ color: on ? pal.onInk : pal.textMuted }}>{short(kindLabel(kindOf(i))!)}</T>}
+              style={{ paddingVertical: 8, paddingHorizontal: 14, borderRadius: radius.md, borderWidth: 1, borderColor: on ? "transparent" : pal.border, backgroundColor: on ? pal.accent : pal.surface, ...fill(on ? grad.accent : grad.surface) }}>
+              <T size="label" weight="semibold" style={{ color: on ? "#FFFFFF" : pal.text }}>Day {d.number}</T>
+              <T size="caption" style={{ color: on ? "rgba(255,255,255,0.85)" : pal.textMuted }}>{parts ? `${parts.weekday} ${parts.day} ${parts.month.toLowerCase()}` : plural(d.places.length, "stop")}</T>
+              {!!kindLabel(kindOf(i)) && <T size="caption" style={{ color: on ? "rgba(255,255,255,0.85)" : pal.textMuted }}>{short(kindLabel(kindOf(i))!)}</T>}
             </Pressable>
           );
         })}
@@ -230,7 +234,7 @@ function TripView({ id }: { id: string }) {
                 </View>
               )}
               <View style={{ flexDirection: "row", gap: 10 }}>
-                <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: pal.accent, alignItems: "center", justifyContent: "center", marginTop: 12 }}>
+                <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: pal.accent, alignItems: "center", justifyContent: "center", marginTop: 12, ...fill(grad.accent) }}>
                   <T size="label" weight="semibold" style={{ color: pal.onAccent }}>{i + 1}</T>
                 </View>
                 <Card focused={focus === p.itemId} style={{ flex: 1 }}>
@@ -246,7 +250,7 @@ function TripView({ id }: { id: string }) {
                       <T size="label" tone="muted" lines={2}>{categoryLabel[p.category] ?? "Place"}{p.address ? ` · ${p.address}` : ""}</T>
                     </View>
                   </View>
-                  {!!p.note && <View style={{ backgroundColor: pal.surfaceMuted, borderRadius: 8, padding: 10 }}><T size="label">{p.note}</T></View>}
+                  {!!p.note && <View style={{ backgroundColor: pal.surfaceMuted, borderRadius: 8, padding: 10, ...fill(grad.accentSoft) }}><T size="label">{p.note}</T></View>}
                   <View style={{ flexDirection: "row", justifyContent: "flex-end" }}>
                     <IconButton icon="arrow-up" label={`Move ${p.name} up`} disabled={i === 0 || act.isPending} onPress={() => item(p, "up")} />
                     <IconButton icon="arrow-down" label={`Move ${p.name} down`} disabled={i === stops.length - 1 || act.isPending} onPress={() => item(p, "down")} />
@@ -283,7 +287,7 @@ function TripView({ id }: { id: string }) {
       )}
       {sheet === "ideas" && place && (
         <Sheet title={`Ideas for ${place}`} onClose={close}>
-          <T size="label" tone="muted">Ticked places go to day {day?.number}.</T>
+          <T size="label" tone="muted">{spreadDays > 1 ? `Ticked places are spread over your ${spreadDays} days by city and distance.` : `Ticked places go to day ${day?.number}.`}</T>
           <IdeasPicker tripId={id} destination={place} busy={act.isPending} onAdd={addIdeas} initialCity={ideasCity} />
           <ErrorNote error={act.error} />
         </Sheet>

@@ -6,10 +6,13 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather, MaterialCommunityIcons } from "@expo/vector-icons";
 import { router } from "expo-router";
-import { radius, space, themes, type, type Palette } from "@tripos/design-system";
+import { gradients, radius, space, themes, type, type Gradients, type Palette } from "@tripos/design-system";
 import { useSession } from "../lib/supabase";
 
 export const usePalette = (): Palette => themes[useColorScheme() === "dark" ? "dark" : "light"];
+export const useGradients = (): Gradients => gradients[useColorScheme() === "dark" ? "dark" : "light"];
+/** A soft colour transition behind a view; the flat colour under it stays as a fallback. */
+export const fill = (gradient: string | undefined): ViewStyle => (gradient ? { experimental_backgroundImage: gradient } : {});
 export const font = { regular: "Geist_400Regular", medium: "Geist_500Medium", semibold: "Geist_600SemiBold" };
 export type IconName = ComponentProps<typeof Feather>["name"];
 
@@ -34,6 +37,7 @@ export function Screen({ title, meta, back, actions, children, onRefresh, refres
   onRefresh?: () => void; refreshing?: boolean; scroll?: boolean; pad?: boolean;
 }) {
   const c = usePalette();
+  const g = useGradients();
   const inset = useSafeAreaInsets();
   const head = (title || back || actions) && (
     <View style={{ gap: space.sm, paddingHorizontal: pad ? 0 : space.lg }}>
@@ -56,9 +60,9 @@ export function Screen({ title, meta, back, actions, children, onRefresh, refres
   );
   const top = inset.top + (back || actions ? space.sm : space.lg);
   if (!scroll)
-    return <View style={{ flex: 1, backgroundColor: c.background, paddingTop: top, gap: space.md }}>{head}<View style={{ flex: 1 }}>{children}</View></View>;
+    return <View style={[{ flex: 1, backgroundColor: c.background, paddingTop: top, gap: space.md }, fill(g.screen)]}>{head}<View style={{ flex: 1 }}>{children}</View></View>;
   return (
-    <ScrollView style={{ backgroundColor: c.background }} keyboardShouldPersistTaps="handled"
+    <ScrollView style={[{ backgroundColor: c.background }, fill(g.screen)]} keyboardShouldPersistTaps="handled"
       refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={c.accent} colors={[c.accent]} /> : undefined}
       contentContainerStyle={{ padding: pad ? space.lg : 0, paddingTop: top, paddingBottom: space.xxl * 2, gap: space.lg }}>
       {head}
@@ -72,8 +76,10 @@ export function Button({ label, onPress, disabled, variant = "primary", size, ic
   label: string; onPress: () => void; disabled?: boolean; variant?: Variant; size?: "sm" | "lg"; icon?: IconName; busy?: boolean; block?: boolean; accessibilityLabel?: string;
 }) {
   const c = usePalette();
-  const bg = { primary: c.ink, secondary: c.surface, ghost: "transparent", danger: c.negative, accent: c.accent }[variant];
-  const fg = { primary: c.onInk, secondary: c.text, ghost: c.textMuted, danger: "#FFFFFF", accent: c.onAccent }[variant];
+  const g = useGradients();
+  const glow = variant === "primary" || variant === "accent";
+  const bg = { primary: c.accent, secondary: c.surface, ghost: "transparent", danger: c.negative, accent: c.accent }[variant];
+  const fg = { primary: "#FFFFFF", secondary: c.text, ghost: c.textMuted, danger: "#FFFFFF", accent: "#FFFFFF" }[variant];
   const h = size === "sm" ? 36 : size === "lg" ? 52 : 44;
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} disabled={disabled || busy} onPress={onPress}
@@ -82,6 +88,8 @@ export function Button({ label, onPress, disabled, variant = "primary", size, ic
         alignItems: "center", justifyContent: "center", backgroundColor: bg, alignSelf: block ? "stretch" : "flex-start",
         borderWidth: variant === "secondary" ? 1 : 0, borderColor: c.borderStrong, opacity: disabled ? 0.45 : pressed ? 0.85 : 1,
         transform: [{ scale: pressed && !disabled ? 0.98 : 1 }],
+        ...fill(glow ? g.accent : variant === "secondary" ? g.surface : undefined),
+        ...(glow && !disabled ? { boxShadow: "0px 6px 16px rgba(240, 83, 28, 0.28)" } : {}),
       })}>
       {busy ? <ActivityIndicator size="small" color={fg} /> : icon && <Feather name={icon} size={size === "sm" ? 14 : 16} color={fg} />}
       <Text style={{ color: fg, fontFamily: font.medium, fontSize: size === "sm" ? 13.5 : 15 }}>{label}</Text>
@@ -116,9 +124,10 @@ export function Field({ label, children }: { label: string; children: ReactNode 
 
 export function Card({ children, style, onPress, focused, accessibilityLabel }: { children: ReactNode; style?: StyleProp<ViewStyle>; onPress?: () => void; focused?: boolean; accessibilityLabel?: string }) {
   const c = usePalette();
-  const base: ViewStyle = { backgroundColor: c.surface, borderRadius: radius.lg, padding: space.md, gap: space.sm, borderWidth: 1, borderColor: focused ? c.accent : c.border };
+  const g = useGradients();
+  const base: ViewStyle = { backgroundColor: c.surface, borderRadius: radius.lg, padding: space.md, gap: space.sm, borderWidth: 1, borderColor: focused ? c.accent : c.border, ...fill(g.surface) };
   if (!onPress) return <View style={[base, style]}>{children}</View>;
-  return <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel} onPress={onPress} style={({ pressed }) => [base, pressed && { backgroundColor: c.surfaceMuted, transform: [{ scale: 0.99 }] }, style]}>{children}</Pressable>;
+  return <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel} onPress={onPress} style={({ pressed }) => [base, pressed && { backgroundColor: c.surfaceMuted, ...fill(g.surfacePressed), transform: [{ scale: 0.99 }] }, style]}>{children}</Pressable>;
 }
 
 /** A tappable list row: leading icon, title and detail, trailing content. */
@@ -139,7 +148,8 @@ export function Row({ title, detail, leading, trailing, onPress, last }: { title
 }
 export function List({ children }: { children: ReactNode }) {
   const c = usePalette();
-  return <View style={{ backgroundColor: c.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: c.border, overflow: "hidden" }}>{children}</View>;
+  const g = useGradients();
+  return <View style={{ backgroundColor: c.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: c.border, overflow: "hidden", ...fill(g.surface) }}>{children}</View>;
 }
 
 export type PillTone = "plain" | "accent" | "positive" | "caution" | "negative" | "high" | "medium" | "low";
@@ -164,25 +174,28 @@ const catIcons: Record<string, ComponentProps<typeof MaterialCommunityIcons>["na
 };
 export function CategoryIcon({ category, large }: { category: string; large?: boolean }) {
   const c = usePalette();
+  const g = useGradients();
   const s = large ? 40 : 34;
   return (
-    <View style={{ width: s, height: s, borderRadius: radius.md, backgroundColor: c.surfaceMuted, alignItems: "center", justifyContent: "center" }}>
-      <MaterialCommunityIcons name={catIcons[category] ?? "map-marker-outline"} size={large ? 20 : 17} color={c.text} />
+    <View style={{ width: s, height: s, borderRadius: radius.md, backgroundColor: c.accentSoft, alignItems: "center", justifyContent: "center", ...fill(g.accentSoft) }}>
+      <MaterialCommunityIcons name={catIcons[category] ?? "map-marker-outline"} size={large ? 20 : 17} color={c.accent} />
     </View>
   );
 }
 export function IconTile({ icon, size = 34 }: { icon: IconName; size?: number }) {
   const c = usePalette();
-  return <View style={{ width: size, height: size, borderRadius: radius.md, backgroundColor: c.surfaceMuted, alignItems: "center", justifyContent: "center" }}><Feather name={icon} size={16} color={c.text} /></View>;
+  const g = useGradients();
+  return <View style={{ width: size, height: size, borderRadius: radius.md, backgroundColor: c.accentSoft, alignItems: "center", justifyContent: "center", ...fill(g.accentSoft) }}><Feather name={icon} size={16} color={c.accent} /></View>;
 }
 
 export function Segmented<V extends string>({ value, options, onChange }: { value: V; options: [V, string][]; onChange: (v: V) => void }) {
   const c = usePalette();
+  const g = useGradients();
   return (
     <View accessibilityRole="tablist" style={{ flexDirection: "row", backgroundColor: c.surfaceMuted, borderRadius: radius.md, padding: 3 }}>
       {options.map(([v, label]) => (
         <Pressable key={v} accessibilityRole="tab" accessibilityState={{ selected: v === value }} onPress={() => onChange(v)}
-          style={{ flex: 1, paddingVertical: 7, paddingHorizontal: 14, borderRadius: radius.sm, alignItems: "center", backgroundColor: v === value ? c.surface : "transparent" }}>
+          style={{ flex: 1, paddingVertical: 7, paddingHorizontal: 14, borderRadius: radius.sm, alignItems: "center", backgroundColor: v === value ? c.surface : "transparent", ...fill(v === value ? g.surface : undefined) }}>
           <T size="label" weight="medium" tone={v === value ? "default" : "muted"}>{label}</T>
         </Pressable>
       ))}
@@ -192,10 +205,12 @@ export function Segmented<V extends string>({ value, options, onChange }: { valu
 
 export function Chip({ label, selected, onPress }: { label: string; selected?: boolean; onPress: () => void }) {
   const c = usePalette();
+  const g = useGradients();
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ selected }} onPress={onPress}
-      style={{ borderRadius: radius.full, borderWidth: 1, borderColor: selected ? c.ink : c.border, backgroundColor: selected ? c.ink : c.surface, paddingHorizontal: 12, paddingVertical: 7 }}>
-      <Text style={{ color: selected ? c.onInk : c.text, fontFamily: font.medium, fontSize: 13 }}>{label}</Text>
+      style={{ borderRadius: radius.full, borderWidth: 1, borderColor: selected ? "transparent" : c.border, backgroundColor: selected ? c.accent : c.surface, paddingHorizontal: 12, paddingVertical: 7,
+        ...fill(selected ? g.accent : g.surface) }}>
+      <Text style={{ color: selected ? "#FFFFFF" : c.text, fontFamily: font.medium, fontSize: 13 }}>{label}</Text>
     </Pressable>
   );
 }
@@ -205,8 +220,9 @@ export const ErrorNote = ({ error }: { error: unknown }) =>
 
 export function Notice({ children, icon = "info" }: { children: ReactNode; icon?: IconName }) {
   const c = usePalette();
+  const g = useGradients();
   return (
-    <View style={{ flexDirection: "row", gap: 10, padding: 12, borderRadius: radius.md, backgroundColor: c.surfaceMuted }}>
+    <View style={{ flexDirection: "row", gap: 10, padding: 12, borderRadius: radius.md, backgroundColor: c.surfaceMuted, ...fill(g.accentSoft) }}>
       <Feather name={icon} size={15} color={c.textMuted} style={{ marginTop: 3 }} />
       <T size="label" tone="muted" style={{ flex: 1 }}>{children}</T>
     </View>
@@ -220,9 +236,10 @@ export function LoadingState({ label = "Loading" }: { label?: string }) {
 
 export function EmptyState({ icon, title, body, children }: { icon?: IconName; title: string; body: string; children?: ReactNode }) {
   const c = usePalette();
+  const g = useGradients();
   return (
-    <View style={{ paddingVertical: space.xl, paddingHorizontal: space.lg, borderRadius: radius.lg, backgroundColor: c.surface, borderWidth: 1, borderColor: c.border, gap: space.sm, alignItems: "center" }}>
-      {icon && <View style={{ width: 44, height: 44, borderRadius: radius.full, backgroundColor: c.surfaceMuted, alignItems: "center", justifyContent: "center", marginBottom: 4 }}><Feather name={icon} size={19} color={c.text} /></View>}
+    <View style={{ paddingVertical: space.xl, paddingHorizontal: space.lg, borderRadius: radius.lg, backgroundColor: c.surface, borderWidth: 1, borderColor: c.border, gap: space.sm, alignItems: "center", ...fill(g.surface) }}>
+      {icon && <View style={{ width: 44, height: 44, borderRadius: radius.full, backgroundColor: c.accent, alignItems: "center", justifyContent: "center", marginBottom: 4, ...fill(g.hero) }}><Feather name={icon} size={19} color="#FFFFFF" /></View>}
       <T size="title" weight="semibold" style={{ textAlign: "center" }}>{title}</T>
       <T tone="muted" style={{ textAlign: "center" }}>{body}</T>
       {children && <View style={{ marginTop: space.sm, gap: space.sm, alignItems: "center" }}>{children}</View>}
@@ -242,6 +259,7 @@ export function SectionHead({ title, action, onAction }: { title: string; action
 /** A bottom sheet over the current screen. */
 export function Sheet({ title, onClose, children, scroll = true }: { title: string; onClose: () => void; children: ReactNode; scroll?: boolean }) {
   const c = usePalette();
+  const g = useGradients();
   const inset = useSafeAreaInsets();
   const [shown, setShown] = useState(false);
   useEffect(() => setShown(true), []);
@@ -250,7 +268,7 @@ export function Sheet({ title, onClose, children, scroll = true }: { title: stri
     <Modal visible={shown} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1 }}>
         <Pressable accessibilityLabel="Close" style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.35)" }} onPress={onClose} />
-        <View style={{ maxHeight: "88%", backgroundColor: c.background, borderTopLeftRadius: 18, borderTopRightRadius: 18, paddingBottom: inset.bottom + space.md }}>
+        <View style={{ maxHeight: "88%", backgroundColor: c.background, borderTopLeftRadius: 18, borderTopRightRadius: 18, paddingBottom: inset.bottom + space.md, ...fill(g.sheet) }}>
           <View style={{ alignItems: "center", paddingTop: 8 }}><View style={{ width: 36, height: 4, borderRadius: 2, backgroundColor: c.borderStrong }} /></View>
           <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: space.sm, gap: space.sm }}>
             <T size="title" weight="semibold" style={{ flex: 1 }} lines={2}>{title}</T>
@@ -267,18 +285,20 @@ export function Sheet({ title, onClose, children, scroll = true }: { title: stri
 
 export function Option({ title, detail, leading, onPress, disabled, selected }: { title: string; detail?: string | null; leading?: ReactNode; onPress: () => void; disabled?: boolean; selected?: boolean }) {
   const c = usePalette();
+  const g = useGradients();
   return (
     <Pressable accessibilityRole={selected === undefined ? "button" : "checkbox"} accessibilityState={selected === undefined ? undefined : { checked: selected }} disabled={disabled} onPress={onPress}
       style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, padding: 12, borderRadius: radius.md, borderWidth: 1, borderColor: selected ? c.accent : c.border,
-        backgroundColor: pressed ? c.surfaceMuted : c.surface, opacity: disabled ? 0.5 : 1 })}>
+        backgroundColor: pressed ? c.surfaceMuted : c.surface, opacity: disabled ? 0.5 : 1,
+        ...fill(pressed ? g.surfacePressed : selected ? g.accentSoft : g.surface) })}>
       {leading}
       <View style={{ flex: 1, minWidth: 0 }}>
         <T weight="medium" lines={1}>{title}</T>
         {!!detail && <T size="label" tone="muted" lines={2}>{detail}</T>}
       </View>
       {selected !== undefined && (
-        <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, borderColor: selected ? c.accent : c.borderStrong, backgroundColor: selected ? c.accent : "transparent", alignItems: "center", justifyContent: "center" }}>
-          {selected && <Feather name="check" size={13} color={c.onAccent} />}
+        <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, borderColor: selected ? c.accent : c.borderStrong, backgroundColor: selected ? c.accent : "transparent", alignItems: "center", justifyContent: "center", ...fill(selected ? g.accent : undefined) }}>
+          {selected && <Feather name="check" size={13} color="#FFFFFF" />}
         </View>
       )}
     </Pressable>
@@ -287,8 +307,9 @@ export function Option({ title, detail, leading, onPress, disabled, selected }: 
 
 export function DateBox({ month, day }: { month?: string; day?: number | string }) {
   const c = usePalette();
+  const g = useGradients();
   return (
-    <View style={{ width: 44, height: 46, borderRadius: radius.md, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface, alignItems: "center", justifyContent: "center" }}>
+    <View style={{ width: 44, height: 46, borderRadius: radius.md, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface, alignItems: "center", justifyContent: "center", ...fill(g.accentSoft) }}>
       <Text style={{ color: month ? c.accent : c.textFaint, fontFamily: font.semibold, fontSize: 10, letterSpacing: 0.4 }}>{month ?? "TBD"}</Text>
       <Text style={{ color: c.text, fontFamily: font.semibold, fontSize: 17, lineHeight: 20 }}>{day ?? "–"}</Text>
     </View>

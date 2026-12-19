@@ -23,6 +23,28 @@ export const themes: Record<"light" | "dark", Palette> = {
     positive: "#5CC98E", positiveSoft: "#12281C", caution: "#E5B55A", cautionSoft: "#2B2210", negative: "#FF8A78", negativeSoft: "#311613",
   },
 };
+/** Soft colour transitions for the apps (CSS linear-gradient strings), so surfaces and actions are not flat fills. */
+export interface Gradients { screen: string; sheet: string; surface: string; surfacePressed: string; accent: string; accentSoft: string; hero: string }
+export const gradients: Record<"light" | "dark", Gradients> = {
+  light: {
+    screen: "linear-gradient(180deg, #FDEBDD 0%, #F8EEF3 22%, #F6F6F4 48%)",
+    sheet: "linear-gradient(180deg, #FFF1E8 0%, #F9F1F6 30%, #F6F6F4 70%)",
+    surface: "linear-gradient(135deg, #FFFFFF 0%, #FFF8F3 55%, #FBF4F8 100%)",
+    surfacePressed: "linear-gradient(135deg, #F7EFE9 0%, #F2EAF0 100%)",
+    accent: "linear-gradient(120deg, #FF8A3D 0%, #F0531C 45%, #E23C74 100%)",
+    accentSoft: "linear-gradient(135deg, #FFE3D2 0%, #FBD9E6 100%)",
+    hero: "linear-gradient(135deg, #FFB37A 0%, #F0531C 40%, #C2338F 100%)",
+  },
+  dark: {
+    screen: "linear-gradient(180deg, #2A1622 0%, #1A1220 20%, #0D0D0E 50%)",
+    sheet: "linear-gradient(180deg, #2B1820 0%, #1A1420 30%, #111113 70%)",
+    surface: "linear-gradient(135deg, #232027 0%, #1A181D 50%, #151517 100%)",
+    surfacePressed: "linear-gradient(135deg, #2E2930 0%, #221F26 100%)",
+    accent: "linear-gradient(120deg, #FF9A4D 0%, #FF6A3A 45%, #F04A7E 100%)",
+    accentSoft: "linear-gradient(135deg, rgba(255,122,61,0.30) 0%, rgba(240,74,126,0.20) 100%)",
+    hero: "linear-gradient(135deg, #FF9A4D 0%, #FF5A3A 40%, #B23A9E 100%)",
+  },
+};
 export const space = { xs: 4, sm: 8, md: 16, lg: 24, xl: 32, xxl: 48 } as const;
 export const radius = { sm: 6, md: 10, lg: 14, full: 999 } as const;
 export const type = {

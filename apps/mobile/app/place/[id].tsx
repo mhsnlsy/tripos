@@ -7,6 +7,7 @@ import { radius } from "@tripos/design-system";
 import { PlaceMap } from "../../components/place-map";
 import {
   Button, Card, CategoryIcon, ErrorNote, IconButton, List, LoadingState, Row, Screen, SectionHead, Sheet, SignedIn, T, TextField, usePalette,
+  fill, useGradients,
 } from "../../components/ui";
 import { api, type PlaceDetail, type PlaceSource } from "../../lib/api";
 import { categoryLabel, hostOf, mapsPlaceUrl, platformName, timeAgo } from "../../lib/format";
@@ -16,6 +17,7 @@ const openWeb = (url: string | null) => { if (url && /^https?:\/\//i.test(url)) 
 
 function SourceCard({ s }: { s: PlaceSource }) {
   const c = usePalette();
+  const g = useGradients();
   const [broken, setBroken] = useState(false);
   const label = platformName[s.platform] ?? "Link";
   return (
@@ -26,8 +28,8 @@ function SourceCard({ s }: { s: PlaceSource }) {
           <Image source={{ uri: s.image }} onError={() => setBroken(true)}
             style={{ width: 64, height: 84, borderRadius: radius.md, backgroundColor: c.surfaceMuted }} />
         ) : (
-          <View style={{ width: 64, height: 84, borderRadius: radius.md, backgroundColor: c.surfaceMuted, alignItems: "center", justifyContent: "center" }}>
-            <Feather name="link-2" size={18} color={c.textMuted} />
+          <View style={{ width: 64, height: 84, borderRadius: radius.md, backgroundColor: c.surfaceMuted, alignItems: "center", justifyContent: "center", ...fill(g.accentSoft) }}>
+            <Feather name="link-2" size={18} color={c.accent} />
           </View>
         )}
         <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
