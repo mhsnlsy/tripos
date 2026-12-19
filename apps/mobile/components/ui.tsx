@@ -62,14 +62,12 @@ export function Screen({ title, meta, back, actions, children, onRefresh, refres
   if (!scroll)
     return <View style={[{ flex: 1, backgroundColor: c.background, paddingTop: top, gap: space.md }, fill(g.screen)]}>{head}<View style={{ flex: 1 }}>{children}</View></View>;
   return (
-    <View style={[{ flex: 1, backgroundColor: c.background }, fill(g.screen)]}>
-    <ScrollView style={{ backgroundColor: "transparent" }} keyboardShouldPersistTaps="handled"
+    <ScrollView style={[{ backgroundColor: c.background }, fill(g.screen)]} keyboardShouldPersistTaps="handled"
       refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={c.accent} colors={[c.accent]} /> : undefined}
       contentContainerStyle={{ padding: pad ? space.lg : 0, paddingTop: top, paddingBottom: space.xxl * 2, gap: space.lg }}>
       {head}
       {children}
     </ScrollView>
-    </View>
   );
 }
 
