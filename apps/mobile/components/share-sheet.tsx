@@ -19,9 +19,10 @@ export function ShareButton({ kind, id, onPress }: { kind: Kind; id: string; onP
 
 function Switch({ on, disabled, onPress }: { on: boolean; disabled?: boolean; onPress: () => void }) {
   const c = usePalette();
+  const g = useGradients();
   return (
     <Pressable accessibilityRole="switch" accessibilityState={{ checked: on, disabled }} accessibilityLabel="Link sharing" disabled={disabled} onPress={onPress}
-      style={{ width: 46, height: 28, borderRadius: 14, padding: 3, backgroundColor: on ? c.accent : c.borderStrong, opacity: disabled ? 0.6 : 1, alignItems: on ? "flex-end" : "flex-start" }}>
+      style={{ width: 46, height: 28, borderRadius: 14, padding: 3, backgroundColor: on ? c.accent : c.borderStrong, opacity: disabled ? 0.6 : 1, ...fill(on ? g.accent : undefined), alignItems: on ? "flex-end" : "flex-start" }}>
       <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: "#FFFFFF" }} />
     </Pressable>
   );

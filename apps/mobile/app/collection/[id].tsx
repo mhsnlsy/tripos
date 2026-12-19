@@ -8,6 +8,7 @@ import { PlaceSearch } from "../../components/place-search";
 import { ShareButton, ShareSheet } from "../../components/share-sheet";
 import {
   Button, Card, CategoryIcon, EmptyState, ErrorNote, Field, IconButton, LoadingState, Screen, Segmented, Sheet, SignedIn, T, TextField, usePalette,
+  fill, useGradients,
 } from "../../components/ui";
 import { api, type CollectionDetail, type Place, type PlaceMatch } from "../../lib/api";
 import { categoryLabel, mapsPlaceUrl, plural } from "../../lib/format";
@@ -16,6 +17,7 @@ type SheetState = "add" | "edit" | "delete" | "share" | { note: Place } | { remo
 
 function CollectionView({ id }: { id: string }) {
   const pal = usePalette();
+  const grad = useGradients();
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["collection", id], queryFn: () => api<CollectionDetail>(`/collections/${id}`) });
   const [sheet, setSheet] = useState<SheetState>(null);
@@ -73,7 +75,7 @@ function CollectionView({ id }: { id: string }) {
                 <T size="label" tone="muted" style={{ flex: 1 }}>{p.address}</T>
               </View>
             )}
-            {!!p.note && <View style={{ backgroundColor: pal.surfaceMuted, borderRadius: 8, padding: 10 }}><T size="label">{p.note}</T></View>}
+            {!!p.note && <View style={{ backgroundColor: pal.surfaceMuted, borderRadius: 8, padding: 10, ...fill(grad.accentSoft) }}><T size="label">{p.note}</T></View>}
             <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginTop: 2 }}>
               <Button label="Google Maps" icon="external-link" variant="ghost" size="sm" onPress={() => { void Linking.openURL(mapsPlaceUrl(p)); }} />
               <View style={{ flex: 1 }} />

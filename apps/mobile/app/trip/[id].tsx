@@ -11,6 +11,7 @@ import { TripForm, type TripInput } from "../../components/trip-form";
 import { IdeasPicker, TravelTipsCard } from "../../components/trip-ideas";
 import {
   Button, Card, CategoryIcon, Chip, EmptyState, ErrorNote, Field, IconButton, LoadingState, Option, Screen, Segmented, Sheet, SignedIn, T, TextField, usePalette,
+  fill, useGradients,
 } from "../../components/ui";
 import { api, type Place, type PlaceMatch, type TripDetail, type TripIdea } from "../../lib/api";
 import { categoryLabel, dateParts, dateRange, daysBetween, mapsRouteUrl, plural, tripTiming } from "../../lib/format";
@@ -67,6 +68,7 @@ async function arrangeDays(tripId: string, n: number) {
 
 function TripView({ id }: { id: string }) {
   const pal = usePalette();
+  const grad = useGradients();
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["trip", id], queryFn: () => api<TripDetail>(`/trips/${id}`) });
   const saved = useQuery({ queryKey: ["places"], queryFn: () => api<{ items: Place[] }>("/places") });
@@ -172,10 +174,10 @@ function TripView({ id }: { id: string }) {
           const on = d.id === day?.id;
           return (
             <Pressable key={d.id} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => { setDayIndex(i); setFocus(null); }}
-              style={{ paddingVertical: 8, paddingHorizontal: 14, borderRadius: radius.md, borderWidth: 1, borderColor: on ? pal.ink : pal.border, backgroundColor: on ? pal.ink : pal.surface }}>
-              <T size="label" weight="semibold" style={{ color: on ? pal.onInk : pal.text }}>Day {d.number}</T>
-              <T size="caption" style={{ color: on ? pal.onInk : pal.textMuted }}>{parts ? `${parts.weekday} ${parts.day} ${parts.month.toLowerCase()}` : plural(d.places.length, "stop")}</T>
-              {!!kindLabel(kindOf(i)) && <T size="caption" style={{ color: on ? pal.onInk : pal.textMuted }}>{short(kindLabel(kindOf(i))!)}</T>}
+              style={{ paddingVertical: 8, paddingHorizontal: 14, borderRadius: radius.md, borderWidth: 1, borderColor: on ? "transparent" : pal.border, backgroundColor: on ? pal.accent : pal.surface, ...fill(on ? grad.accent : grad.surface) }}>
+              <T size="label" weight="semibold" style={{ color: on ? "#FFFFFF" : pal.text }}>Day {d.number}</T>
+              <T size="caption" style={{ color: on ? "rgba(255,255,255,0.85)" : pal.textMuted }}>{parts ? `${parts.weekday} ${parts.day} ${parts.month.toLowerCase()}` : plural(d.places.length, "stop")}</T>
+              {!!kindLabel(kindOf(i)) && <T size="caption" style={{ color: on ? "rgba(255,255,255,0.85)" : pal.textMuted }}>{short(kindLabel(kindOf(i))!)}</T>}
             </Pressable>
           );
         })}
@@ -232,7 +234,7 @@ function TripView({ id }: { id: string }) {
                 </View>
               )}
               <View style={{ flexDirection: "row", gap: 10 }}>
-                <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: pal.accent, alignItems: "center", justifyContent: "center", marginTop: 12 }}>
+                <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: pal.accent, alignItems: "center", justifyContent: "center", marginTop: 12, ...fill(grad.accent) }}>
                   <T size="label" weight="semibold" style={{ color: pal.onAccent }}>{i + 1}</T>
                 </View>
                 <Card focused={focus === p.itemId} style={{ flex: 1 }}>
@@ -248,7 +250,7 @@ function TripView({ id }: { id: string }) {
                       <T size="label" tone="muted" lines={2}>{categoryLabel[p.category] ?? "Place"}{p.address ? ` · ${p.address}` : ""}</T>
                     </View>
                   </View>
-                  {!!p.note && <View style={{ backgroundColor: pal.surfaceMuted, borderRadius: 8, padding: 10 }}><T size="label">{p.note}</T></View>}
+                  {!!p.note && <View style={{ backgroundColor: pal.surfaceMuted, borderRadius: 8, padding: 10, ...fill(grad.accentSoft) }}><T size="label">{p.note}</T></View>}
                   <View style={{ flexDirection: "row", justifyContent: "flex-end" }}>
                     <IconButton icon="arrow-up" label={`Move ${p.name} up`} disabled={i === 0 || act.isPending} onPress={() => item(p, "up")} />
                     <IconButton icon="arrow-down" label={`Move ${p.name} down`} disabled={i === stops.length - 1 || act.isPending} onPress={() => item(p, "down")} />
