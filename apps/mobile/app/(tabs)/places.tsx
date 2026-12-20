@@ -97,7 +97,7 @@ function PlacesView() {
     <Screen title="Yerlerim" pad={false} scroll={false}
       meta={shown.length === items.length ? plural(items.length, "yer") : `${items.length} yerden ${shown.length} tanesi`}>
       <View style={{ paddingHorizontal: space.lg }}>
-        <Segmented value={mode} onChange={setMode} options={[["map", "Harita"], ["list", "Liste"], ["collections", "Koleksiyonlar"]]} />
+        <Segmented value={mode} onChange={setMode} options={[["map", "Harita"], ["list", "Liste"], ["collections", "Koleksiyon"]]} />
       </View>
       {mode !== "collections" && filters}
       {mode === "collections" ? (
