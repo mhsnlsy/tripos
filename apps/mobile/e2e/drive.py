@@ -139,7 +139,7 @@ def main():
     adb("shell", "am", "start", "-n", f"{PKG}/.MainActivity")
     find(text="Videoda gördün, gezine ekle.", timeout=90); time.sleep(2); shot("welcome")
 
-    tap(desc="Giriş yap"); find(text="TripOS’a giriş yap")
+    scroll_to(desc="Giriş yap"); tap(desc="Giriş yap"); find(text="TripOS’a giriş yap")
     fill_sign_in(); shot("sign-in")
     tap(desc="Giriş yap", last=True)  # the form also has a "Sign in" segment above its button
     find(desc="Çıkış yap", timeout=40); find(text="e2e@tripos.test"); shot("settings")
