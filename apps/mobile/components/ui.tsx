@@ -44,10 +44,10 @@ export function Screen({ title, meta, back, actions, children, onRefresh, refres
       {(back || actions) && (
         <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 36 }}>
           {back && (
-            <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
+            <Pressable accessibilityRole="button" accessibilityLabel="Geri" hitSlop={10} onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
               style={{ flexDirection: "row", alignItems: "center", gap: 4, marginLeft: -4 }}>
               <Feather name="chevron-left" size={20} color={c.textMuted} />
-              <T tone="muted" size="label">{typeof back === "string" ? back : "Back"}</T>
+              <T tone="muted" size="label">{typeof back === "string" ? back : "Geri"}</T>
             </Pressable>
           )}
           <View style={{ flex: 1 }} />
@@ -195,8 +195,8 @@ export function Segmented<V extends string>({ value, options, onChange }: { valu
     <View accessibilityRole="tablist" style={{ flexDirection: "row", backgroundColor: c.surfaceMuted, borderRadius: radius.md, padding: 3 }}>
       {options.map(([v, label]) => (
         <Pressable key={v} accessibilityRole="tab" accessibilityState={{ selected: v === value }} onPress={() => onChange(v)}
-          style={{ flex: 1, paddingVertical: 7, paddingHorizontal: 14, borderRadius: radius.sm, alignItems: "center", backgroundColor: v === value ? c.surface : "transparent", ...fill(v === value ? g.surface : undefined) }}>
-          <T size="label" weight="medium" tone={v === value ? "default" : "muted"}>{label}</T>
+          style={{ flex: 1, paddingVertical: 7, paddingHorizontal: 6, borderRadius: radius.sm, alignItems: "center", backgroundColor: v === value ? c.surface : "transparent", ...fill(v === value ? g.surface : undefined) }}>
+          <T size="label" weight="medium" lines={1} tone={v === value ? "default" : "muted"}>{label}</T>
         </Pressable>
       ))}
     </View>
@@ -216,15 +216,15 @@ export function Chip({ label, selected, onPress }: { label: string; selected?: b
 }
 
 export const ErrorNote = ({ error }: { error: unknown }) =>
-  error ? <T tone="negative" size="label">{error instanceof Error ? error.message : "Something went wrong."}</T> : null;
+  error ? <T tone="negative" size="label">{error instanceof Error ? error.message : "Bir şeyler ters gitti."}</T> : null;
 
 /** A screen that could not load: what happened in plain words, and a way to try again. */
 export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
-  const offline = error instanceof Error && /connection/i.test(error.message);
+  const offline = error instanceof Error && /bağlantı/i.test(error.message);
   return (
-    <EmptyState icon={offline ? "wifi-off" : "alert-circle"} title={offline ? "You seem to be offline" : "This didn’t load"}
-      body={error instanceof Error ? error.message : "Something went wrong. Please try again."}>
-      {onRetry && <Button label="Try again" icon="refresh-cw" onPress={onRetry} />}
+    <EmptyState icon={offline ? "wifi-off" : "alert-circle"} title={offline ? "İnternet bağlantın yok gibi" : "Bu ekran yüklenemedi"}
+      body={error instanceof Error ? error.message : "Bir şeyler ters gitti. Lütfen yeniden dene."}>
+      {onRetry && <Button label="Yeniden dene" icon="refresh-cw" onPress={onRetry} />}
     </EmptyState>
   );
 }
@@ -276,7 +276,7 @@ export function Notice({ children, icon = "info" }: { children: ReactNode; icon?
   );
 }
 
-export function LoadingState({ label = "Loading" }: { label?: string }) {
+export function LoadingState({ label = "Yükleniyor" }: { label?: string }) {
   const c = usePalette();
   return <View accessibilityRole="progressbar" accessibilityLabel={label} style={{ padding: space.xl, alignItems: "center" }}><ActivityIndicator color={c.accent} /></View>;
 }
@@ -318,12 +318,12 @@ export function Sheet({ title, onClose, children, scroll = true }: { title: stri
   return (
     <Modal visible={shown} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1 }}>
-        <Pressable accessibilityLabel="Close" style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.35)" }} onPress={onClose} />
+        <Pressable accessibilityLabel="Kapat" style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.35)" }} onPress={onClose} />
         <View style={{ maxHeight: "88%", backgroundColor: c.background, borderTopLeftRadius: 18, borderTopRightRadius: 18, paddingBottom: inset.bottom + space.md, ...fill(g.sheet) }}>
           <View style={{ alignItems: "center", paddingTop: 8 }}><View style={{ width: 36, height: 4, borderRadius: 2, backgroundColor: c.borderStrong }} /></View>
           <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: space.sm, gap: space.sm }}>
             <T size="title" weight="semibold" style={{ flex: 1 }} lines={2}>{title}</T>
-            <IconButton icon="x" label="Close" onPress={onClose} />
+            <IconButton icon="x" label="Kapat" onPress={onClose} />
           </View>
           {scroll
             ? <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: space.md }}>{body}</ScrollView>
@@ -361,7 +361,7 @@ export function DateBox({ month, day }: { month?: string; day?: number | string 
   const g = useGradients();
   return (
     <View style={{ width: 44, height: 46, borderRadius: radius.md, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface, alignItems: "center", justifyContent: "center", ...fill(g.accentSoft) }}>
-      <Text style={{ color: month ? c.accent : c.textFaint, fontFamily: font.semibold, fontSize: 10, letterSpacing: 0.4 }}>{month ?? "TBD"}</Text>
+      <Text style={{ color: month ? c.accent : c.textFaint, fontFamily: font.semibold, fontSize: 10, letterSpacing: 0.4 }}>{month ?? "?"}</Text>
       <Text style={{ color: c.text, fontFamily: font.semibold, fontSize: 17, lineHeight: 20 }}>{day ?? "–"}</Text>
     </View>
   );
@@ -374,8 +374,8 @@ export function SignedIn({ title, children }: { title: string; children: ReactNo
   if (!session)
     return (
       <Screen title={title}>
-        <EmptyState icon="lock" title="Sign in to see this" body="Your places, collections and trips are kept with your account.">
-          <Button label="Sign in" onPress={() => router.push("/profile")} />
+        <EmptyState icon="lock" title="Görmek için giriş yap" body="Yerlerin, koleksiyonların ve gezilerin hesabında saklanıyor.">
+          <Button label="Giriş yap" onPress={() => router.push("/profile")} />
         </EmptyState>
       </Screen>
     );

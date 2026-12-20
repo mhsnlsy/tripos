@@ -43,7 +43,7 @@ function card(id){
   const p=data.places.find(x=>x.id===id); if(!p||p.latitude===null) return;
   popup&&popup.remove();
   popup=new maplibregl.Popup({offset:14,closeButton:false,maxWidth:"240px"}).setLngLat([p.longitude,p.latitude])
-    .setHTML('<div class="p"><strong>'+esc(p.name)+'</strong>'+(p.address?'<span>'+esc(p.address)+'</span>':'')+'<a href="#" id="gm">Open in Google Maps ↗</a></div>').addTo(map);
+    .setHTML('<div class="p"><strong>'+esc(p.name)+'</strong>'+(p.address?'<span>'+esc(p.address)+'</span>':'')+'<a href="#" id="gm">Google Haritalar’da aç ↗</a></div>').addTo(map);
   document.getElementById("gm").onclick=(e)=>{e.preventDefault();post({type:"open",id})};
 }
 function focus(id){
@@ -63,7 +63,7 @@ try{
     ready=true; show(data); post({type:"ready"});
   });
   map.on("error",(e)=>post({type:"error",message:String(e&&e.error&&e.error.message||e)}));
-}catch(e){const n=document.getElementById("note");n.hidden=false;n.textContent="The map can’t be shown on this device.";post({type:"error",message:String(e)})}
+}catch(e){const n=document.getElementById("note");n.hidden=false;n.textContent="Harita bu cihazda gösterilemiyor.";post({type:"error",message:String(e)})}
 </script></body></html>`;
 }
 
@@ -95,7 +95,7 @@ export function PlaceMap({ places, numbered, focus, onSelect, height = 300, styl
 
   return (
     <View style={[{ height, borderRadius: radius.lg, overflow: "hidden", borderWidth: 1, borderColor: c.border, backgroundColor: c.surfaceMuted }, style]}
-      accessibilityLabel={`Map with ${located.length} places`}>
+      accessibilityLabel={`${located.length} yerli harita`}>
       <WebView ref={web} source={source} originWhitelist={["https://*"]} onMessage={onMessage} javaScriptEnabled domStorageEnabled
         setSupportMultipleWindows={false} overScrollMode="never" nestedScrollEnabled
         onShouldStartLoadWithRequest={(r) => {
@@ -107,7 +107,7 @@ export function PlaceMap({ places, numbered, focus, onSelect, height = 300, styl
         style={{ backgroundColor: "transparent" }} />
       {!located.length && (
         <View pointerEvents="none" style={{ position: "absolute", inset: 0, alignItems: "center", justifyContent: "center" }}>
-          <T size="label" tone="muted">Nothing to show on the map yet.</T>
+          <T size="label" tone="muted">Haritada gösterilecek bir şey yok.</T>
         </View>
       )}
     </View>

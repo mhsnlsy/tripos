@@ -11,9 +11,9 @@ import { supabase, useSession } from "../../lib/supabase";
 
 type Mode = "signin" | "signup" | "reset";
 const copy = {
-  signin: { title: "Sign in to TripOS", sub: "Pick up where you left off.", action: "Sign in" },
-  signup: { title: "Create your account", sub: "Everything you save stays private to you.", action: "Create account" },
-  reset: { title: "Reset your password", sub: "We’ll email you a link to choose a new one.", action: "Send reset link" },
+  signin: { title: "TripOS’a giriş yap", sub: "Kaldığın yerden devam et.", action: "Giriş yap" },
+  signup: { title: "Hesabını oluştur", sub: "Kaydettiğin her şey sadece sana görünür.", action: "Hesap oluştur" },
+  reset: { title: "Şifreni sıfırla", sub: "Yeni şifre seçmen için e-postana bir bağlantı göndeririz.", action: "Sıfırlama bağlantısı gönder" },
 };
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
@@ -31,40 +31,40 @@ function Account({ email }: { email: string | undefined }) {
   });
   useEffect(() => { if (hasPendingShare()) router.replace("/incoming"); }, []);
   return (
-    <Screen title="Settings">
-      <Section title="Account">
+    <Screen title="Profil">
+      <Section title="Hesap">
         <Card>
           <View style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
             <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: c.accentSoft, alignItems: "center", justifyContent: "center" }}>
               <T size="title" weight="semibold" tone="accent">{email?.[0]?.toUpperCase() ?? "?"}</T>
             </View>
-            <View style={{ flex: 1 }}><T weight="semibold">{email}</T><T size="label" tone="muted">Signed in with email</T></View>
+            <View style={{ flex: 1 }}><T weight="semibold">{email}</T><T size="label" tone="muted">E-postayla giriş yapıldı</T></View>
           </View>
-          <Button label="Sign out" icon="log-out" variant="secondary" onPress={() => { void supabase.auth.signOut().then(() => qc.clear()); }} />
+          <Button label="Çıkış yap" icon="log-out" variant="secondary" onPress={() => { void supabase.auth.signOut().then(() => qc.clear()); }} />
         </Card>
       </Section>
-      <Section title="Share from other apps">
+      <Section title="Başka uygulamalardan paylaşma">
         <Card>
-          <T>In TikTok, Instagram, YouTube, Chrome or any app, tap Share and choose TripOS. The link goes straight to place finding.</T>
-          <T size="label" tone="muted">Don’t see TripOS in the list? Tap “More” or “Edit” at the end of the Share menu and turn it on.</T>
+          <T>TikTok, Instagram, YouTube, Chrome ya da herhangi bir uygulamada Paylaş’a dokun ve TripOS’u seç. Bağlantı doğrudan yer aramaya gider.</T>
+          <T size="label" tone="muted">Listede TripOS yoksa Paylaş menüsünün sonundaki “Diğer” ya da “Düzenle”ye dokunup aç.</T>
         </Card>
       </Section>
-      <Section title="Privacy">
+      <Section title="Gizlilik">
         <Card>
-          <T weight="semibold">Who can see your data</T>
-          <T tone="muted">Your shares, places, collections and trips are visible only to you. To find places, the text of what you share is processed by Cloudflare Workers AI and place names are looked up on OpenStreetMap.</T>
+          <T weight="semibold">Verilerini kim görebilir</T>
+          <T tone="muted">Paylaşımların, yerlerin, koleksiyonların ve gezilerin sadece sana görünür. Yer bulmak için paylaştığın metin Cloudflare Workers AI ile işlenir, yer adları OpenStreetMap’te aranır.</T>
         </Card>
         <Card>
-          <T weight="semibold">Delete account</T>
-          <T tone="muted">Permanently removes your account and everything you saved.</T>
-          <Button label="Delete account" variant="secondary" onPress={() => setOpen(true)} />
+          <T weight="semibold">Hesabı sil</T>
+          <T tone="muted">Hesabını ve kaydettiğin her şeyi kalıcı olarak siler.</T>
+          <Button label="Hesabı sil" variant="secondary" onPress={() => setOpen(true)} />
         </Card>
       </Section>
       {open && (
-        <Sheet title="Delete your account?" onClose={() => setOpen(false)}>
-          <T tone="muted">Everything you saved in TripOS will be permanently deleted. Type DELETE to confirm.</T>
-          <TextField value={typed} onChangeText={setTyped} accessibilityLabel="Type DELETE to confirm" autoCapitalize="characters" autoFocus />
-          <Button label="Delete my account" variant="danger" size="lg" block disabled={typed !== "DELETE" || remove.isPending} onPress={() => remove.mutate()} />
+        <Sheet title="Hesabın silinsin mi?" onClose={() => setOpen(false)}>
+          <T tone="muted">TripOS’ta kaydettiğin her şey kalıcı olarak silinir. Onaylamak için SİL yaz.</T>
+          <TextField value={typed} onChangeText={setTyped} accessibilityLabel="Onaylamak için SİL yaz" autoCapitalize="characters" autoFocus />
+          <Button label="Hesabımı sil" variant="danger" size="lg" block disabled={!["SİL", "SIL"].includes(typed.trim().toLocaleUpperCase("tr")) || remove.isPending} onPress={() => remove.mutate()} />
           <ErrorNote error={remove.error} />
         </Sheet>
       )}
@@ -92,15 +92,15 @@ function Auth() {
       } else if (mode === "signup") {
         const { data, error } = await supabase.auth.signUp({ email: address, password, options: { emailRedirectTo: `${config.webUrl}/profile` } });
         if (error) throw error;
-        if (!data.session) setMessage({ text: "Check your inbox to confirm your email address, then sign in here.", error: false });
+        if (!data.session) setMessage({ text: "E-posta adresini onaylamak için gelen kutuna bak, sonra buradan giriş yap.", error: false });
       } else {
         const { error } = await supabase.auth.resetPasswordForEmail(address, { redirectTo: `${config.webUrl}/reset-password` });
         if (error) throw error;
-        setMessage({ text: "If that address has an account, a reset link is on its way.", error: false });
+        setMessage({ text: "Bu adresle bir hesap varsa sıfırlama bağlantısı yolda.", error: false });
       }
       setPassword("");
     } catch (err) {
-      setMessage({ text: err instanceof Error ? err.message : "Something went wrong. Please try again.", error: true });
+      setMessage({ text: err instanceof Error ? err.message : "Bir şeyler ters gitti. Lütfen yeniden dene.", error: true });
     } finally {
       setBusy(false);
     }
@@ -111,7 +111,7 @@ function Auth() {
     try {
       await signInWith(provider);
     } catch (err) {
-      setMessage({ text: err instanceof Error ? err.message : "Something went wrong. Please try again.", error: true });
+      setMessage({ text: err instanceof Error ? err.message : "Bir şeyler ters gitti. Lütfen yeniden dene.", error: true });
     } finally {
       setBusy(false);
     }
@@ -121,35 +121,35 @@ function Auth() {
   return (
     <Screen title={copy[mode].title}>
       <T tone="muted" style={{ marginTop: -8 }}>{copy[mode].sub}</T>
-      {hasPendingShare() && <Notice icon="share-2">Sign in and TripOS will look for places in what you just shared.</Notice>}
+      {hasPendingShare() && <Notice icon="share-2">Giriş yap, TripOS az önce paylaştığın içerikteki yerleri arasın.</Notice>}
       {mode !== "reset" && oauthProviders.length > 0 && (
         <View style={{ gap: 8 }}>
           {oauthProviders.map((p) => (
-            <Button key={p} label={`Continue with ${providerName[p]}`} variant="secondary" size="lg" block disabled={busy} onPress={() => void continueWith(p)} />
+            <Button key={p} label={`${providerName[p]} ile devam et`} variant="secondary" size="lg" block disabled={busy} onPress={() => void continueWith(p)} />
           ))}
-          <T size="label" tone="muted" style={{ textAlign: "center" }}>or use your email</T>
+          <T size="label" tone="muted" style={{ textAlign: "center" }}>ya da e-postanla devam et</T>
         </View>
       )}
-      {mode !== "reset" && <Segmented value={mode} onChange={go} options={[["signin", "Sign in"], ["signup", "Create account"]]} />}
-      <Field label="Email">
-        <TextField placeholder="you@example.com" accessibilityLabel="Email" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoComplete="email" textContentType="emailAddress" />
+      {mode !== "reset" && <Segmented value={mode} onChange={go} options={[["signin", "Giriş yap"], ["signup", "Hesap oluştur"]]} />}
+      <Field label="E-posta">
+        <TextField placeholder="sen@ornek.com" accessibilityLabel="E-posta" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoComplete="email" textContentType="emailAddress" />
       </Field>
       {mode !== "reset" && (
-        <Field label="Password">
-          <TextField placeholder={mode === "signup" ? "At least 8 characters" : ""} accessibilityLabel="Password" value={password} onChangeText={setPassword} secureTextEntry
+        <Field label="Şifre">
+          <TextField placeholder={mode === "signup" ? "En az 8 karakter" : ""} accessibilityLabel="Şifre" value={password} onChangeText={setPassword} secureTextEntry
             autoComplete={mode === "signup" ? "new-password" : "current-password"} onSubmitEditing={() => ok && void submit()} />
         </Field>
       )}
-      <Button label={busy ? "One moment…" : copy[mode].action} size="lg" block disabled={busy || !ok} onPress={() => void submit()} />
+      <Button label={busy ? "Bir saniye…" : copy[mode].action} size="lg" block disabled={busy || !ok} onPress={() => void submit()} />
       {message && <T tone={message.error ? "negative" : "muted"} size="label">{message.text}</T>}
-      {mode === "signin" && <T size="label" tone="muted" onPress={() => go("reset")}>Forgot your password?</T>}
-      {mode === "reset" && <T size="label" tone="accent" onPress={() => go("signin")}>Back to sign in</T>}
+      {mode === "signin" && <T size="label" tone="muted" onPress={() => go("reset")}>Şifreni mi unuttun?</T>}
+      {mode === "reset" && <T size="label" tone="accent" onPress={() => go("signin")}>Girişe dön</T>}
     </Screen>
   );
 }
 
 export default function Profile() {
   const session = useSession();
-  if (session === undefined) return <Screen title="Settings"><LoadingState /></Screen>;
+  if (session === undefined) return <Screen title="Profil"><LoadingState /></Screen>;
   return session ? <Account email={session.user.email} /> : <Auth />;
 }

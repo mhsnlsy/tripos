@@ -14,14 +14,14 @@ import { api, type Analysis, type Candidate, type PlaceMatch } from "../../lib/a
 import { categoryLabel, hostOf, mapsPlaceUrl, platformName, plural } from "../../lib/format";
 
 /** Where in a shared video a place was found. Captions and links need no label. */
-const evidenceLabel: Record<string, string> = { transcript: "Said in the video", on_screen_text: "On screen in the video" };
+const evidenceLabel: Record<string, string> = { transcript: "Videoda söyleniyor", on_screen_text: "Videoda ekranda yazıyor" };
 
-const confidence = { high: "Sure", medium: "Likely", low: "Unsure" } as const;
+const confidence = { high: "Kesin", medium: "Büyük ihtimalle", low: "Emin değil" } as const;
 const why: Record<string, string> = {
-  no_readable_content: "This app or site didn’t let TripOS read the post. Paste its caption, or just write the places you saw.",
-  no_places_found: "TripOS read it, but no place is named. If you know where it is, write the name below.",
-  extraction_unavailable: "Place detection is unavailable right now. Your link is saved, so you can try again shortly.",
-  unexpected: "Something broke on our side. Your link is saved, so you can try again.",
+  no_readable_content: "Bu uygulama ya da site gönderiyi okumamıza izin vermedi. Açıklamasını yapıştır ya da gördüğün yerleri yaz.",
+  no_places_found: "Gönderi okundu ama bir yer adı geçmiyor. Neresi olduğunu biliyorsan adını aşağıya yaz.",
+  extraction_unavailable: "Yer bulma şu an çalışmıyor. Bağlantın kaydedildi, biraz sonra yeniden deneyebilirsin.",
+  unexpected: "Bizim tarafta bir sorun çıktı. Bağlantın kaydedildi, yeniden deneyebilirsin.",
 };
 const WORKING = ["received", "resolving", "extracting", "matching"];
 const stepOf: Record<string, number> = { received: 0, resolving: 0, extracting: 1, matching: 2 };
@@ -37,7 +37,7 @@ function CandidateCard({ c, match, setMatch, focused, onFocus, refresh }: {
     onSuccess: (_r, body) => {
       setSheet(null); refresh();
       const d = (body as { decision?: string }).decision;
-      if (d === "save") toast(`Saved ${c.name}`); else if (d === "reject") toast("Marked as not a place");
+      if (d === "save") toast(`${c.name} kaydedildi`); else if (d === "reject") toast("Yer değil olarak işaretlendi");
     },
   });
   const rejected = c.status === "rejected", saved = c.status === "confirmed";
@@ -49,9 +49,9 @@ function CandidateCard({ c, match, setMatch, focused, onFocus, refresh }: {
         <CategoryIcon category={shown?.category && shown.category !== "other" ? shown.category : c.category} large />
         <View style={{ flex: 1, minWidth: 0 }}>
           <T weight="semibold" onPress={shown ? onFocus : undefined} style={rejected ? { textDecorationLine: "line-through" } : undefined}>{shown?.name ?? c.name}</T>
-          <T size="label" tone="muted">{categoryLabel[c.category] ?? "Place"}{where ? ` · ${where}` : ""}</T>
+          <T size="label" tone="muted">{categoryLabel[c.category] ?? "Yer"}{where ? ` · ${where}` : ""}</T>
         </View>
-        {saved ? <Pill label="Saved" tone="positive" /> : !rejected && <Pill label={confidence[c.confidenceLevel]} tone={c.confidenceLevel} />}
+        {saved ? <Pill label="Kaydedildi" tone="positive" /> : !rejected && <Pill label={confidence[c.confidenceLevel]} tone={c.confidenceLevel} />}
       </View>
       {!rejected && c.evidence.slice(0, 2).map((e, i) => (
         <View key={i} style={{ borderLeftWidth: 2, borderColor: pal.border, paddingLeft: 10 }}>
@@ -62,42 +62,42 @@ function CandidateCard({ c, match, setMatch, focused, onFocus, refresh }: {
       {shown ? (
         <View style={{ flexDirection: "row", gap: 6, alignItems: "flex-start" }}>
           <Feather name="map-pin" size={13} color={pal.textMuted} style={{ marginTop: 3 }} />
-          <T size="label" tone="muted" style={{ flex: 1 }}>{shown.address ?? "On the map"}{shown.name !== c.name && !saved ? `  · matched from “${c.name}”` : ""}</T>
+          <T size="label" tone="muted" style={{ flex: 1 }}>{shown.address ?? "Haritada"}{shown.name !== c.name && !saved ? `  · “${c.name}” adından eşleşti` : ""}</T>
         </View>
-      ) : !rejected && <T size="label" tone="muted">Not found on the map yet. Search for it to save it.</T>}
+      ) : !rejected && <T size="label" tone="muted">Haritada henüz bulunamadı. Kaydetmek için ara.</T>}
       {!saved && (
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
           {rejected ? (
-            <Button label="Undo" icon="rotate-ccw" variant="ghost" size="sm" disabled={decide.isPending} onPress={() => decide.mutate({ decision: "restore" })} />
+            <Button label="Geri al" icon="rotate-ccw" variant="ghost" size="sm" disabled={decide.isPending} onPress={() => decide.mutate({ decision: "restore" })} />
           ) : (
             <>
               {match
-                ? <Button label="Save" icon="check" size="sm" disabled={decide.isPending} onPress={() => setSheet("save")} />
-                : <Button label="Find on map" icon="search" size="sm" onPress={() => setSheet("search")} />}
-              {match && <Button variant="secondary" size="sm" label={c.matches.length > 1 ? `Not this one? (${c.matches.length})` : "Correct"} onPress={() => setSheet(c.matches.length > 1 ? "matches" : "search")} />}
-              <Button label="Not a place" icon="x" variant="ghost" size="sm" disabled={decide.isPending} onPress={() => decide.mutate({ decision: "reject" })} />
+                ? <Button label="Kaydet" icon="check" size="sm" disabled={decide.isPending} onPress={() => setSheet("save")} />
+                : <Button label="Haritada bul" icon="search" size="sm" onPress={() => setSheet("search")} />}
+              {match && <Button variant="secondary" size="sm" label={c.matches.length > 1 ? `Bu değil mi? (${c.matches.length})` : "Düzelt"} onPress={() => setSheet(c.matches.length > 1 ? "matches" : "search")} />}
+              <Button label="Yer değil" icon="x" variant="ghost" size="sm" disabled={decide.isPending} onPress={() => decide.mutate({ decision: "reject" })} />
             </>
           )}
         </View>
       )}
       {saved && shown && (
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-          {c.place && <Button label="Add to trip" icon="map" size="sm" variant="secondary" onPress={() => setSheet("trip")} />}
-          <Button label="Google Maps" icon="external-link" variant="ghost" size="sm" onPress={() => { void Linking.openURL(mapsPlaceUrl({ ...shown })); }} />
+          {c.place && <Button label="Geziye ekle" icon="map" size="sm" variant="secondary" onPress={() => setSheet("trip")} />}
+          <Button label="Google Haritalar" icon="external-link" variant="ghost" size="sm" onPress={() => { void Linking.openURL(mapsPlaceUrl({ ...shown })); }} />
         </View>
       )}
       {sheet === "trip" && c.place && <TripPicker placeIds={[c.place.id]} suggestion={c.place.city ?? c.city} onClose={close} />}
       {!sheet && <ErrorNote error={decide.error} />}
       {sheet === "matches" && (
-        <Sheet title="Which one is it?" onClose={close}>
+        <Sheet title="Hangisi?" onClose={close}>
           {c.matches.map((m) => (
             <Option key={m.providerPlaceId} title={m.name} detail={m.address} leading={<CategoryIcon category={m.category} />} onPress={() => { setMatch(m); close(); }} />
           ))}
-          <Button label="Search for something else" icon="search" variant="secondary" onPress={() => setSheet("search")} />
+          <Button label="Başka bir şey ara" icon="search" variant="secondary" onPress={() => setSheet("search")} />
         </Sheet>
       )}
       {sheet === "search" && (
-        <Sheet title="Find the place" onClose={close}>
+        <Sheet title="Yeri bul" onClose={close}>
           <PlaceSearch initial={[c.name, c.city].filter(Boolean).join(", ")} onPick={(m) => { setMatch(m); close(); }} />
         </Sheet>
       )}
@@ -141,12 +141,12 @@ function AnalysisView({ id }: { id: string }) {
     mutationFn: async (collectionId: string | null) => {
       for (const c of ready) await api(`/candidates/${c.id}`, "POST", { decision: "save", place: matchOf(c), collectionId });
     },
-    onSuccess: () => { setBulk(false); refresh(); toast(`Saved ${ready.length} places`); },
+    onSuccess: () => { setBulk(false); refresh(); toast(`${ready.length} yer kaydedildi`); },
     onError: () => refresh(),
   });
 
-  if (q.isPending) return <Screen back="Home"><LoadingState /></Screen>;
-  if (q.error) return <Screen back="Home"><ErrorState error={q.error} onRetry={() => void q.refetch()} /></Screen>;
+  if (q.isPending) return <Screen back="Ana sayfa"><LoadingState /></Screen>;
+  if (q.error) return <Screen back="Ana sayfa"><ErrorState error={q.error} onRetry={() => void q.refetch()} /></Screen>;
   const data = q.data;
   const working = run.isPending || WORKING.includes(data.status);
   const live = data.candidates.filter((c) => c.status !== "rejected");
@@ -158,51 +158,51 @@ function AnalysisView({ id }: { id: string }) {
   const source = data.source;
   const step = stepOf[data.status] ?? 0;
   return (
-    <Screen back="Home" onRefresh={() => void q.refetch()} refreshing={q.isRefetching}
-      meta={`${source.url ? platformName[source.platform] ?? hostOf(source.url) : "Shared text"}${source.author ? ` · ${source.author}` : ""}`}
-      title={working ? "Looking for places…" : live.length ? `${plural(live.length, "place")} found` : "No places yet"}>
+    <Screen back="Ana sayfa" onRefresh={() => void q.refetch()} refreshing={q.isRefetching}
+      meta={`${source.url ? platformName[source.platform] ?? hostOf(source.url) : "Paylaşılan metin"}${source.author ? ` · ${source.author}` : ""}`}
+      title={working ? "Yerler aranıyor…" : live.length ? `${plural(live.length, "yer")} bulundu` : "Henüz yer yok"}>
       {source.url
         ? <SourceLink url={source.url} title={source.title || source.url} image={source.image} />
         : !!source.text && <T tone="muted" lines={3}>{source.text}</T>}
 
       {working && !run.error && (
         <Card>
-          {["Reading the post", "Picking out places", "Checking the map"].map((s, i) => (
+          {["Gönderi okunuyor", "Yerler seçiliyor", "Haritada kontrol ediliyor"].map((s, i) => (
             <View key={s} style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
               <Feather name={i < step ? "check-circle" : i === step ? "loader" : "circle"} size={16} color={i <= step ? "#F0531C" : "#A3A3A3"} />
               <T weight={i === step ? "medium" : "regular"} tone={i > step ? "faint" : "default"}>{s}</T>
             </View>
           ))}
-          <T size="label" tone="muted">This usually takes 10 to 30 seconds. You can leave this screen; the result will be waiting on Home.</T>
+          <T size="label" tone="muted">Genelde 10 ile 30 saniye sürer. Bu ekrandan çıkabilirsin, sonuç Ana sayfada seni bekler.</T>
         </Card>
       )}
-      {!!run.error && <View style={{ gap: 8 }}><ErrorNote error={run.error} /><Button label="Try again" variant="secondary" size="sm" onPress={() => run.mutate(null)} /></View>}
+      {!!run.error && <View style={{ gap: 8 }}><ErrorNote error={run.error} /><Button label="Yeniden dene" variant="secondary" size="sm" onPress={() => run.mutate(null)} /></View>}
       {!working && !!data.errorCode && <Notice>{why[data.errorCode] ?? why.unexpected}</Notice>}
-      {!working && data.status === "failed" && <Button label="Try again" onPress={() => run.mutate(null)} />}
+      {!working && data.status === "failed" && <Button label="Yeniden dene" onPress={() => run.mutate(null)} />}
       {!working && data.status === "needs_input" && (
         <View style={{ gap: 8 }}>
-          <TextField multiline value={extra} onChangeText={setExtra} maxLength={10000} placeholder="Paste the caption, or write e.g. “Café de Flore, Paris”" accessibilityLabel="Caption or place names" />
-          <Button label="Find places" disabled={!extra.trim()} onPress={() => run.mutate(extra.trim())} />
+          <TextField multiline value={extra} onChangeText={setExtra} maxLength={10000} placeholder="Açıklamayı yapıştır ya da ör. “Café de Flore, Paris” yaz" accessibilityLabel="Açıklama ya da yer adları" />
+          <Button label="Yerleri bul" disabled={!extra.trim()} onPress={() => run.mutate(extra.trim())} />
         </View>
       )}
 
       {!working && !!data.candidates.length && (
         <>
-          {!!pins.length && <Segmented value={view} onChange={setView} options={[["list", "List"], ["map", "Map"]]} />}
+          {!!pins.length && <Segmented value={view} onChange={setView} options={[["list", "Liste"], ["map", "Harita"]]} />}
           {view === "map" && !!pins.length ? (
             <PlaceMap places={pins} height={460} focus={focus} onSelect={(cid) => { setFocus(cid); setView("list"); }} />
           ) : (
             <>
               {savedPlaces.length > 0 && (
                 <Card style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                  <T style={{ flex: 1 }}>Going there? Add {savedPlaces.length === 1 ? "it" : `all ${savedPlaces.length}`} to a trip and I’ll help plan the days.</T>
-                  <Button label="Add to trip" icon="map" size="sm" onPress={() => setToTrip(true)} />
+                  <T style={{ flex: 1 }}>Oraya mı gidiyorsun? {savedPlaces.length === 1 ? "Bu yeri" : `${savedPlaces.length} yerin hepsini`} bir geziye ekle, günleri birlikte planlayalım.</T>
+                  <Button label="Geziye ekle" icon="map" size="sm" onPress={() => setToTrip(true)} />
                 </Card>
               )}
               {ready.length > 1 && (
                 <Card style={{ flexDirection: "row", alignItems: "center" }}>
-                  <T style={{ flex: 1 }}><T weight="semibold">{ready.length}</T> places are ready to save</T>
-                  <Button label="Save all" icon="check-square" size="sm" onPress={() => setBulk(true)} />
+                  <T style={{ flex: 1 }}><T weight="semibold">{ready.length}</T> yer kaydedilmeye hazır</T>
+                  <Button label="Hepsini kaydet" icon="check-square" size="sm" onPress={() => setBulk(true)} />
                 </Card>
               )}
               {data.candidates.map((c) => (
@@ -214,7 +214,7 @@ function AnalysisView({ id }: { id: string }) {
         </>
       )}
       {toTrip && <TripPicker placeIds={savedPlaces.map((p) => p.id)} suggestion={savedPlaces[0]?.city} onClose={() => setToTrip(false)} />}
-      {bulk && <CollectionPicker title={`Save ${plural(ready.length, "place")} to`} onClose={() => setBulk(false)} busy={saveAll.isPending} error={saveAll.error} onPick={(cid) => saveAll.mutate(cid)} />}
+      {bulk && <CollectionPicker title={`${plural(ready.length, "yer")} nereye kaydedilsin?`} onClose={() => setBulk(false)} busy={saveAll.isPending} error={saveAll.error} onPick={(cid) => saveAll.mutate(cid)} />}
     </Screen>
   );
 }
@@ -230,7 +230,7 @@ function SourceLink({ url, title, image }: { url: string; title: string; image: 
       {cover && <Image source={{ uri: image }} onError={() => setBroken(true)} style={{ width: 56, height: 72, borderRadius: 10, backgroundColor: pal.surfaceMuted }} />}
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <T size={cover ? "body" : "label"} weight={cover ? "medium" : "regular"} tone={cover ? "default" : "muted"} lines={cover ? 2 : 1}>{cover ? title : `↗ ${title}`}</T>
-        {cover && <T size="label" tone="accent">Open the original ↗</T>}
+        {cover && <T size="label" tone="accent">Orijinalini aç ↗</T>}
       </View>
     </Pressable>
   );
@@ -238,5 +238,5 @@ function SourceLink({ url, title, image }: { url: string; title: string; image: 
 
 export default function AnalysisScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  return <SignedIn title="Places">{id ? <AnalysisView id={id} /> : <Screen back><T tone="muted">Nothing to show.</T></Screen>}</SignedIn>;
+  return <SignedIn title="Bulunan yerler">{id ? <AnalysisView id={id} /> : <Screen back><T tone="muted">Gösterilecek bir şey yok.</T></Screen>}</SignedIn>;
 }

@@ -118,90 +118,90 @@ def share_video(uri):
         "--eu", "android.intent.extra.STREAM", uri, "--grant-read-uri-permission", "-n", f"{PKG}/.MainActivity")
 
 def fill_sign_in():
-    type_into("Email", "e2e@tripos.test"); type_into("Password", "correct-horse-1"); hide_keyboard()
+    type_into("E-posta", "e2e@tripos.test"); type_into("Şifre", "correct-horse-1"); hide_keyboard()
     # With "Continue with Google" above the form, the Sign in button can sit below the fold.
     swipe(up=True)
 
 def tab(name):
-    tap(desc=f"{name} tab")
+    tap(desc=f"{name} sekmesi")
 
 def back_to_tabs(tries=4):
     """Goes back until the tab bar shows; a shared link can open above another stacked page."""
     for _ in range(tries):
         tree = dump()
-        if next(nodes(tree, desc="Home tab"), None) is not None: return
-        if next(nodes(tree, desc="Back"), None) is not None: tap(desc="Back")
+        if next(nodes(tree, desc="Ana sayfa sekmesi"), None) is not None: return
+        if next(nodes(tree, desc="Geri"), None) is not None: tap(desc="Geri")
         else: adb("shell", "input", "keyevent", "4"); time.sleep(0.8)
         time.sleep(1)
-    find(desc="Home tab")
+    find(desc="Ana sayfa sekmesi")
 
 def main():
     adb("shell", "am", "start", "-n", f"{PKG}/.MainActivity")
-    find(text="Saw a place online?", timeout=90); time.sleep(2); shot("welcome")
+    find(text="Videoda gördün, gezine ekle.", timeout=90); time.sleep(2); shot("welcome")
 
-    tap(desc="Sign in"); find(text="Sign in to TripOS")
+    scroll_to(desc="Giriş yap"); tap(desc="Giriş yap"); find(text="TripOS’a giriş yap")
     fill_sign_in(); shot("sign-in")
-    tap(desc="Sign in", last=True)  # the form also has a "Sign in" segment above its button
-    find(desc="Sign out", timeout=40); find(text="e2e@tripos.test"); shot("settings")
+    tap(desc="Giriş yap", last=True)  # the form also has a "Sign in" segment above its button
+    find(desc="Çıkış yap", timeout=40); find(text="e2e@tripos.test"); shot("settings")
 
-    tab("Home")
-    scroll_to("Recent finds"); find(text="How to add places"); shot("home")
+    tab("Ana sayfa")
+    scroll_to("1. Bir gönderi paylaş"); shot("home")
     swipe(up=False); swipe(up=False)
-    tap(text="Breakfast in Karaköy"); tap(desc="Find places")
-    find(text="2 places found", timeout=40); find(text="Namlı Gurme"); shot("analysis")
-    tap(desc="Save all"); find(text="Save 2 places to"); tap(text="Saved")
-    gone(desc="Save all"); time.sleep(1); shot("saved")
+    scroll_to("kahvaltı", contains=True); tap(text="kahvaltı", contains=True); tap(desc="Yerleri bul")
+    find(text="2 yer bulundu", timeout=40); find(text="Namlı Gurme"); shot("analysis")
+    tap(desc="Hepsini kaydet"); find(text="2 yer nereye kaydedilsin?"); tap(text="Kaydedilenler")
+    gone(desc="Hepsini kaydet"); time.sleep(1); shot("saved")
     assert len(requests("POST", "/v1/shares")) == 1, "composer did not create a share"
 
-    tap(desc="Back"); tab("Collections"); tap(text="Saved"); find(text="Karaköy Güllüoğlu"); shot("collection")
-    tap(text="Karaköy Güllüoğlu"); find(desc="Directions")
-    tap(desc="Add note"); type_into("Note", "Pistachio baklava"); hide_keyboard()
-    tap(desc="Save note"); time.sleep(1); shot("place"); swipe(up=True); find(text="Pistachio baklava"); find(text="Your note")
-    find(text="Found in")
+    tap(desc="Geri"); tab("Yerler"); tap(text="Koleksiyonlar"); time.sleep(1); shot("collections"); tap(text="Kaydedilenler"); find(text="Karaköy Güllüoğlu"); shot("collection")
+    tap(text="Karaköy Güllüoğlu"); find(desc="Yol tarifi")
+    tap(desc="Not ekle"); type_into("Not", "Pistachio baklava"); hide_keyboard()
+    tap(desc="Notu kaydet"); time.sleep(1); shot("place"); swipe(up=True); find(text="Pistachio baklava"); find(text="Notun")
+    scroll_to("Bulunduğu gönderi")
     assert len([r for r in requests("PATCH", None) if r["path"].startswith("/v1/places/")]) == 1, "place note was not saved"
-    swipe(up=False); swipe(up=False); time.sleep(1); tap(desc="Back"); gone(text="Your note"); find(text="Karaköy Güllüoğlu")
-    tap(desc="Share collection"); find(text="Anyone with the link can view"); tap(desc="Link sharing")
+    hide_keyboard(); adb("shell", "input", "keyevent", "4"); time.sleep(1); gone(text="Notun")  # the place map can swallow swipes; find(text="Karaköy Güllüoğlu")
+    tap(desc="Koleksiyonu paylaş"); find(text="“Kaydedilenler” paylaş"); tap(desc="Bağlantıyla paylaşım")
     link = find(text="/s/e2eShareToken", contains=True).get("text"); shot("share-link")
-    tap(desc="Close"); time.sleep(1)
-    tap(desc="Back")  # the collection page sits above the tabs
+    tap(desc="Kapat"); time.sleep(1)
+    tap(desc="Geri")  # the collection page sits above the tabs
 
-    tab("Places"); find(desc="Filter places"); time.sleep(8); shot("places-map")
-    tap(text="List"); find(text="Istanbul"); shot("places-list"); tap(text="Map")
+    tab("Yerler"); tap(text="Harita"); find(desc="Yerlerde ara"); time.sleep(8); shot("places-map")
+    tap(text="Liste"); find(text="Istanbul"); shot("places-list"); tap(text="Harita")
 
-    tab("Trips"); tap(desc="New"); find(text="New trip")
-    type_into("Trip name", "Istanbul weekend"); type_into("Destination", "Istanbul"); hide_keyboard()
-    tap(desc="Create trip"); find(text="Istanbul weekend"); find(text="Places to see in Istanbul")
+    tab("Geziler"); tap(desc="Yeni gezi"); find(desc="Gezinin adı")
+    type_into("Gezinin adı", "Istanbul weekend"); type_into("Nereye", "Istanbul"); hide_keyboard()
+    tap(desc="Geziyi oluştur"); find(text="Istanbul weekend"); find(text="Istanbul için gezilecek yerler")
     find(text="Hagia Sophia", timeout=40); time.sleep(1); shot("trip-ideas")
-    tap(text="Hagia Sophia"); tap(text="Galata Tower"); tap(desc="Plan 2 places")
-    gone(text="Places to see in Istanbul", timeout=40); find(text="2 stops", contains=True)
+    tap(text="Hagia Sophia"); tap(text="Galata Tower"); tap(desc="2 yer planla")
+    gone(text="Istanbul için gezilecek yerler", timeout=40); find(text="2 durak", contains=True)
     time.sleep(1); shot("trip")
-    scroll_to("public transport", contains=True); swipe(up=False); swipe(up=False)
-    tap(desc="Add stop"); tap(text="Namlı Gurme"); find(text="3 stops", contains=True)
-    scroll_to(desc="Time for Namlı Gurme"); tap(desc="Time for Namlı Gurme"); type_into("Start time", "0930"); hide_keyboard()
-    tap(text="1 h"); tap(desc="Save", last=True); find(text="09:30 · 1 h"); shot("trip-time")
+    scroll_to("toplu taşıma", contains=True); swipe(up=False); swipe(up=False)
+    tap(desc="Durak ekle"); tap(text="Namlı Gurme"); find(text="3 durak", contains=True)
+    scroll_to(desc="Namlı Gurme için saat"); tap(desc="Namlı Gurme için saat"); type_into("Başlangıç saati", "0930"); hide_keyboard()
+    tap(text="1 sa"); tap(desc="Kaydet", last=True); find(text="09:30 · 1 sa"); shot("trip-time")
     assert any(r["body"] == {"startTime": "09:30", "minutes": 60, "dayId": None} for r in requests("PATCH", None)), "stop time not saved"
-    swipe(up=False); swipe(up=False); tap(desc="Plan my days"); find(text="Plan my days", last=True); tap(text="2"); tap(desc="Plan 2 days")
-    gone(desc="Plan 2 days", timeout=40); find(text="Day 2"); time.sleep(1); shot("trip-planned")
+    swipe(up=False); swipe(up=False); tap(desc="Günlerimi planla"); find(text="Günlerimi planla", last=True); tap(text="2"); tap(desc="2 gün planla")
+    gone(desc="2 gün planla", timeout=40); find(text="2. gün"); time.sleep(1); shot("trip-planned")
     assert any(r["path"].endswith("/days") for r in requests("POST", None)), "no day added"
     assert any((r["body"] or {}).get("dayId") for r in requests("PATCH", None)), "no stop moved to the new day"
-    scroll_to("Getting there and around"); tap(desc="Getting there and around", last=True)
+    scroll_to(desc="Ulaşım"); tap(desc="Ulaşım", last=True)
     time.sleep(2); swipe(up=True); find(text="Istanbulkart", contains=True, timeout=40); shot("trip-tips")
     swipe(up=False); swipe(up=False)
 
     # Share menu, app already open: the link arrives through onNewIntent.
     share("Look at this https://www.tiktok.com/@istanbul/video/7300000000000000001")
-    find(text="1 place found", timeout=40); find(text="TikTok", contains=True); shot("share-while-open")
+    find(text="1 yer bulundu", timeout=40); find(text="TikTok", contains=True); shot("share-while-open")
     assert any(r["body"].get("sourceUrl", "").endswith("7300000000000000001") for r in requests("POST", "/v1/shares")), "warm share not sent"
     warm = [r for r in requests("POST", "/v1/shares") if r["body"].get("sourceUrl", "").endswith("7300000000000000001")]
     assert any("phone reader" in (r["body"].get("readNotes") or "") for r in warm), "share menu did not try the video"
 
     # A TikTok link pasted on Home goes through the same reading as one from the Share menu.
     back_to_tabs()
-    tab("Home"); type_into("Link or text to find places in", "https://www.tiktok.com/@istanbul/video/7300000000000000004"); hide_keyboard()
-    tap(desc="Find places"); find(text="1 place found", timeout=60); shot("paste-tiktok")
+    tab("Ana sayfa"); swipe(up=False); swipe(up=False); type_into("Yer aranacak bağlantı ya da metin", "https://www.tiktok.com/@istanbul/video/7300000000000000004"); hide_keyboard()
+    tap(desc="Yerleri bul"); find(text="1 yer bulundu", timeout=60); shot("paste-tiktok")
     pasted = [r for r in requests("POST", "/v1/shares") if r["body"].get("sourceUrl", "").endswith("7300000000000000004")]
     assert any("phone reader" in (r["body"].get("readNotes") or "") for r in pasted), "pasted TikTok link did not try the video"
-    back_to_tabs(); tab("Home"); scroll_to("Recent finds")
+    back_to_tabs(); tab("Ana sayfa"); scroll_to("2. Bulunan yerler")
     for _ in range(3):
         if next(nodes(dump(), desc="A video about Galata"), None) is not None: break
         swipe(up=True)
@@ -209,19 +209,19 @@ def main():
 
     # Share menu, app closed: the link arrives as the launch intent.
     share("https://www.tiktok.com/@istanbul/video/7300000000000000002", cold=True)
-    find(text="1 place found", timeout=60); shot("share-from-cold")
+    find(text="1 yer bulundu", timeout=60); shot("share-from-cold")
     assert any(r["body"].get("sourceUrl", "").endswith("7300000000000000002") for r in requests("POST", "/v1/shares")), "cold share not sent"
 
     # Share while signed out: it waits, then goes through after sign-in.
     adb("shell", "input", "keyevent", "4"); time.sleep(1)
-    tab("Settings"); tap(desc="Sign out"); find(text="Sign in to TripOS")
+    tab("Profil"); tap(desc="Çıkış yap"); find(text="TripOS’a giriş yap")
     share("https://www.tiktok.com/@istanbul/video/7300000000000000003")
-    find(text="Sign in to find these places"); shot("share-signed-out")
+    find(text="Bu yerleri bulmak için giriş yap"); shot("share-signed-out")
     assert not any(r["body"].get("sourceUrl", "").endswith("7300000000000000003") for r in requests("POST", "/v1/shares")), "sent before sign-in"
-    tap(desc="Sign in"); find(text="Sign in to TripOS")
+    tap(desc="Giriş yap"); find(text="TripOS’a giriş yap")
     fill_sign_in()
-    tap(desc="Sign in", last=True)  # the form also has a "Sign in" segment above its button
-    find(text="1 place found", timeout=60); shot("share-after-sign-in")
+    tap(desc="Giriş yap", last=True)  # the form also has a "Sign in" segment above its button
+    find(text="1 yer bulundu", timeout=60); shot("share-after-sign-in")
     assert any(r["body"].get("sourceUrl", "").endswith("7300000000000000003") for r in requests("POST", "/v1/shares")), "pending share not sent"
     assert all(r["auth"] for r in requests("POST", "/v1/shares")), "a share went out without a session"
 
@@ -230,7 +230,7 @@ def main():
     if video:
         adb("shell", "input", "keyevent", "4"); time.sleep(1)
         share_video(video)
-        find(text="2 places found", timeout=120); shot("share-video")
+        find(text="2 yer bulundu", timeout=120); shot("share-video")
         # The video's text sits above the places now, so scroll until both have been on screen.
         seen = set()
         for _ in range(6):
@@ -252,7 +252,7 @@ def main():
     adb("shell", "input", "keyevent", "4"); time.sleep(1)
     adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-c", "android.intent.category.BROWSABLE",
         "-d", f"https://tripos.muhsinulusoy.dev/s/{token}", "-n", f"{PKG}/.MainActivity")
-    find(text="Shared with you. You can look, but only the owner can change it.", timeout=40); find(text="Karaköy Güllüoğlu"); shot("open-share-link")
+    find(text="Seninle paylaşıldı. Bakabilirsin, değiştirebilen sadece sahibi.", timeout=40); find(text="Karaköy Güllüoğlu"); shot("open-share-link")
     assert requests("GET", f"/v1/shared/{token}"), "share link not fetched"
     print("E2E PASSED", flush=True)
 

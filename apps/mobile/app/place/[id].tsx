@@ -12,7 +12,7 @@ import {
   fill, useGradients,
 } from "../../components/ui";
 import { api, type PlaceDetail, type PlaceSource } from "../../lib/api";
-import { categoryLabel, hostOf, mapsPlaceUrl, platformName, timeAgo } from "../../lib/format";
+import { collectionName, categoryLabel, hostOf, mapsPlaceUrl, platformName, timeAgo } from "../../lib/format";
 
 /** Opens only web addresses: a source or website link comes from a shared post and could be anything. */
 const openWeb = (url: string | null) => { if (url && /^https?:\/\//i.test(url)) void Linking.openURL(url); };
@@ -21,10 +21,10 @@ function SourceCard({ s }: { s: PlaceSource }) {
   const c = usePalette();
   const g = useGradients();
   const [broken, setBroken] = useState(false);
-  const label = platformName[s.platform] ?? "Link";
+  const label = platformName[s.platform] ?? "Bağlantı";
   return (
     <Card onPress={s.url && /^https?:\/\//i.test(s.url) ? () => openWeb(s.url) : () => router.push(`/analysis/${s.analysisId}`)}
-      accessibilityLabel={`Open the ${label} post`}>
+      accessibilityLabel={`${label} gönderisini aç`}>
       <View style={{ flexDirection: "row", gap: 12 }}>
         {s.image && !broken ? (
           <Image source={{ uri: s.image }} onError={() => setBroken(true)}
@@ -52,10 +52,10 @@ function Cover({ uri, label }: { uri: string; label: string }) {
   if (broken) return null;
   return (
     <View style={{ height: 220, borderRadius: radius.lg, overflow: "hidden", backgroundColor: c.surfaceMuted }}>
-      <Image source={{ uri }} onError={() => setBroken(true)} resizeMode="cover" style={{ width: "100%", height: "100%" }} accessibilityLabel={`Picture from the ${label} post`} />
+      <Image source={{ uri }} onError={() => setBroken(true)} resizeMode="cover" style={{ width: "100%", height: "100%" }} accessibilityLabel={`${label} gönderisinden görsel`} />
       <View style={{ position: "absolute", left: 10, bottom: 10, flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 9, paddingVertical: 4, borderRadius: radius.full, backgroundColor: "rgba(0,0,0,0.55)" }}>
         <Feather name="play-circle" size={12} color="#FFFFFF" />
-        <T size="caption" weight="medium" style={{ color: "#FFFFFF" }}>From {label}</T>
+        <T size="caption" weight="medium" style={{ color: "#FFFFFF" }}>{label} gönderisinden</T>
       </View>
     </View>
   );
@@ -87,18 +87,18 @@ function PlaceView({ id }: { id: string }) {
     mutationFn: (collectionId: string) => api(`/collections/${collectionId}/places`, "POST", { placeId: id }),
     onSuccess: (_r, collectionId) => {
       const name = qc.getQueryData<{ items: { id: string; title: string }[] }>(["collections"])?.items.find((x) => x.id === collectionId)?.title;
-      setSheet(null); refresh(); toast(name ? `Added to ${name}` : "Added to the collection");
+      setSheet(null); refresh(); toast(name ? `${collectionName(name)} koleksiyonuna eklendi` : "Koleksiyona eklendi");
     },
   });
   const forget = useMutation({
     // A place is in your library while it is in one of your collections, so taking it out of all of them removes it.
     mutationFn: async (collectionIds: string[]) => { for (const cid of collectionIds) await api(`/collections/${cid}/places/${id}`, "DELETE"); },
-    onSuccess: () => { setSheet(null); refresh(); toast("Removed from your places"); if (router.canGoBack()) router.back(); else router.replace("/places"); },
+    onSuccess: () => { setSheet(null); refresh(); toast("Yerlerinden çıkarıldı"); if (router.canGoBack()) router.back(); else router.replace("/places"); },
   });
   const save = useMutation({
     mutationFn: (note: string) => api(`/places/${id}`, "PATCH", { note }),
     onSuccess: (_r, note) => {
-      toast(note.trim() ? "Note saved" : "Note deleted"); setEditing(false); void qc.invalidateQueries({ queryKey: ["place", id] }); },
+      toast(note.trim() ? "Not kaydedildi" : "Not silindi"); setEditing(false); void qc.invalidateQueries({ queryKey: ["place", id] }); },
   });
   if (q.isPending) return <Screen back><LoadingState /></Screen>;
   if (q.error) return <Screen back><ErrorState error={q.error} onRetry={() => void q.refetch()} /></Screen>;
@@ -107,9 +107,9 @@ function PlaceView({ id }: { id: string }) {
   const edit = () => { save.reset(); setText(p.note ?? ""); setEditing(true); };
   const cover = p.sources.find((s) => s.image)?.image ?? null;
   return (
-    <Screen back title={p.name} meta={[categoryLabel[p.category] ?? "Place", where].filter(Boolean).join(" · ")}
+    <Screen back title={p.name} meta={[categoryLabel[p.category] ?? "Yer", where].filter(Boolean).join(" · ")}
       onRefresh={() => void q.refetch()} refreshing={q.isRefetching}>
-      {cover && <Cover uri={cover} label={platformName[p.sources[0]!.platform] ?? "Post"} />}
+      {cover && <Cover uri={cover} label={platformName[p.sources[0]!.platform] ?? "Gönderi"} />}
       {!!p.address && (
         <View style={{ flexDirection: "row", gap: 6 }}>
           <Feather name="map-pin" size={14} color={pal.textMuted} style={{ marginTop: 3 }} />
@@ -117,35 +117,35 @@ function PlaceView({ id }: { id: string }) {
         </View>
       )}
       <View style={{ flexDirection: "row", gap: 8 }}>
-        <ActionTile icon="navigation" label="Directions" onPress={() => { void Linking.openURL(mapsPlaceUrl(p)); }} />
-        {!!p.website && <ActionTile icon="globe" label="Website" onPress={() => openWeb(p.website)} />}
-        <ActionTile icon="edit-3" label={p.note ? "Edit note" : "Add note"} onPress={edit} />
+        <ActionTile icon="navigation" label="Yol tarifi" onPress={() => { void Linking.openURL(mapsPlaceUrl(p)); }} />
+        {!!p.website && <ActionTile icon="globe" label="Web sitesi" onPress={() => openWeb(p.website)} />}
+        <ActionTile icon="edit-3" label={p.note ? "Notu düzenle" : "Not ekle"} onPress={edit} />
       </View>
       <View style={{ flexDirection: "row", gap: 8 }}>
-        <ActionTile icon="bookmark" label="Add to collection" onPress={() => { addTo.reset(); setSheet("collection"); }} />
-        <ActionTile icon="map" label="Add to trip" onPress={() => setSheet("trip")} />
+        <ActionTile icon="bookmark" label="Koleksiyona ekle" onPress={() => { addTo.reset(); setSheet("collection"); }} />
+        <ActionTile icon="map" label="Geziye ekle" onPress={() => setSheet("trip")} />
       </View>
       {!!p.note && (
         <>
-          <SectionHead title="Your note" action="Edit" onAction={edit} />
-          <Card onPress={edit} accessibilityLabel="Edit note"><T selectable>{p.note}</T></Card>
+          <SectionHead title="Notun" action="Düzenle" onAction={edit} />
+          <Card onPress={edit} accessibilityLabel="Notu düzenle"><T selectable>{p.note}</T></Card>
         </>
       )}
       {p.latitude !== null && <PlaceMap places={[p]} height={cover ? 160 : 220} focus={p.id} />}
 
       {!!p.sources.length && (
         <>
-          <SectionHead title={p.sources.length === 1 ? "Found in" : `Found in ${p.sources.length} posts`} />
+          <SectionHead title={p.sources.length === 1 ? "Bulunduğu gönderi" : `Bulunduğu ${p.sources.length} gönderi`} />
           {p.sources.map((s) => <SourceCard key={s.id} s={s} />)}
         </>
       )}
 
       {!!p.collections.length && (
         <>
-          <SectionHead title="Collections" />
+          <SectionHead title="Koleksiyonlar" />
           <List>
             {p.collections.map((col, i) => (
-              <Row key={col.id} last={i === p.collections.length - 1} title={col.title} detail={col.note}
+              <Row key={col.id} last={i === p.collections.length - 1} title={collectionName(col.title)} detail={col.note}
                 leading={<CategoryIcon category={p.category} />} onPress={() => router.push(`/collection/${col.id}`)} />
             ))}
           </List>
@@ -153,7 +153,7 @@ function PlaceView({ id }: { id: string }) {
       )}
       {!!p.trips.length && (
         <>
-          <SectionHead title="Trips" />
+          <SectionHead title="Geziler" />
           <List>
             {p.trips.map((t, i) => (
               <Row key={t.id} last={i === p.trips.length - 1} title={t.title}
@@ -164,23 +164,23 @@ function PlaceView({ id }: { id: string }) {
       )}
 
       {!!p.collections.length && (
-        <Button label="Remove from my places" icon="trash-2" variant="ghost" onPress={() => { forget.reset(); setSheet("remove"); }} />
+        <Button label="Yerlerimden çıkar" icon="trash-2" variant="ghost" onPress={() => { forget.reset(); setSheet("remove"); }} />
       )}
 
       {sheet === "collection" && (
-        <CollectionPicker title={`Add ${p.name} to`} onClose={() => setSheet(null)} busy={addTo.isPending} error={addTo.error}
+        <CollectionPicker title={`${p.name} nereye eklensin?`} onClose={() => setSheet(null)} busy={addTo.isPending} error={addTo.error}
           onPick={(cid) => { if (cid) addTo.mutate(cid); }} />
       )}
       {sheet === "trip" && <TripPicker placeIds={[p.id]} suggestion={p.city} onClose={() => setSheet(null)} />}
       {sheet === "remove" && (
-        <Sheet title={`Remove ${p.name}?`} onClose={() => setSheet(null)}>
+        <Sheet title={`${p.name} çıkarılsın mı?`} onClose={() => setSheet(null)}>
           <T tone="muted">
-            {p.collections.length === 1 ? `It comes out of ${p.collections[0]!.title}` : `It comes out of your ${p.collections.length} collections`}
-            {p.trips.length ? ", and stays in the trips it is planned in." : "."} You can save it again from the post you found it in.
+            {p.collections.length === 1 ? `${collectionName(p.collections[0]!.title)} koleksiyonundan çıkar` : `${p.collections.length} koleksiyondan da çıkar`}
+            {p.trips.length ? ", planlandığı gezilerde ise kalır." : "."} Onu bulduğun gönderiden yeniden kaydedebilirsin.
           </T>
           <View style={{ flexDirection: "row", gap: 8 }}>
-            <Button label="Remove" variant="danger" disabled={forget.isPending} busy={forget.isPending} onPress={() => forget.mutate(p.collections.map((x) => x.id))} />
-            <Button label="Keep it" variant="ghost" onPress={() => setSheet(null)} />
+            <Button label="Çıkar" variant="danger" disabled={forget.isPending} busy={forget.isPending} onPress={() => forget.mutate(p.collections.map((x) => x.id))} />
+            <Button label="Vazgeç" variant="ghost" onPress={() => setSheet(null)} />
           </View>
           <ErrorNote error={forget.error} />
         </Sheet>
@@ -188,10 +188,10 @@ function PlaceView({ id }: { id: string }) {
       {editing && (
         <Sheet title={p.name} onClose={() => setEditing(false)}>
           <TextField multiline value={text} onChangeText={setText} maxLength={2000}
-            placeholder="What to order, who told you about it, best time to go…" accessibilityLabel="Note" autoFocus />
+            placeholder="Ne sipariş edilir, kim önerdi, en iyi ne zaman gidilir…" accessibilityLabel="Not" autoFocus />
           <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
-            <View style={{ flex: 1 }}><Button label="Save note" size="lg" block disabled={save.isPending} onPress={() => save.mutate(text)} /></View>
-            {!!p.note && <IconButton icon="trash-2" label="Delete note" disabled={save.isPending} onPress={() => save.mutate("")} />}
+            <View style={{ flex: 1 }}><Button label="Notu kaydet" size="lg" block disabled={save.isPending} onPress={() => save.mutate(text)} /></View>
+            {!!p.note && <IconButton icon="trash-2" label="Notu sil" disabled={save.isPending} onPress={() => save.mutate("")} />}
           </View>
           <ErrorNote error={save.error} />
         </Sheet>
@@ -202,5 +202,5 @@ function PlaceView({ id }: { id: string }) {
 
 export default function Page() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  return <SignedIn title="Place">{id ? <PlaceView id={id} /> : null}</SignedIn>;
+  return <SignedIn title="Yer">{id ? <PlaceView id={id} /> : null}</SignedIn>;
 }

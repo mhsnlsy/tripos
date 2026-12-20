@@ -14,12 +14,12 @@ function DateField({ label, value, min, onChange }: { label: string; value: stri
   return (
     <Field label={label}>
       <View style={{ flexDirection: "row", alignItems: "center", minHeight: 46, borderRadius: radius.md, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface }}>
-        <Pressable accessibilityRole="button" accessibilityLabel={`${label}: ${value ? shortDate(value) : "not set"}`} onPress={() => setOpen(true)}
+        <Pressable accessibilityRole="button" accessibilityLabel={`${label}: ${value ? shortDate(value) : "seçilmedi"}`} onPress={() => setOpen(true)}
           style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, minHeight: 46 }}>
           <Feather name="calendar" size={15} color={c.textMuted} />
-          <T tone={value ? "default" : "faint"}>{value ? shortDate(value) : "Pick a date"}</T>
+          <T tone={value ? "default" : "faint"}>{value ? shortDate(value) : "Tarih seç"}</T>
         </Pressable>
-        {value && <Pressable accessibilityRole="button" accessibilityLabel={`Clear ${label}`} hitSlop={8} onPress={() => onChange(null)} style={{ paddingHorizontal: 12 }}><Feather name="x" size={15} color={c.textMuted} /></Pressable>}
+        {value && <Pressable accessibilityRole="button" accessibilityLabel={`${label} tarihini temizle`} hitSlop={8} onPress={() => onChange(null)} style={{ paddingHorizontal: 12 }}><Feather name="x" size={15} color={c.textMuted} /></Pressable>}
       </View>
       {open && (
         <DateTimePicker mode="date" value={value ? fromIso(value) : min ? fromIso(min) : new Date()} minimumDate={min ? fromIso(min) : undefined}
@@ -35,15 +35,15 @@ export function TripForm({ initial, action, busy, error, onSubmit }: { initial?:
   const set = (k: "title" | "destination" | "notes") => (v: string) => setT({ ...t, [k]: v || (k === "title" ? "" : null) });
   return (
     <View style={{ gap: 14 }}>
-      <Field label="Name"><TextField value={t.title} onChangeText={set("title")} maxLength={120} placeholder="Spring in Rome" accessibilityLabel="Trip name" autoFocus={!initial} /></Field>
-      <Field label="Destination"><TextField value={t.destination ?? ""} onChangeText={set("destination")} maxLength={200} placeholder="Rome, Italy" accessibilityLabel="Destination" /></Field>
+      <Field label="Gezinin adı"><TextField value={t.title} onChangeText={set("title")} maxLength={120} placeholder="Baharda Roma" accessibilityLabel="Gezinin adı" autoFocus={!initial} /></Field>
+      <Field label="Nereye?"><TextField value={t.destination ?? ""} onChangeText={set("destination")} maxLength={200} placeholder="Roma, İtalya ya da Japonya" accessibilityLabel="Nereye" /></Field>
       <View style={{ flexDirection: "row", gap: 10 }}>
-        <View style={{ flex: 1 }}><DateField label="From" value={t.startsOn} onChange={(v) => setT({ ...t, startsOn: v, endsOn: v && t.endsOn && t.endsOn < v ? v : t.endsOn })} /></View>
-        <View style={{ flex: 1 }}><DateField label="To" value={t.endsOn} min={t.startsOn} onChange={(v) => setT({ ...t, endsOn: v })} /></View>
+        <View style={{ flex: 1 }}><DateField label="Başlangıç" value={t.startsOn} onChange={(v) => setT({ ...t, startsOn: v, endsOn: v && t.endsOn && t.endsOn < v ? v : t.endsOn })} /></View>
+        <View style={{ flex: 1 }}><DateField label="Bitiş" value={t.endsOn} min={t.startsOn} onChange={(v) => setT({ ...t, endsOn: v })} /></View>
       </View>
       {(t.startsOn || t.endsOn) && <T size="label" tone="muted">{dateRange(t.startsOn, t.endsOn)}</T>}
-      <Field label="Notes"><TextField multiline value={t.notes ?? ""} onChangeText={set("notes")} maxLength={5000} placeholder="Flight times, ideas, people to call" /></Field>
-      <Button label={busy ? "Saving…" : action} size="lg" block disabled={!t.title.trim() || busy} onPress={() => onSubmit(t)} />
+      <Field label="Notlar"><TextField multiline value={t.notes ?? ""} onChangeText={set("notes")} maxLength={5000} placeholder="Uçuş saatleri, fikirler, aranacak kişiler" accessibilityLabel="Notlar" /></Field>
+      <Button label={busy ? "Kaydediliyor…" : action} size="lg" block disabled={!t.title.trim() || busy} onPress={() => onSubmit(t)} />
       <ErrorNote error={error} />
     </View>
   );

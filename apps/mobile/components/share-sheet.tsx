@@ -14,14 +14,14 @@ export function ShareButton({ kind, id, onPress }: { kind: Kind; id: string; onP
   const c = usePalette();
   const q = useQuery({ queryKey: ["share", kind, id], retry: 1, queryFn: () => api<{ token: string | null }>(base(kind, id)) });
   if (!q.isSuccess) return null;
-  return <IconButton bordered icon="share-2" label={q.data.token ? `Share ${kind}, link is on` : `Share ${kind}`} tint={q.data.token ? c.accent : undefined} onPress={onPress} />;
+  return <IconButton bordered icon="share-2" label={q.data.token ? `${kind === "trip" ? "Geziyi" : "Koleksiyonu"} paylaş, bağlantı açık` : `${kind === "trip" ? "Geziyi" : "Koleksiyonu"} paylaş`} tint={q.data.token ? c.accent : undefined} onPress={onPress} />;
 }
 
 function Switch({ on, disabled, onPress }: { on: boolean; disabled?: boolean; onPress: () => void }) {
   const c = usePalette();
   const g = useGradients();
   return (
-    <Pressable accessibilityRole="switch" accessibilityState={{ checked: on, disabled }} accessibilityLabel="Link sharing" disabled={disabled} onPress={onPress}
+    <Pressable accessibilityRole="switch" accessibilityState={{ checked: on, disabled }} accessibilityLabel="Bağlantıyla paylaşım" disabled={disabled} onPress={onPress}
       style={{ width: 46, height: 28, borderRadius: 14, padding: 3, backgroundColor: on ? c.accent : c.borderStrong, opacity: disabled ? 0.6 : 1, ...fill(on ? g.accent : undefined), alignItems: on ? "flex-end" : "flex-start" }}>
       <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: "#FFFFFF" }} />
     </Pressable>
@@ -41,16 +41,16 @@ export function ShareSheet({ kind, id, title, onClose }: { kind: Kind; id: strin
   useEffect(() => { if (!copied) return; const t = setTimeout(() => setCopied(false), 1800); return () => clearTimeout(t); }, [copied]);
   const token = q.data?.token ?? null;
   const url = token ? shareUrl(token) : "";
-  const noun = kind === "trip" ? "trip" : "collection";
+  const noun = kind === "trip" ? "geziyi" : "koleksiyonu";
   return (
-    <Sheet title={`Share “${title}”`} onClose={onClose}>
+    <Sheet title={`“${title}” paylaş`} onClose={onClose}>
       {q.isPending ? <LoadingState /> : (
         <>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
             <IconTile icon="link" size={40} />
             <View style={{ flex: 1 }}>
-              <T weight="medium">Anyone with the link can view</T>
-              <T size="label" tone="muted">{token ? `They see this ${noun} without an account. They can’t change anything.` : `Off. Only you can see this ${noun}.`}</T>
+              <T weight="medium">Bağlantısı olan herkes görebilir</T>
+              <T size="label" tone="muted">{token ? `Bu ${noun} hesap açmadan görürler, hiçbir şeyi değiştiremezler.` : `Kapalı. Bu ${noun} sadece sen görebilirsin.`}</T>
             </View>
             <Switch on={!!token} disabled={set.isPending} onPress={() => set.mutate(!token)} />
           </View>
@@ -60,13 +60,13 @@ export function ShareSheet({ kind, id, title, onClose }: { kind: Kind; id: strin
                 <T size="label" selectable lines={2}>{url}</T>
               </View>
               <View style={{ flexDirection: "row", gap: 8 }}>
-                <Button label={copied ? "Copied" : "Copy link"} icon={copied ? "check" : "copy"} onPress={() => { void Clipboard.setStringAsync(url).then(() => setCopied(true)); }} />
-                <Button label="Send with…" icon="send" variant="secondary" onPress={() => { void Share.share({ message: url, title }); }} />
+                <Button label={copied ? "Kopyalandı" : "Bağlantıyı kopyala"} icon={copied ? "check" : "copy"} onPress={() => { void Clipboard.setStringAsync(url).then(() => setCopied(true)); }} />
+                <Button label="Gönder…" icon="send" variant="secondary" onPress={() => { void Share.share({ message: url, title }); }} />
               </View>
             </>
           )}
           <T size="caption" tone="muted">
-            {kind === "trip" ? "The link shows days, stops, stop notes and the map. Your trip notes stay private." : "The link shows places, your place notes and the map."}
+            {kind === "trip" ? "Bağlantı günleri, durakları, durak notlarını ve haritayı gösterir. Gezi notların gizli kalır." : "Bağlantı yerleri, yer notlarını ve haritayı gösterir."}
             {" "}Turning it off stops the link working right away; turning it on again makes a new one.
           </T>
         </>

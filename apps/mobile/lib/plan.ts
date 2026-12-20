@@ -315,8 +315,8 @@ export function describeDays<S extends Stop>(days: S[][]): DayKind[] {
 export function legHint(a: { latitude: number | null; longitude: number | null }, b: { latitude: number | null; longitude: number | null }): { icon: "navigation" | "map" | "truck"; text: string } | null {
   if (!has(a) || !has(b)) return null;
   const d = metres(a, b), road = d * 1.3;
-  const around = (min: number) => `about ${minutesLabel(Math.max(5, Math.round(min / 5) * 5))}`;
-  if (d < 1200) return { icon: "navigation", text: `${around(road / 75)} on foot · ${distanceLabel(d)}` };
-  if (d < 40000) return { icon: "map", text: `${around(road / 333 + 8)} by public transport or ${around(road / 500 + 3)} by taxi · ${distanceLabel(d)}` };
-  return { icon: "truck", text: `${around(road / 1100)} by road · ${distanceLabel(d)} · see Getting around for trains and flights` };
+  const around = (min: number) => `yaklaşık ${minutesLabel(Math.max(5, Math.round(min / 5) * 5))}`;
+  if (d < 1200) return { icon: "navigation", text: `yürüyerek ${around(road / 75)} · ${distanceLabel(d)}` };
+  if (d < 40000) return { icon: "map", text: `toplu taşımayla ${around(road / 333 + 8)}, taksiyle ${around(road / 500 + 3)} · ${distanceLabel(d)}` };
+  return { icon: "truck", text: `karayoluyla ${around(road / 1100)} · ${distanceLabel(d)} · tren ve uçak için Ulaşım kartına bak` };
 }

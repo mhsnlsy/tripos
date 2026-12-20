@@ -81,17 +81,17 @@ export default function Incoming() {
   if (session === undefined) return <Screen><LoadingState /></Screen>;
   if (!session)
     return (
-      <Screen back="Home" title="Sign in to find these places">
-        <T tone="muted">TripOS kept what you shared. Sign in or create an account, and it will look for the places in it.</T>
-        <Button label="Sign in" size="lg" block onPress={() => router.replace("/profile")} />
-        <Button label="Create an account" variant="secondary" size="lg" block onPress={() => router.replace({ pathname: "/profile", params: { mode: "signup" } })} />
+      <Screen back="Ana sayfa" title="Bu yerleri bulmak için giriş yap">
+        <T tone="muted">Paylaştığın içerik saklandı. Giriş yap ya da hesap oluştur, TripOS içindeki yerleri arasın.</T>
+        <Button label="Giriş yap" size="lg" block onPress={() => router.replace("/profile")} />
+        <Button label="Hesap oluştur" variant="secondary" size="lg" block onPress={() => router.replace({ pathname: "/profile", params: { mode: "signup" } })} />
       </Screen>
     );
   if (!text && !file && started.current && !send.isPending && !hasPendingShare())
     return (
-      <Screen back="Home" title="Nothing to look at">
-        <T tone="muted">What was shared was empty or more than a day old. Share it again, or paste it on Home.</T>
-        <Button label="Go to Home" onPress={() => router.replace("/")} />
+      <Screen back="Ana sayfa" title="Bakılacak bir şey yok">
+        <T tone="muted">Paylaşılan içerik boş ya da bir günden eski. Yeniden paylaş ya da Ana sayfaya yapıştır.</T>
+        <Button label="Ana sayfaya git" onPress={() => router.replace("/")} />
       </Screen>
     );
 
@@ -102,21 +102,21 @@ export default function Incoming() {
     const state = (p: Phase) => (at < 0 ? "todo" : order.indexOf(p) < at ? "done" : order.indexOf(p) === at ? "now" : "todo");
     const failed = phase === "error" || phase === "empty" || !!send.error;
     return (
-      <Screen back="Home" title={failed ? (phase === "empty" ? "No words found" : "Couldn’t read it") : isVideo ? "Reading the video…" : "Reading the picture…"}>
+      <Screen back="Ana sayfa" title={failed ? (phase === "empty" ? "Yazı bulunamadı" : "Okunamadı") : isVideo ? "Video okunuyor…" : "Görsel okunuyor…"}>
         <Card style={{ gap: 12 }}>
-          <Step label="Reading the words on screen" state={phase === "empty" ? "done" : state("screen")} />
-          {isVideo && <Step label="Listening to what’s said" state={phase === "empty" ? "done" : state("speech")} />}
-          <Step label="Sending to TripOS" state={send.isSuccess ? "done" : state("sending")} />
+          <Step label="Ekrandaki yazılar okunuyor" state={phase === "empty" ? "done" : state("screen")} />
+          {isVideo && <Step label="Söylenenler dinleniyor" state={phase === "empty" ? "done" : state("speech")} />}
+          <Step label="TripOS’a gönderiliyor" state={send.isSuccess ? "done" : state("sending")} />
         </Card>
         {phase === "empty" && (
-          <T tone="muted">TripOS couldn’t find any words or speech in this {isVideo ? "video" : "picture"}. If you have the link to the post, share that instead, or type the places on Home.</T>
+          <T tone="muted">Bu {isVideo ? "videoda" : "görselde"} yazı ya da konuşma bulunamadı. Gönderinin bağlantısı varsa onu paylaş ya da yerleri Ana sayfada yaz.</T>
         )}
         {problems.map((p) => <Notice key={p}>{p}</Notice>)}
         <ErrorNote error={readError ?? send.error} />
         {failed && (
           <View style={{ flexDirection: "row", gap: 8 }}>
-            {!!send.error && composed && <Button label="Try again" onPress={() => send.mutate(composed)} />}
-            <Button label="Go to Home" variant={send.error ? "ghost" : "primary"} onPress={() => router.replace("/")} />
+            {!!send.error && composed && <Button label="Yeniden dene" onPress={() => send.mutate(composed)} />}
+            <Button label="Ana sayfaya git" variant={send.error ? "ghost" : "primary"} onPress={() => router.replace("/")} />
           </View>
         )}
       </Screen>
@@ -129,26 +129,26 @@ export default function Incoming() {
   const linkAt = linkOrder.indexOf(phase);
   const linkState = (p: Phase) => (linkAt < 0 ? "todo" : linkOrder.indexOf(p) < linkAt ? "done" : linkOrder.indexOf(p) === linkAt ? "now" : "todo");
   return (
-    <Screen back="Home" title={send.error ? "Couldn’t send it" : videoLink && phase !== "sending" ? "Reading the video…" : "Sending to TripOS…"}>
+    <Screen back="Ana sayfa" title={send.error ? "Gönderilemedi" : videoLink && phase !== "sending" ? "Video okunuyor…" : "TripOS’a gönderiliyor…"}>
       {videoLink && (
         <Card style={{ gap: 12 }}>
-          <Step label="Opening the video" state={linkState("opening")} />
-          <Step label="Reading the words on screen" state={linkState("screen")} />
-          <Step label="Listening to what’s said" state={linkState("speech")} />
-          <Step label="Sending to TripOS" state={send.isSuccess ? "done" : linkState("sending")} />
+          <Step label="Video açılıyor" state={linkState("opening")} />
+          <Step label="Ekrandaki yazılar okunuyor" state={linkState("screen")} />
+          <Step label="Söylenenler dinleniyor" state={linkState("speech")} />
+          <Step label="TripOS’a gönderiliyor" state={send.isSuccess ? "done" : linkState("sending")} />
         </Card>
       )}
       {problems.map((p) => <Notice key={p}>{p}</Notice>)}
       <Card>
-        <T size="label" tone="muted">{sourceUrl ? `${kind ? platformName[kind] ?? "Link" : "Link"} · ${hostOf(sourceUrl)}` : "Shared text"}</T>
+        <T size="label" tone="muted">{sourceUrl ? `${kind ? platformName[kind] ?? "Bağlantı" : "Bağlantı"} · ${hostOf(sourceUrl)}` : "Paylaşılan metin"}</T>
         <T lines={4}>{text}</T>
       </Card>
-      {send.isPending && !videoLink && <LoadingState label="Sending" />}
+      {send.isPending && !videoLink && <LoadingState label="Gönderiliyor" />}
       <ErrorNote error={send.error} />
       {!!send.error && (
         <View style={{ flexDirection: "row", gap: 8 }}>
-          <Button label="Try again" onPress={() => text && send.mutate(text)} />
-          <Button label="Go to Home" variant="ghost" onPress={() => router.replace("/")} />
+          <Button label="Yeniden dene" onPress={() => text && send.mutate(text)} />
+          <Button label="Ana sayfaya git" variant="ghost" onPress={() => router.replace("/")} />
         </View>
       )}
     </Screen>

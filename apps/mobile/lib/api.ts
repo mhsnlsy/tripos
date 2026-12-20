@@ -45,13 +45,13 @@ export interface TripDetail {
 
 /** Words a person can act on, whatever the server said. Messages for a bad request or a conflict are written for people already. */
 export function friendlyError(status: number, message?: string | null): string {
-  if (status === 401) return "You’ve been signed out. Sign in again to carry on.";
-  if (status === 403) return "This belongs to another account.";
-  if (status === 404) return "This isn’t here any more. It may have been deleted.";
-  if (status === 413) return "That’s too big to send. Try a shorter video or less text.";
-  if (status === 429) return "That was a lot at once. Wait a minute and try again.";
-  if (status >= 500) return "Something went wrong on TripOS’s side. Try again in a moment.";
-  return message || "Something went wrong. Please try again.";
+  if (status === 401) return "Oturumun kapanmış. Devam etmek için yeniden giriş yap.";
+  if (status === 403) return "Bu başka bir hesaba ait.";
+  if (status === 404) return "Bu artık burada yok. Silinmiş olabilir.";
+  if (status === 413) return "Bu gönderilemeyecek kadar büyük. Daha kısa bir video ya da daha az metin dene.";
+  if (status === 429) return "Kısa sürede çok fazla istek oldu. Bir dakika bekleyip yeniden dene.";
+  if (status >= 500) return "TripOS tarafında bir sorun çıktı. Biraz sonra yeniden dene.";
+  return message || "Bir şeyler ters gitti. Lütfen yeniden dene.";
 }
 
 export async function api<T = void>(path: string, method = "GET", body?: unknown, headers: Record<string, string> = {}): Promise<T> {
@@ -69,7 +69,7 @@ export async function api<T = void>(path: string, method = "GET", body?: unknown
     });
   } catch (err) {
     const slow = (err as { name?: string }).name === "TimeoutError" || (err as { name?: string }).name === "AbortError";
-    throw new Error(slow ? "TripOS is taking too long to answer. Try again in a moment." : "Couldn’t reach TripOS. Check your connection and try again.");
+    throw new Error(slow ? "TripOS çok geç yanıt veriyor. Biraz sonra yeniden dene." : "TripOS'a ulaşılamadı. İnternet bağlantını kontrol edip yeniden dene.");
   } finally {
     clearTimeout(timer);
   }
@@ -112,7 +112,7 @@ export async function getShared(token: string): Promise<Shared | null> {
   try {
     res = await fetch(`${config.apiUrl}/shared/${encodeURIComponent(token)}`);
   } catch {
-    throw new Error("Couldn’t reach TripOS. Check your connection and try again.");
+    throw new Error("TripOS'a ulaşılamadı. İnternet bağlantını kontrol edip yeniden dene.");
   }
   if (res.status === 404) return null;
   if (!res.ok) throw new Error("Something went wrong. Please try again.");

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Image, Pressable, ScrollView, View } from "react-native";
+import { Image, Pressable, ScrollView, Text, View } from "react-native";
 import { router } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -7,11 +7,11 @@ import { radius, space } from "@tripos/design-system";
 import { Composer } from "../../components/composer";
 import { PlaceMap } from "../../components/place-map";
 import {
-  Button, Card, CategoryIcon, DateBox, ErrorState, IconTile, List, LoadingState, Pill, Row, Screen, SectionHead, T, usePalette, type IconName, type PillTone,
-  fill, useGradients,
+  Button, Card, CategoryIcon, ErrorState, LoadingState, Pill, Screen, SectionHead, T, usePalette, type IconName, type PillTone,
+  fill, font, useGradients,
 } from "../../components/ui";
-import { api, type Analysis, type Collection, type HomeData, type Trip } from "../../lib/api";
-import { dateParts, dateRange, platformName, plural, timeAgo, tripTiming } from "../../lib/format";
+import { api, type Analysis, type HomeData, type Trip } from "../../lib/api";
+import { dateRange, platformName, plural, timeAgo, tripTiming } from "../../lib/format";
 import { useSession } from "../../lib/supabase";
 
 const SAMPLE = [
@@ -21,22 +21,68 @@ const SAMPLE = [
   { id: "4", name: "Salt Galata", category: "museum", address: "Bankalar Cd., Istanbul", city: null, country: null, latitude: 41.0237, longitude: 28.9737 },
 ];
 
+/** What TripOS is for, in one line, and the three steps of the one way through it. Shown at the top of Home. */
+function HowItWorks({ compact }: { compact?: boolean }) {
+  const g = useGradients();
+  const steps: [IconName, string, string][] = [
+    ["share", "Paylaş", "TikTok, Instagram ya da YouTube'da Paylaş'a dokun, TripOS'u seç."],
+    ["check-circle", "Yerleri seç", "TripOS videodaki yerleri bulur, istediklerini kaydedersin."],
+    ["map", "Geziye çevir", "Kaydettiklerini bir geziye ekle, günlere bölünmüş rota hazır."],
+  ];
+  return (
+    <View style={{ borderRadius: radius.lg, padding: space.md, gap: 12, backgroundColor: "#F0531C", ...fill(g.hero), boxShadow: "0px 8px 24px rgba(240, 83, 28, 0.25)" }}>
+      <T size="title" weight="semibold" style={{ color: "#FFFFFF" }}>Gördüğün yerleri geziye çevir</T>
+      {compact ? (
+        <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
+          {steps.map(([icon, title], i) => (
+            <View key={title} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+              {i > 0 && <Feather name="chevron-right" size={14} color="rgba(255,255,255,0.8)" />}
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 5, paddingVertical: 6, paddingHorizontal: 10, borderRadius: 999, backgroundColor: "rgba(255,255,255,0.18)" }}>
+                <Feather name={icon} size={13} color="#FFFFFF" />
+                <T size="label" weight="semibold" style={{ color: "#FFFFFF" }}>{title}</T>
+              </View>
+            </View>
+          ))}
+        </View>
+      ) : (
+        <View style={{ gap: 8 }}>
+          {steps.map(([icon, title, body], i) => (
+            <View key={title} style={{ flexDirection: "row", gap: 10, padding: 10, borderRadius: radius.md, backgroundColor: "rgba(255,255,255,0.16)" }}>
+              <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center" }}>
+                <Text style={{ color: "#F0531C", fontFamily: font.semibold, fontSize: 13 }}>{i + 1}</Text>
+              </View>
+              <View style={{ flex: 1, gap: 2 }}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                  <T weight="semibold" style={{ color: "#FFFFFF" }}>{title}</T>
+                  <Feather name={icon} size={14} color="#FFFFFF" />
+                </View>
+                <T size="label" style={{ color: "rgba(255,255,255,0.92)" }}>{body}</T>
+              </View>
+            </View>
+          ))}
+        </View>
+      )}
+    </View>
+  );
+}
+
 function Welcome() {
   return (
     <Screen>
-      <View style={{ gap: 10 }}>
-        <T size="display" weight="semibold">Saw a place online?</T>
-        <T size="display" weight="semibold" tone="accent">Put it on your map.</T>
-        <T tone="muted">Share a reel, a video or a friend’s list to TripOS. It picks out the places, shows you why it thinks so, checks each one on the map and keeps the ones you confirm.</T>
+      <View style={{ gap: 6 }}>
+        <T size="label" weight="semibold" tone="accent">TripOS</T>
+        <T size="display" weight="semibold">Videoda gördün, gezine ekle.</T>
+        <T tone="muted">Bir videoyu ya da gönderiyi TripOS'a paylaş. İçindeki yerleri bulur, haritada doğrular, sen de istediklerini gezine eklersin.</T>
       </View>
+      <HowItWorks />
       <View style={{ gap: 8 }}>
-        <Button label="Create an account" icon="arrow-right" size="lg" block onPress={() => router.push({ pathname: "/profile", params: { mode: "signup" } })} />
-        <Button label="Sign in" variant="secondary" size="lg" block onPress={() => router.push("/profile")} />
+        <Button label="Hesap oluştur" icon="arrow-right" size="lg" block onPress={() => router.push({ pathname: "/profile", params: { mode: "signup" } })} />
+        <Button label="Giriş yap" variant="secondary" size="lg" block onPress={() => router.push("/profile")} />
       </View>
       <Card style={{ padding: 0, overflow: "hidden" }}>
         <PlaceMap places={SAMPLE} height={200} />
         <View style={{ padding: 12, gap: 4 }}>
-          <T size="label" tone="muted">Example: a TikTok about Karaköy · 4 places</T>
+          <T size="label" tone="muted">Örnek: Karaköy hakkında bir TikTok · 4 yer</T>
           {SAMPLE.map((p) => (
             <View key={p.id} style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 4 }}>
               <CategoryIcon category={p.category} />
@@ -45,25 +91,14 @@ function Welcome() {
           ))}
         </View>
       </Card>
-      {[
-        ["share-2", "Share from any app", "Tap Share in TikTok, Instagram, YouTube or your browser and pick TripOS, or paste a link."],
-        ["check-square", "Check what it found", "Every place comes with the words that point to it and how sure TripOS is. You confirm or correct."],
-        ["map", "Plan the days", "Group places into collections, then drop them into trip days and get directions in order."],
-      ].map(([icon, title, body]) => (
-        <View key={title} style={{ flexDirection: "row", gap: 12 }}>
-          <IconTile icon={icon as "map"} />
-          <View style={{ flex: 1 }}><T weight="semibold">{title}</T><T tone="muted">{body}</T></View>
-        </View>
-      ))}
     </Screen>
   );
 }
 
 const statusPill: Record<Analysis["status"], [string, PillTone]> = {
-  received: ["Queued", "plain"], resolving: ["Reading", "accent"], extracting: ["Finding places", "accent"], matching: ["Checking map", "accent"],
-  completed: ["Done", "positive"], partial: ["Done", "positive"], needs_input: ["Needs a caption", "caution"], failed: ["Failed", "negative"],
+  received: ["Sırada", "plain"], resolving: ["Okunuyor", "accent"], extracting: ["Yerler aranıyor", "accent"], matching: ["Haritada kontrol", "accent"],
+  completed: ["Bitti", "positive"], partial: ["Bitti", "positive"], needs_input: ["Açıklama gerekli", "caution"], failed: ["Olmadı", "negative"],
 };
-const hello = () => { const h = new Date().getHours(); return h < 5 ? "Good night" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"; };
 
 const FIND_W = 168;
 const platformIcon: Record<string, IconName> = { tiktok: "music", instagram: "instagram", youtube: "youtube", web: "globe" };
@@ -75,7 +110,7 @@ function FindCard({ a }: { a: HomeData["analyses"][number] }) {
   const [broken, setBroken] = useState(false);
   const [label, tone] = statusPill[a.status] ?? ["", "plain"];
   const done = a.status === "completed" || a.status === "partial";
-  const title = a.title || a.url?.replace(/^https?:\/\/(www\.)?/, "") || "Shared text";
+  const title = a.title || a.url?.replace(/^https?:\/\/(www\.)?/, "") || "Paylaşılan metin";
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={title} onPress={() => router.push(`/analysis/${a.id}`)}
       style={({ pressed }) => ({ width: FIND_W, borderRadius: radius.lg, backgroundColor: c.surface, borderWidth: 1, borderColor: c.border, overflow: "hidden", ...fill(g.surface),
@@ -83,9 +118,9 @@ function FindCard({ a }: { a: HomeData["analyses"][number] }) {
       <View style={{ height: 200, backgroundColor: c.surfaceMuted, alignItems: "center", justifyContent: "center", ...fill(g.accentSoft) }}>
         {a.image && !broken
           ? <Image source={{ uri: a.image }} onError={() => setBroken(true)} resizeMode="cover" style={{ position: "absolute", inset: 0 }} />
-          : <Feather name={platformIcon[a.platform] ?? "link-2"} size={26} color={c.textFaint} />}
+          : <Feather name={platformIcon[a.platform] ?? "link-2"} size={26} color={c.accent} />}
         <View style={{ position: "absolute", left: 8, top: 8 }}>
-          {done ? <Pill label={plural(a.placeCount, "place")} tone="accent" /> : <Pill label={label} tone={tone} />}
+          {done ? <Pill label={plural(a.placeCount, "yer")} tone="accent" /> : <Pill label={label} tone={tone} />}
         </View>
       </View>
       <View style={{ padding: 10, gap: 2 }}>
@@ -96,77 +131,52 @@ function FindCard({ a }: { a: HomeData["analyses"][number] }) {
   );
 }
 
-/** For someone who hasn't shared anything yet: the three steps from a post to a saved place. */
-function ShareGuide() {
-  const c = usePalette();
-  const steps: [IconName, string, string][] = [
-    ["share", "Tap Share on a post", "In TikTok, Instagram, YouTube or your browser."],
-    ["send", "Pick TripOS", "Not in the list? Tap More and add it to your favourites."],
-    ["check-circle", "Keep the places you want", "Check what TripOS found, then save them or add them to a trip."],
-  ];
-  return (
-    <Card>
-      <T size="title" weight="semibold">How to add places</T>
-      {steps.map(([icon, title, body], i) => (
-        <View key={title} style={{ flexDirection: "row", gap: 12, alignItems: "flex-start" }}>
-          <View style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: c.accent, alignItems: "center", justifyContent: "center" }}>
-            <T size="label" weight="semibold" style={{ color: "#FFFFFF" }}>{i + 1}</T>
-          </View>
-          <View style={{ flex: 1, gap: 2 }}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-              <Feather name={icon} size={14} color={c.accent} />
-              <T weight="semibold">{title}</T>
-            </View>
-            <T size="label" tone="muted">{body}</T>
-          </View>
-        </View>
-      ))}
-      <T size="label" tone="muted">Or paste a link in the box above.</T>
-    </Card>
-  );
-}
-
 /** The next trip, large, with how long until it starts: the step from saved places to travel. */
 function NextTrip({ t }: { t: Trip }) {
   const g = useGradients();
   const timing = tripTiming(t.startsOn, t.endsOn);
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`Open ${t.title}`} onPress={() => router.push(`/trip/${t.id}`)}
+    <Pressable accessibilityRole="button" accessibilityLabel={`${t.title} gezisini aç`} onPress={() => router.push(`/trip/${t.id}`)}
       style={({ pressed }) => ({ borderRadius: radius.lg, padding: space.md, gap: 6, overflow: "hidden", backgroundColor: "#F0531C", ...fill(g.hero),
         boxShadow: "0px 8px 20px rgba(240, 83, 28, 0.25)", transform: [{ scale: pressed ? 0.98 : 1 }] })}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
         <Feather name={timing.state === "now" ? "navigation" : "calendar"} size={14} color="rgba(255,255,255,0.9)" />
-        <T size="label" weight="medium" style={{ color: "rgba(255,255,255,0.9)" }}>{timing.state === "undated" ? "Your next trip" : timing.label}</T>
+        <T size="label" weight="medium" style={{ color: "rgba(255,255,255,0.9)" }}>{timing.state === "undated" ? "Sıradaki gezin" : timing.label}</T>
       </View>
       <T size="title" weight="semibold" style={{ color: "#FFFFFF" }} lines={2}>{t.title}</T>
       <T size="label" style={{ color: "rgba(255,255,255,0.85)" }}>
-        {[t.startsOn ? dateRange(t.startsOn, t.endsOn) : null, plural(t.placeCount, "place")].filter(Boolean).join(" · ")}
+        {[t.startsOn ? dateRange(t.startsOn, t.endsOn) : null, plural(t.placeCount, "yer")].filter(Boolean).join(" · ")}
       </T>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginTop: 4 }}>
-        <T size="label" weight="semibold" style={{ color: "#FFFFFF" }}>{t.placeCount ? "Open the plan" : "Add places"}</T>
+        <T size="label" weight="semibold" style={{ color: "#FFFFFF" }}>{t.placeCount ? "Planı aç" : "Yer ekle"}</T>
         <Feather name="arrow-right" size={14} color="#FFFFFF" />
       </View>
     </Pressable>
   );
 }
 
+/** Home follows the one path through the app: share a post, see what was found, then turn it into a trip. */
 function Dashboard() {
   const qc = useQueryClient();
   const home = useQuery({ queryKey: ["home"], queryFn: () => api<HomeData>("/home") });
-  const collections = useQuery({ queryKey: ["collections"], queryFn: () => api<{ items: Collection[] }>("/collections") });
   const trips = useQuery({ queryKey: ["trips"], queryFn: () => api<{ items: Trip[] }>("/trips") });
-  const upcoming = trips.data?.items.filter((t) => tripTiming(t.startsOn, t.endsOn).state !== "past").slice(0, 4) ?? [];
+  const next = trips.data?.items.find((t) => tripTiming(t.startsOn, t.endsOn).state !== "past");
   const analyses = home.data?.analyses ?? [];
+  const fresh = home.data && !analyses.length;
   const refresh = () => { void qc.invalidateQueries(); };
   return (
-    <Screen title={hello()} onRefresh={refresh} refreshing={home.isRefetching}
-      meta={`${home.data?.placeCount ?? "–"} places · ${collections.data?.items.length ?? "–"} collections · ${trips.data?.items.length ?? "–"} trips`}>
-      <Composer examples={home.data?.analyses.length === 0} />
+    <Screen title="TripOS" onRefresh={refresh} refreshing={home.isRefetching}>
+      <HowItWorks compact={!fresh} />
       <View style={{ gap: 10 }}>
-        <SectionHead title="Recent finds" />
+        <SectionHead title="1. Bir gönderi paylaş" />
+        <T size="label" tone="muted">Paylaş menüsünden TripOS'u seç ya da bağlantıyı buraya yapıştır.</T>
+        <Composer examples={!!fresh} />
+      </View>
+      <View style={{ gap: 10 }}>
+        <SectionHead title="2. Bulunan yerler" />
         {!!home.error && <ErrorState error={home.error} onRetry={() => void home.refetch()} />}
         {home.isPending && <LoadingState />}
-        {home.data && !analyses.length && <ShareGuide />}
+        {fresh && <T tone="muted">Paylaştığın gönderiler burada görünür. Birine dokunup içindeki yerlerden istediklerini kaydedebilirsin.</T>}
         {!!analyses.length && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -space.lg }}
             contentContainerStyle={{ paddingHorizontal: space.lg, gap: 10 }} decelerationRate="fast" snapToInterval={FIND_W + 10}>
@@ -175,29 +185,12 @@ function Dashboard() {
         )}
       </View>
       <View style={{ gap: 10 }}>
-        <SectionHead title="Trips" action={upcoming.length ? "All" : "Plan one"} onAction={() => router.push("/trips")} />
-        {!!upcoming.length && <NextTrip t={upcoming[0]!} />}
-        {trips.isPending ? <LoadingState /> : upcoming.length > 1 && (
-          <List>
-            {upcoming.slice(1).map((t, i, rest) => {
-              const p = t.startsOn ? dateParts(t.startsOn) : null;
-              const timing = tripTiming(t.startsOn, t.endsOn);
-              return <Row key={t.id} last={i === rest.length - 1} onPress={() => router.push(`/trip/${t.id}`)} title={t.title}
-                detail={timing.state === "undated" ? plural(t.placeCount, "place") : `${timing.label} · ${dateRange(t.startsOn, t.endsOn)}`}
-                leading={<DateBox month={p?.month} day={p?.day} />} />;
-            })}
-          </List>
-        )}
-      </View>
-      <View style={{ gap: 10 }}>
-        <SectionHead title="Collections" action={collections.data?.items.length ? "All" : "Start one"} onAction={() => router.push("/collections")} />
-        {collections.isPending ? <LoadingState /> : !!collections.data?.items.length && (
-          <List>
-            {collections.data.items.slice(0, 5).map((col, i, all) => (
-              <Row key={col.id} last={i === all.length - 1} onPress={() => router.push(`/collection/${col.id}`)} title={col.title}
-                leading={<IconTile icon="bookmark" />} trailing={<T size="label" tone="muted">{col.placeCount}</T>} />
-            ))}
-          </List>
+        <SectionHead title="3. Gezini planla" action={trips.data?.items.length ? "Tüm geziler" : undefined} onAction={() => router.push("/trips")} />
+        {trips.isPending ? <LoadingState /> : next ? <NextTrip t={next} /> : (
+          <Card>
+            <T tone="muted">Kaydettiğin yerleri bir geziye ekle. TripOS onları günlere böler ve her gün için kısa bir rota çıkarır.</T>
+            <Button label="Gezi oluştur" icon="plus" onPress={() => router.push({ pathname: "/trips", params: { new: "1" } })} />
+          </Card>
         )}
       </View>
     </Screen>
