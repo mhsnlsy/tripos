@@ -197,7 +197,7 @@ def main():
 
     # A TikTok link pasted on Home goes through the same reading as one from the Share menu.
     back_to_tabs()
-    tab("Ana sayfa"); type_into("Yer aranacak bağlantı ya da metin", "https://www.tiktok.com/@istanbul/video/7300000000000000004"); hide_keyboard()
+    tab("Ana sayfa"); swipe(up=False); swipe(up=False); type_into("Yer aranacak bağlantı ya da metin", "https://www.tiktok.com/@istanbul/video/7300000000000000004"); hide_keyboard()
     tap(desc="Yerleri bul"); find(text="1 yer bulundu", timeout=60); shot("paste-tiktok")
     pasted = [r for r in requests("POST", "/v1/shares") if r["body"].get("sourceUrl", "").endswith("7300000000000000004")]
     assert any("phone reader" in (r["body"].get("readNotes") or "") for r in pasted), "pasted TikTok link did not try the video"
