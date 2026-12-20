@@ -195,8 +195,8 @@ export function Segmented<V extends string>({ value, options, onChange }: { valu
     <View accessibilityRole="tablist" style={{ flexDirection: "row", backgroundColor: c.surfaceMuted, borderRadius: radius.md, padding: 3 }}>
       {options.map(([v, label]) => (
         <Pressable key={v} accessibilityRole="tab" accessibilityState={{ selected: v === value }} onPress={() => onChange(v)}
-          style={{ flex: 1, paddingVertical: 7, paddingHorizontal: 14, borderRadius: radius.sm, alignItems: "center", backgroundColor: v === value ? c.surface : "transparent", ...fill(v === value ? g.surface : undefined) }}>
-          <T size="label" weight="medium" tone={v === value ? "default" : "muted"}>{label}</T>
+          style={{ flex: 1, paddingVertical: 7, paddingHorizontal: 6, borderRadius: radius.sm, alignItems: "center", backgroundColor: v === value ? c.surface : "transparent", ...fill(v === value ? g.surface : undefined) }}>
+          <T size="label" weight="medium" lines={1} tone={v === value ? "default" : "muted"}>{label}</T>
         </Pressable>
       ))}
     </View>

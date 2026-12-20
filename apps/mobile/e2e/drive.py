@@ -145,7 +145,7 @@ def main():
     find(desc="Çıkış yap", timeout=40); find(text="e2e@tripos.test"); shot("settings")
 
     tab("Ana sayfa")
-    find(text="1. Bir gönderi paylaş"); shot("home")
+    scroll_to("1. Bir gönderi paylaş"); shot("home")
     swipe(up=False); swipe(up=False)
     scroll_to("kahvaltı", contains=True); tap(text="kahvaltı", contains=True); tap(desc="Yerleri bul")
     find(text="2 yer bulundu", timeout=40); find(text="Namlı Gurme"); shot("analysis")

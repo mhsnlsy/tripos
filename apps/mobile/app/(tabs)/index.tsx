@@ -32,20 +32,36 @@ function HowItWorks({ compact }: { compact?: boolean }) {
   return (
     <View style={{ borderRadius: radius.lg, padding: space.md, gap: 12, backgroundColor: "#F0531C", ...fill(g.hero), boxShadow: "0px 8px 24px rgba(240, 83, 28, 0.25)" }}>
       <T size="title" weight="semibold" style={{ color: "#FFFFFF" }}>Gördüğün yerleri geziye çevir</T>
-      <View style={{ flexDirection: "row", gap: 6 }}>
-        {steps.map(([icon, title, body], i) => (
-          <View key={title} style={{ flex: 1, gap: 6, padding: 10, borderRadius: radius.md, backgroundColor: "rgba(255,255,255,0.16)" }}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-              <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center" }}>
-                <Text style={{ color: "#F0531C", fontFamily: font.semibold, fontSize: 12 }}>{i + 1}</Text>
+      {compact ? (
+        <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
+          {steps.map(([icon, title], i) => (
+            <View key={title} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+              {i > 0 && <Feather name="chevron-right" size={14} color="rgba(255,255,255,0.8)" />}
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 5, paddingVertical: 6, paddingHorizontal: 10, borderRadius: 999, backgroundColor: "rgba(255,255,255,0.18)" }}>
+                <Feather name={icon} size={13} color="#FFFFFF" />
+                <T size="label" weight="semibold" style={{ color: "#FFFFFF" }}>{title}</T>
               </View>
-              <Feather name={icon} size={14} color="#FFFFFF" />
             </View>
-            <T size="label" weight="semibold" style={{ color: "#FFFFFF" }}>{title}</T>
-            {!compact && <T size="caption" style={{ color: "rgba(255,255,255,0.9)" }}>{body}</T>}
-          </View>
-        ))}
-      </View>
+          ))}
+        </View>
+      ) : (
+        <View style={{ gap: 8 }}>
+          {steps.map(([icon, title, body], i) => (
+            <View key={title} style={{ flexDirection: "row", gap: 10, padding: 10, borderRadius: radius.md, backgroundColor: "rgba(255,255,255,0.16)" }}>
+              <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center" }}>
+                <Text style={{ color: "#F0531C", fontFamily: font.semibold, fontSize: 13 }}>{i + 1}</Text>
+              </View>
+              <View style={{ flex: 1, gap: 2 }}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                  <T weight="semibold" style={{ color: "#FFFFFF" }}>{title}</T>
+                  <Feather name={icon} size={14} color="#FFFFFF" />
+                </View>
+                <T size="label" style={{ color: "rgba(255,255,255,0.92)" }}>{body}</T>
+              </View>
+            </View>
+          ))}
+        </View>
+      )}
     </View>
   );
 }
