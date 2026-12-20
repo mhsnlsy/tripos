@@ -24,7 +24,7 @@ export async function signInWith(provider: OAuthProvider): Promise<boolean> {
   if (problem) throw new Error(problem.replace(/\+/g, " "));
   const access_token = params.get("access_token");
   const refresh_token = params.get("refresh_token");
-  if (!access_token || !refresh_token) throw new Error("Sign-in didn’t finish. Please try again.");
+  if (!access_token || !refresh_token) throw new Error("Giriş tamamlanmadı. Lütfen yeniden dene.");
   const { error: sessionError } = await supabase.auth.setSession({ access_token, refresh_token });
   if (sessionError) throw sessionError;
   return true;

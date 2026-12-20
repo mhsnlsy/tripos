@@ -15,7 +15,7 @@ function TripList({ items }: { items: Trip[] }) {
         const d = t.startsOn ? dateParts(t.startsOn) : null;
         return (
           <Row key={t.id} last={i === items.length - 1} title={t.title} onPress={() => router.push(`/trip/${t.id}`)}
-            detail={[t.destination, dateRange(t.startsOn, t.endsOn), plural(t.placeCount, "place")].filter(Boolean).join(" · ")}
+            detail={[t.destination, dateRange(t.startsOn, t.endsOn), plural(t.placeCount, "yer")].filter(Boolean).join(" · ")}
             leading={<DateBox month={d?.month} day={d?.day} />}
             trailing={timing.state !== "undated" ? <Pill label={timing.label} tone={timing.state === "now" ? "accent" : "plain"} /> : undefined} />
         );
@@ -38,19 +38,19 @@ function Trips() {
   const past = items.filter((t) => tripTiming(t.startsOn, t.endsOn).state === "past");
   const ahead = items.filter((t) => !past.includes(t));
   return (
-    <Screen title="Trips" meta={items.length ? `${plural(ahead.length, "trip")} ahead${past.length ? ` · ${past.length} past` : ""}` : undefined}
-      actions={<Button label="New" icon="plus" size="sm" onPress={() => setOpen(true)} />} onRefresh={() => void q.refetch()} refreshing={q.isRefetching}>
+    <Screen title="Gezilerim" meta={items.length ? `${plural(ahead.length, "yaklaşan gezi")}${past.length ? ` · ${past.length} geçmiş` : ""}` : undefined}
+      actions={<Button label="Yeni gezi" icon="plus" size="sm" onPress={() => setOpen(true)} />} onRefresh={() => void q.refetch()} refreshing={q.isRefetching}>
       {!!q.error && <ErrorState error={q.error} onRetry={() => void q.refetch()} />}
       {q.isPending && <LoadingState />}
       {q.data && !items.length && (
-        <EmptyState icon="navigation" title="Plan a trip from places you’ve saved" body="Give it a name and dates, then put saved places on each day. TripOS draws the route for you.">
-          <Button label="New trip" icon="plus" onPress={() => setOpen(true)} />
+        <EmptyState icon="navigation" title="Kaydettiğin yerlerle bir gezi planla" body="Gezine bir ad ve tarih ver, yerleri ekle. TripOS onları günlere böler ve her gün için rota çıkarır.">
+          <Button label="Gezi oluştur" icon="plus" onPress={() => setOpen(true)} />
         </EmptyState>
       )}
-      {!!ahead.length && <View style={{ gap: 10 }}><SectionHead title="Coming up" /><TripList items={ahead} /></View>}
-      {!!past.length && <View style={{ gap: 10 }}><SectionHead title="Past" /><TripList items={past} /></View>}
-      {open && <Sheet title="New trip" onClose={() => setOpen(false)}><TripForm action="Create trip" busy={create.isPending} error={create.error} onSubmit={(t) => create.mutate(t)} /></Sheet>}
+      {!!ahead.length && <View style={{ gap: 10 }}><SectionHead title="Yaklaşan" /><TripList items={ahead} /></View>}
+      {!!past.length && <View style={{ gap: 10 }}><SectionHead title="Geçmiş" /><TripList items={past} /></View>}
+      {open && <Sheet title="Yeni gezi" onClose={() => setOpen(false)}><TripForm action="Geziyi oluştur" busy={create.isPending} error={create.error} onSubmit={(t) => create.mutate(t)} /></Sheet>}
     </Screen>
   );
 }
-export default function Page() { return <SignedIn title="Trips"><Trips /></SignedIn>; }
+export default function Page() { return <SignedIn title="Gezilerim"><Trips /></SignedIn>; }

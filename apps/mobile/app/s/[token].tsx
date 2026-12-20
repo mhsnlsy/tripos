@@ -13,25 +13,25 @@ export default function SharedLink() {
 
   if (!valid || q.data === null) {
     return (
-      <Screen back="Home">
-        <EmptyState icon="link-2" title="This link doesn’t work" body="Its owner may have turned it off. Ask them for a new one." />
+      <Screen back="Ana sayfa">
+        <EmptyState icon="link-2" title="Bu bağlantı çalışmıyor" body="Sahibi kapatmış olabilir. Yeni bir bağlantı iste." />
       </Screen>
     );
   }
-  if (q.isPending) return <Screen back="Home"><LoadingState /></Screen>;
-  if (q.error) return <Screen back="Home"><ErrorState error={q.error} onRetry={() => void q.refetch()} /></Screen>;
+  if (q.isPending) return <Screen back="Ana sayfa"><LoadingState /></Screen>;
+  if (q.error) return <Screen back="Ana sayfa"><ErrorState error={q.error} onRetry={() => void q.refetch()} /></Screen>;
   const s = q.data;
   const count = s.kind === "trip" ? s.days.reduce((n, d) => n + d.places.length, 0) : s.places.length;
-  const meta = [s.kind === "trip" ? s.destination : null, plural(count, "place")].filter(Boolean).join(" · ");
+  const meta = [s.kind === "trip" ? s.destination : null, plural(count, "yer")].filter(Boolean).join(" · ");
   return (
-    <Screen back="Home" title={s.title} meta={meta}>
-      <T size="label" tone="muted">Shared with you. You can look, but only the owner can change it.</T>
+    <Screen back="Ana sayfa" title={s.title} meta={meta}>
+      <T size="label" tone="muted">Seninle paylaşıldı. Bakabilirsin, değiştirebilen sadece sahibi.</T>
       {s.kind === "collection" && s.description ? <T tone="muted">{s.description}</T> : null}
       {s.kind === "trip"
         ? s.days.map((d) => (
             <View key={d.number} style={{ gap: 8 }}>
-              <T weight="semibold">{`Day ${d.number}`}{d.date ? ` · ${d.date}` : ""}</T>
-              {d.places.length ? d.places.map((p, i) => <PlaceRow key={i} place={p} />) : <T size="label" tone="muted">Nothing planned yet.</T>}
+              <T weight="semibold">{`${d.number}. gün`}{d.date ? ` · ${d.date}` : ""}</T>
+              {d.places.length ? d.places.map((p, i) => <PlaceRow key={i} place={p} />) : <T size="label" tone="muted">Henüz bir şey planlanmadı.</T>}
             </View>
           ))
         : s.places.map((p, i) => <PlaceRow key={i} place={p} />)}
@@ -50,7 +50,7 @@ function PlaceRow({ place: p }: { place: SharedPlace }) {
         </View>
       </View>
       {p.note ? <T size="label">{p.note}</T> : null}
-      <Button label="Google Maps" icon="external-link" variant="ghost" size="sm" onPress={() => { void Linking.openURL(mapsPlaceUrl(p)); }} />
+      <Button label="Google Haritalar" icon="external-link" variant="ghost" size="sm" onPress={() => { void Linking.openURL(mapsPlaceUrl(p)); }} />
     </Card>
   );
 }

@@ -1,22 +1,23 @@
 // Date and label helpers. Written without Intl so they behave the same on every Android version.
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTHS = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"];
+const WEEKDAYS = ["Paz", "Pzt", "Sal", "Çar", "Per", "Cum", "Cmt"];
 const utc = (s: string) => new Date(s + "T00:00:00Z");
 const d = (s: string) => { const x = utc(s); return `${x.getUTCDate()} ${MONTHS[x.getUTCMonth()]}`; };
 
 export const shortDate = d;
 export const dateRange = (a: string | null, b: string | null) =>
-  a && b ? (a === b ? d(a) : `${d(a)} – ${d(b)}`) : a ? d(a) : "Dates not set";
-export const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+  a && b ? (a === b ? d(a) : `${d(a)} – ${d(b)}`) : a ? d(a) : "Tarih yok";
+/** "3 yer": Turkish keeps the noun singular after a number. */
+export const plural = (n: number, one: string) => `${n} ${one}`;
 export const categoryLabel: Record<string, string> = {
-  restaurant: "Restaurant", cafe: "Café", bar: "Bar", hotel: "Hotel", museum: "Museum", historic: "Historic", nature: "Nature",
-  neighborhood: "Neighborhood", viewpoint: "Viewpoint", beach: "Beach", attraction: "Attraction", shop: "Shop", other: "Place",
+  restaurant: "Restoran", cafe: "Kafe", bar: "Bar", hotel: "Otel", museum: "Müze", historic: "Tarihi yer", nature: "Doğa",
+  neighborhood: "Semt", viewpoint: "Manzara", beach: "Plaj", attraction: "Gezilecek yer", shop: "Mağaza", other: "Yer",
 };
 
 /** Calendar parts of a YYYY-MM-DD date, for date tiles. */
 export function dateParts(s: string) {
   const x = utc(s);
-  return { month: MONTHS[x.getUTCMonth()]!.toUpperCase(), day: x.getUTCDate(), weekday: WEEKDAYS[x.getUTCDay()]! };
+  return { month: MONTHS[x.getUTCMonth()]!.toLocaleUpperCase("tr"), day: x.getUTCDate(), weekday: WEEKDAYS[x.getUTCDay()]! };
 }
 
 /** A local Date as YYYY-MM-DD (the date the person picked, not shifted by time zone). */
@@ -26,33 +27,32 @@ export const fromIso = (s: string) => { const [y, m, day] = s.split("-").map(Num
 const todayIso = () => isoDate(new Date());
 export const daysBetween = (a: string, b: string) => Math.round((Date.parse(b + "T00:00:00Z") - Date.parse(a + "T00:00:00Z")) / 86_400_000);
 
-/** "In 12 days", "Tomorrow", "Happening now", "Past" for a trip. */
+/** "12 gün sonra", "Yarın", "Şu an sürüyor", "Geçti" for a trip. */
 export function tripTiming(startsOn: string | null, endsOn: string | null): { label: string; state: "upcoming" | "now" | "past" | "undated" } {
   const today = todayIso();
-  if (!startsOn) return endsOn && endsOn < today ? { label: "Past", state: "past" } : { label: "No dates yet", state: "undated" };
+  if (!startsOn) return endsOn && endsOn < today ? { label: "Geçti", state: "past" } : { label: "Tarih yok", state: "undated" };
   const end = endsOn ?? startsOn;
-  if (end < today) return { label: "Past", state: "past" };
-  if (startsOn <= today) return { label: "Happening now", state: "now" };
+  if (end < today) return { label: "Geçti", state: "past" };
+  if (startsOn <= today) return { label: "Şu an sürüyor", state: "now" };
   const n = daysBetween(today, startsOn);
-  return { label: n === 1 ? "Tomorrow" : n < 60 ? `In ${n} days` : `In ${Math.round(n / 30)} months`, state: "upcoming" };
+  return { label: n === 1 ? "Yarın" : n < 60 ? `${n} gün sonra` : `${Math.round(n / 30)} ay sonra`, state: "upcoming" };
 }
 
 export function timeAgo(iso: string) {
   const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
-  if (s < 60) return "just now";
-  const units: [number, string][] = [[60, "min"], [24, "hr"], [7, "day"], [4.35, "wk"], [12, "mo"]];
+  if (s < 60) return "az önce";
+  const units: [number, string][] = [[60, "dk"], [24, "sa"], [7, "gün"], [4.35, "hf"], [12, "ay"]];
   let v = s / 60;
   for (const [n, unit] of units) {
-    if (v < n) { const r = Math.round(v); return `${r} ${unit}${r === 1 || unit === "min" || unit === "hr" ? "" : "s"} ago`; }
+    if (v < n) return `${Math.round(v)} ${unit} önce`;
     v /= n;
   }
-  const r = Math.round(v);
-  return `${r} yr${r === 1 ? "" : "s"} ago`;
+  return `${Math.round(v)} yıl önce`;
 }
 
 export const platformName: Record<string, string> = {
   tiktok: "TikTok", instagram: "Instagram", youtube: "YouTube", facebook: "Facebook", x: "X", twitter: "X",
-  pinterest: "Pinterest", reddit: "Reddit", google_maps: "Google Maps", article: "Article", web: "Web", other: "Note", text: "Text", link: "Web link",
+  pinterest: "Pinterest", reddit: "Reddit", google_maps: "Google Maps", article: "Makale", web: "Web", other: "Not", text: "Metin", link: "Web bağlantısı",
 };
 
 /** Guesses the source of a pasted link, for the composer's live label. */
@@ -86,3 +86,6 @@ export function mapsRouteUrl(stops: { latitude: number | null; longitude: number
   const waypoints = rest.slice(0, 8).join("|");
   return `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${destination}${waypoints ? `&waypoints=${encodeURIComponent(waypoints)}` : ""}&travelmode=walking`;
 }
+
+/** The server names everyone's default collection "Saved"; show it in Turkish. */
+export const collectionName = (title: string) => (title === "Saved" ? "Kaydedilenler" : title);

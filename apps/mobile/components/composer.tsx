@@ -16,9 +16,9 @@ import { mediaReader } from "../modules/media-reader/src";
 import { Button, Chip, ErrorNote, IconButton, T, TextField, fill, useGradients, usePalette } from "./ui";
 
 export const EXAMPLES = [
-  { label: "Breakfast in Karaköy", text: "Best breakfast in Karaköy: Namlı Gurme for the spread, then baklava at Karaköy Güllüoğlu." },
-  { label: "A friend’s Lisbon tips", text: "Lisbon tips from Ana: Time Out Market for lunch, sunset at Miradouro da Senhora do Monte, pastéis at Manteigaria." },
-  { label: "Kyoto morning", text: "Get to Fushimi Inari before 7, then walk down to Vermillion Cafe." },
+  { label: "Karaköy’de kahvaltı", text: "Karaköy’de en iyi kahvaltı: serpme kahvaltı için Namlı Gurme, sonra Karaköy Güllüoğlu’nda baklava." },
+  { label: "Arkadaştan Lizbon önerileri", text: "Ana’nın Lizbon önerileri: öğle yemeği için Time Out Market, gün batımı için Miradouro da Senhora do Monte, pastéis için Manteigaria." },
+  { label: "Kyoto’da bir sabah", text: "Saat 7’den önce Fushimi Inari’ye git, sonra yürüyerek Vermillion Cafe’ye in." },
 ];
 
 /** Same content => same key, so a retry after a dropped response cannot create a second job. */
@@ -79,7 +79,7 @@ export function Composer({ examples, autoFocus }: { examples?: boolean; autoFocu
       setValue("");
       router.push("/incoming");
     } catch (err) {
-      setPickError(err instanceof Error ? new Error(`Couldn’t open that file. ${err.message}`) : err);
+      setPickError(err instanceof Error ? new Error(`Dosya açılamadı. ${err.message}`) : err);
     } finally {
       setPicking(false);
     }
@@ -88,22 +88,22 @@ export function Composer({ examples, autoFocus }: { examples?: boolean; autoFocu
     <View style={{ gap: 10 }}>
       <View style={{ borderRadius: radius.lg, borderWidth: 1, borderColor: c.borderStrong, backgroundColor: c.surface, padding: 6, gap: 6, ...fill(g.surface) }}>
         <TextField multiline value={value} onChangeText={setValue} maxLength={10000} editable={!send.isPending} autoFocus={autoFocus}
-          placeholder="Paste a TikTok, Instagram or YouTube link, an article, or a list of places" accessibilityLabel="Link or text to find places in"
+          placeholder="TikTok, Instagram ya da YouTube bağlantısı, bir yazı ya da yer listesi yapıştır" accessibilityLabel="Yer aranacak bağlantı ya da metin"
           style={{ borderWidth: 0, minHeight: 72, maxHeight: 160, backgroundColor: "transparent", paddingHorizontal: 10, textAlignVertical: "top" }} />
         <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 4, paddingBottom: 2 }}>
           {value ? (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 5, flex: 1, paddingLeft: 6 }}>
               <Feather name={kind === "text" ? "file-text" : "link-2"} size={13} color={kind ? c.accent : c.textFaint} />
-              <T size="label" tone={kind ? "accent" : "faint"} lines={1}>{kind ? platformName[kind] ?? "Web link" : "Link or text"}</T>
+              <T size="label" tone={kind ? "accent" : "faint"} lines={1}>{kind ? platformName[kind] ?? "Web bağlantısı" : "Bağlantı ya da metin"}</T>
             </View>
           ) : (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 2, flex: 1 }}>
-              <Button label="Paste" icon="clipboard" size="sm" variant="ghost" onPress={() => { void paste(); }} />
-              {canReadMedia && <Button label="Video" icon="film" size="sm" variant="ghost" busy={picking} accessibilityLabel="Pick a video or screenshot" onPress={() => { void pick(); }} />}
+              <Button label="Yapıştır" icon="clipboard" size="sm" variant="ghost" onPress={() => { void paste(); }} />
+              {canReadMedia && <Button label="Video" icon="film" size="sm" variant="ghost" busy={picking} accessibilityLabel="Video ya da ekran görüntüsü seç" onPress={() => { void pick(); }} />}
             </View>
           )}
-          {!!value && canReadMedia && <IconButton icon="film" label="Pick a video or screenshot" disabled={picking} onPress={() => { void pick(); }} />}
-          <Pressable accessibilityRole="button" accessibilityLabel="Find places" accessibilityState={{ disabled: !value.trim() || send.isPending }}
+          {!!value && canReadMedia && <IconButton icon="film" label="Video ya da ekran görüntüsü seç" disabled={picking} onPress={() => { void pick(); }} />}
+          <Pressable accessibilityRole="button" accessibilityLabel="Yerleri bul" accessibilityState={{ disabled: !value.trim() || send.isPending }}
             disabled={!value.trim() || send.isPending} onPress={submit}
             style={({ pressed }) => ({ width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center",
               backgroundColor: value.trim() ? c.accent : c.surfaceMuted, transform: [{ scale: pressed ? 0.94 : 1 }] })}>
@@ -114,7 +114,7 @@ export function Composer({ examples, autoFocus }: { examples?: boolean; autoFocu
       <ErrorNote error={send.error ?? pickError} />
       {examples && !value && (
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
-          <T size="label" tone="muted">Try one:</T>
+          <T size="label" tone="muted">Dene:</T>
           {EXAMPLES.map((x) => <Chip key={x.label} label={x.label} onPress={() => setValue(x.text)} />)}
         </View>
       )}

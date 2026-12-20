@@ -51,4 +51,4 @@ export function bestOrder<S extends Stop>(stops: S[]): S[] | null {
 }
 
 export const distanceLabel = (m: number) => (m < 950 ? `${Math.round(m / 50) * 50} m` : `${(m / 1000).toFixed(m < 9500 ? 1 : 0)} km`);
-export const minutesLabel = (n: number) => (n < 60 ? `${n} min` : n % 60 ? `${Math.floor(n / 60)} h ${n % 60} min` : `${n / 60} h`);
+export const minutesLabel = (n: number) => (n < 60 ? `${n} dk` : n % 60 ? `${Math.floor(n / 60)} sa ${n % 60} dk` : `${n / 60} sa`);

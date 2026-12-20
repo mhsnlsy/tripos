@@ -19,7 +19,7 @@ import { legHint, describeDays, type DayKind } from "../../lib/plan";
 import { MAX_DAYS, arrangeDays, dateDays } from "../../lib/trip-plan";
 import { bestOrder, distanceLabel, minutesLabel, pathLength } from "../../lib/route";
 
-const LENGTHS: [number | null, string][] = [[null, "No length"], [30, "30 min"], [60, "1 h"], [90, "1 h 30 min"], [120, "2 h"], [180, "3 h"]];
+const LENGTHS: [number | null, string][] = [[null, "Süre yok"], [30, "30 dk"], [60, "1 sa"], [90, "1 sa 30 dk"], [120, "2 sa"], [180, "3 sa"]];
 const isTime = (v: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
 /** Reads "930", "9:30" or "09.30" as 09:30. */
 function normaliseTime(v: string): string {
@@ -57,8 +57,8 @@ function TripView({ id }: { id: string }) {
       for (const k of ["trip", "trips", "places", "collections", "collection", "home"]) void qc.invalidateQueries({ queryKey: [k] });
     },
   });
-  if (q.isPending) return <Screen back="Trips"><LoadingState /></Screen>;
-  if (q.error) return <Screen back="Trips"><ErrorState error={q.error} onRetry={() => void q.refetch()} /></Screen>;
+  if (q.isPending) return <Screen back="Geziler"><LoadingState /></Screen>;
+  if (q.error) return <Screen back="Geziler"><ErrorState error={q.error} onRetry={() => void q.refetch()} /></Screen>;
   const t = q.data;
   const day = t.days[Math.min(dayIndex, t.days.length - 1)];
   const open = (s: SheetState) => { act.reset(); setFilter(""); setSheet(s); };
@@ -86,9 +86,9 @@ function TripView({ id }: { id: string }) {
   const kinds = describeDays(t.days.map((d) => d.places));
   const kindOf = (i: number) => kinds[i];
   const kindLabel = (k: DayKind | undefined) => !k ? null
-    : k.kind === "travel" ? (k.from && k.to ? `${k.from} → ${k.to}` : "Travel day")
-    : k.kind === "free" ? (k.base ? `Free in ${k.base}` : "Free day")
-    : k.kind === "daytrip" ? (k.base ? `Trip to ${k.base}` : "Day trip") : k.base;
+    : k.kind === "travel" ? (k.from && k.to ? `${k.from} → ${k.to}` : "Yolculuk günü")
+    : k.kind === "free" ? (k.base ? `${k.base}: serbest` : "Serbest gün")
+    : k.kind === "daytrip" ? (k.base ? `${k.base} gezisi` : "Günübirlik") : k.base;
   const timing = tripTiming(t.startsOn, t.endsOn);
   const stops = day?.places ?? [];
   const dayKind = kindOf(Math.min(dayIndex, t.days.length - 1));
@@ -105,33 +105,33 @@ function TripView({ id }: { id: string }) {
   const better = bestOrder(stops);
   const planStop = (p: Item) => { setStart(p.startTime ?? ""); setLength(p.minutes ?? null); setMoveTo(null); open({ plan: p }); };
   return (
-    <Screen back="Trips" title={t.title} onRefresh={() => void q.refetch()} refreshing={q.isRefetching}
+    <Screen back="Geziler" title={t.title} onRefresh={() => void q.refetch()} refreshing={q.isRefetching}
       meta={[t.destination, dateRange(t.startsOn, t.endsOn), timing.state !== "undated" && timing.label].filter(Boolean).join(" · ")}
       actions={
         <>
           <ShareButton kind="trip" id={t.id} onPress={() => open("share")} />
-          <IconButton bordered icon="edit-2" label="Edit trip" onPress={() => open("edit")} />
-          <IconButton bordered icon="trash-2" label="Delete trip" onPress={() => open("delete")} />
+          <IconButton bordered icon="edit-2" label="Geziyi düzenle" onPress={() => open("edit")} />
+          <IconButton bordered icon="trash-2" label="Geziyi sil" onPress={() => open("delete")} />
         </>
       }>
       {!!t.notes && <T tone="muted">{t.notes}</T>}
       {allStops.length === 0 && place && (
         <Card>
-          <T size="title" weight="semibold">Places to see in {place}</T>
-          <T size="label" tone="muted">Tick the ones you want. I’ll spread them over the days and put each day in a short walking order.</T>
-          <IdeasPicker tripId={id} destination={place} busy={act.isPending} onAdd={addIdeas} action="Plan" />
+          <T size="title" weight="semibold">{place} için gezilecek yerler</T>
+          <T size="label" tone="muted">İstediklerini işaretle. Onları günlere dağıtır, her günü kısa bir yürüyüş sırasına koyarım.</T>
+          <IdeasPicker tripId={id} destination={place} busy={act.isPending} onAdd={addIdeas} action="planla" />
           <ErrorNote error={act.error} />
         </Card>
       )}
       {allStops.length === 0 && !place && (
-        <EmptyState icon="map-pin" title="Where are you going?" body="Add a city or country to the trip and I’ll suggest places to see and plan the days.">
-          <Button label="Add a destination" icon="edit-2" onPress={() => open("edit")} />
+        <EmptyState icon="map-pin" title="Nereye gidiyorsun?" body="Geziye bir şehir ya da ülke ekle, gezilecek yerler önereyim ve günleri planlayayım.">
+          <Button label="Gidilecek yeri ekle" icon="edit-2" onPress={() => open("edit")} />
         </EmptyState>
       )}
       {allStops.length > 1 && (
         <View style={{ flexDirection: "row", gap: 8 }}>
-          <View style={{ flex: 1 }}><Button label="Plan my days" icon="calendar" variant="secondary" block disabled={act.isPending} onPress={openDays} /></View>
-          {place && <View style={{ flex: 1 }}><Button label="More ideas" icon="star" variant="secondary" block onPress={() => { setIdeasCity(null); open("ideas"); }} /></View>}
+          <View style={{ flex: 1 }}><Button label="Günlerimi planla" icon="calendar" variant="secondary" block disabled={act.isPending} onPress={openDays} /></View>
+          {place && <View style={{ flex: 1 }}><Button label="Daha fazla öneri" icon="star" variant="secondary" block onPress={() => { setIdeasCity(null); open("ideas"); }} /></View>}
         </View>
       )}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }} accessibilityRole="tablist">
@@ -141,13 +141,13 @@ function TripView({ id }: { id: string }) {
           return (
             <Pressable key={d.id} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => { setDayIndex(i); setFocus(null); }}
               style={{ paddingVertical: 8, paddingHorizontal: 14, borderRadius: radius.md, borderWidth: 1, borderColor: on ? "transparent" : pal.border, backgroundColor: on ? pal.accent : pal.surface, ...fill(on ? grad.accent : grad.surface) }}>
-              <T size="label" weight="semibold" style={{ color: on ? "#FFFFFF" : pal.text }}>Day {d.number}</T>
-              <T size="caption" style={{ color: on ? "rgba(255,255,255,0.85)" : pal.textMuted }}>{parts ? `${parts.weekday} ${parts.day} ${parts.month.toLowerCase()}` : plural(d.places.length, "stop")}</T>
+              <T size="label" weight="semibold" style={{ color: on ? "#FFFFFF" : pal.text }}>{d.number}. gün</T>
+              <T size="caption" style={{ color: on ? "rgba(255,255,255,0.85)" : pal.textMuted }}>{parts ? `${parts.weekday} ${parts.day} ${parts.month.toLowerCase()}` : plural(d.places.length, "durak")}</T>
               {!!kindLabel(kindOf(i)) && <T size="caption" style={{ color: on ? "rgba(255,255,255,0.85)" : pal.textMuted }}>{short(kindLabel(kindOf(i))!)}</T>}
             </Pressable>
           );
         })}
-        <Pressable accessibilityRole="button" accessibilityLabel="Add a day" disabled={act.isPending} onPress={() => act.mutate(() => api(`/trips/${id}/days`, "POST"))}
+        <Pressable accessibilityRole="button" accessibilityLabel="Gün ekle" disabled={act.isPending} onPress={() => act.mutate(() => api(`/trips/${id}/days`, "POST"))}
           style={{ width: 48, borderRadius: radius.md, borderWidth: 1, borderStyle: "dashed", borderColor: pal.borderStrong, alignItems: "center", justifyContent: "center" }}>
           <Feather name="plus" size={16} color={pal.textMuted} />
         </Pressable>
@@ -155,35 +155,35 @@ function TripView({ id }: { id: string }) {
       {day && (
         <>
           <View style={{ gap: 8 }}>
-            <T size="title" weight="semibold">Day {day.number} <T size="label" tone="muted">{plural(stops.length, "stop")}{walk > 0 ? ` · ${distanceLabel(walk)}` : ""}</T></T>
+            <T size="title" weight="semibold">{day.number}. gün <T size="label" tone="muted">{plural(stops.length, "durak")}{walk > 0 ? ` · ${distanceLabel(walk)}` : ""}</T></T>
             {dayKind && dayKind.kind !== "travel" && dayKind.base && stops.length > 0 && (
               <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
                 <Feather name={dayKind.kind === "daytrip" ? "sunrise" : "home"} size={13} color={pal.textMuted} />
-                <T size="label" tone="muted">{dayKind.kind === "daytrip" ? `Day trip from ${dayKind.from ?? "your base"}` : `Staying in ${dayKind.base}`}</T>
+                <T size="label" tone="muted">{dayKind.kind === "daytrip" ? `${dayKind.from ?? "kaldığın yer"} çıkışlı günübirlik gezi` : `Konaklama: ${dayKind.base}`}</T>
               </View>
             )}
             <View style={{ flexDirection: "row", gap: 8 }}>
-              {route && <View style={{ flex: 1 }}><Button label="Directions" icon="navigation" size="sm" variant="secondary" block onPress={() => { void Linking.openURL(route); }} /></View>}
-              <View style={{ flex: 1 }}><Button label="Add stop" icon="plus" size="sm" block onPress={() => open("add")} /></View>
+              {route && <View style={{ flex: 1 }}><Button label="Yol tarifi" icon="navigation" size="sm" variant="secondary" block onPress={() => { void Linking.openURL(route); }} /></View>}
+              <View style={{ flex: 1 }}><Button label="Durak ekle" icon="plus" size="sm" block onPress={() => open("add")} /></View>
             </View>
           </View>
           {!sheet && <ErrorNote error={act.error} />}
           {better && view === "plan" && (
             <Card>
-              <T size="label">A different order cuts the straight-line distance from {distanceLabel(walk)} to {distanceLabel(pathLength(better))}.</T>
-              <Button label="Use best order" icon="shuffle" size="sm" variant="secondary" disabled={act.isPending}
+              <T size="label">Başka bir sırayla kuş uçuşu mesafe {distanceLabel(walk)} yerine {distanceLabel(pathLength(better))} olur.</T>
+              <Button label="En iyi sırayı kullan" icon="shuffle" size="sm" variant="secondary" disabled={act.isPending}
                 onPress={() => act.mutate(() => api(`/trip-days/${day.id}/order`, "PUT", { itemIds: better.map((x) => x.itemId) }))} />
             </Card>
           )}
-          {stops.length > 0 && <Segmented value={view} onChange={setView} options={[["plan", "Plan"], ["map", "Map"]]} />}
+          {stops.length > 0 && <Segmented value={view} onChange={setView} options={[["plan", "Plan"], ["map", "Harita"]]} />}
           {!stops.length ? (
             allStops.length === 0 ? null : dayKind?.kind === "travel" ? (
-              <EmptyState icon="truck" title={dayKind.from && dayKind.to ? `Travel day: ${dayKind.from} to ${dayKind.to}` : "Travel day"}
-                body="This day is kept light for the journey. Getting there and around below has the ways to travel. Add a stop if you want to see something on the way." />
+              <EmptyState icon="truck" title={dayKind.from && dayKind.to ? `Yolculuk günü: ${dayKind.from} → ${dayKind.to}` : "Yolculuk günü"}
+                body="Bu gün yolculuk için hafif tutuldu. Aşağıdaki Ulaşım kartında nasıl gidileceği var. Yolda bir yer görmek istersen durak ekle." />
             ) : (
-              <EmptyState icon="sun" title={dayKind?.base ? `Free day in ${dayKind.base}` : `Nothing planned for day ${day.number}`}
-                body={dayKind?.base ? `Rest, wander, or add a few more places in ${dayKind.base}.` : "Add a stop, or use Plan my days to spread your places over every day."}>
-                {place && <Button label={dayKind?.base ? `Ideas for ${dayKind.base}` : "Ideas"} icon="star" variant="secondary" onPress={() => { setIdeasCity(dayKind?.base ?? null); open("ideas"); }} />}
+              <EmptyState icon="sun" title={dayKind?.base ? `${dayKind.base}: serbest gün` : `${day.number}. gün için plan yok`}
+                body={dayKind?.base ? `Dinlen, dolaş ya da ${dayKind.base} için birkaç yer daha ekle.` : "Durak ekle ya da yerlerini her güne dağıtmak için Günlerimi planla’yı kullan."}>
+                {place && <Button label={dayKind?.base ? `${dayKind.base} için öneriler` : "Öneriler"} icon="star" variant="secondary" onPress={() => { setIdeasCity(dayKind?.base ?? null); open("ideas"); }} />}
               </EmptyState>
             )
           ) : view === "map" ? (
@@ -213,16 +213,16 @@ function TripView({ id }: { id: string }) {
                         </T>
                       )}
                       <T weight="semibold" onPress={() => router.push(`/place/${p.id}`)}>{p.name}</T>
-                      <T size="label" tone="muted" lines={2}>{categoryLabel[p.category] ?? "Place"}{p.address ? ` · ${p.address}` : ""}</T>
+                      <T size="label" tone="muted" lines={2}>{categoryLabel[p.category] ?? "Yer"}{p.address ? ` · ${p.address}` : ""}</T>
                     </View>
                   </View>
                   {!!p.note && <View style={{ backgroundColor: pal.surfaceMuted, borderRadius: 8, padding: 10, ...fill(grad.accentSoft) }}><T size="label">{p.note}</T></View>}
                   <View style={{ flexDirection: "row", justifyContent: "flex-end" }}>
-                    <IconButton icon="arrow-up" label={`Move ${p.name} up`} disabled={i === 0 || act.isPending} onPress={() => item(p, "up")} />
-                    <IconButton icon="arrow-down" label={`Move ${p.name} down`} disabled={i === stops.length - 1 || act.isPending} onPress={() => item(p, "down")} />
-                    <IconButton icon="clock" label={`Time for ${p.name}`} disabled={act.isPending} onPress={() => planStop(p)} />
-                    <IconButton icon="file-text" label={`Note for ${p.name}`} onPress={() => { setNote(p.note ?? ""); open({ note: p }); }} />
-                    <IconButton icon="x" label={`Remove ${p.name} from this day`} disabled={act.isPending} onPress={() => item(p, "remove")} />
+                    <IconButton icon="arrow-up" label={`${p.name} yukarı taşı`} disabled={i === 0 || act.isPending} onPress={() => item(p, "up")} />
+                    <IconButton icon="arrow-down" label={`${p.name} aşağı taşı`} disabled={i === stops.length - 1 || act.isPending} onPress={() => item(p, "down")} />
+                    <IconButton icon="clock" label={`${p.name} için saat`} disabled={act.isPending} onPress={() => planStop(p)} />
+                    <IconButton icon="file-text" label={`${p.name} için not`} onPress={() => { setNote(p.note ?? ""); open({ note: p }); }} />
+                    <IconButton icon="x" label={`${p.name} bu günden çıkar`} disabled={act.isPending} onPress={() => item(p, "remove")} />
                   </View>
                 </Card>
               </View>
@@ -234,85 +234,85 @@ function TripView({ id }: { id: string }) {
       )}
       {allStops.some((p) => p.city) && (
         <Card>
-          <T size="title" weight="semibold">Getting there and around</T>
+          <T size="title" weight="semibold">Ulaşım</T>
           <TravelTipsCard tripId={id} stamp={[...new Set(allStops.map((p) => p.city).filter(Boolean))].join("|")} />
         </Card>
       )}
       {sheet === "add" && (
-        <Sheet title={`Add to day ${day?.number}`} onClose={close}>
-          {!!saved.data?.items.length && <TextField value={filter} onChangeText={setFilter} placeholder="Filter saved places" accessibilityLabel="Filter saved places" />}
+        <Sheet title={`${day?.number}. güne ekle`} onClose={close}>
+          {!!saved.data?.items.length && <TextField value={filter} onChangeText={setFilter} placeholder="Kayıtlı yerlerde ara" accessibilityLabel="Kayıtlı yerlerde ara" />}
           {saved.isPending ? <LoadingState /> : options.map((p) => (
             <Option key={p.id} title={p.name} detail={[p.city, p.address].filter(Boolean).join(" · ")} leading={<CategoryIcon category={p.category} />} disabled={act.isPending} onPress={() => addSaved(p.id)} />
           ))}
-          {saved.data?.items.length === 0 && <T tone="muted">You haven’t saved any places yet.</T>}
-          {!!saved.data?.items.length && !options.length && <T tone="muted">No saved place matches.</T>}
-          <Button label="Search for a new place" icon="search" variant="secondary" onPress={() => setSheet("search")} />
-          {place && <Button label={`Ideas for ${place}`} icon="star" variant="secondary" onPress={() => { setIdeasCity(null); setSheet("ideas"); }} />}
+          {saved.data?.items.length === 0 && <T tone="muted">Henüz yer kaydetmedin.</T>}
+          {!!saved.data?.items.length && !options.length && <T tone="muted">Aramana uyan kayıtlı yer yok.</T>}
+          <Button label="Yeni bir yer ara" icon="search" variant="secondary" onPress={() => setSheet("search")} />
+          {place && <Button label={`${place} için öneriler`} icon="star" variant="secondary" onPress={() => { setIdeasCity(null); setSheet("ideas"); }} />}
           <ErrorNote error={act.error ?? saved.error} />
         </Sheet>
       )}
       {sheet === "ideas" && place && (
-        <Sheet title={`Ideas for ${place}`} onClose={close}>
-          <T size="label" tone="muted">{spreadDays > 1 ? `Ticked places are spread over your ${spreadDays} days by city and distance.` : `Ticked places go to day ${day?.number}.`}</T>
+        <Sheet title={`${place} için öneriler`} onClose={close}>
+          <T size="label" tone="muted">{spreadDays > 1 ? `İşaretlediğin yerler ${spreadDays} güne şehre ve mesafeye göre dağıtılır.` : `İşaretlediğin yerler ${day?.number}. güne eklenir.`}</T>
           <IdeasPicker tripId={id} destination={place} busy={act.isPending} onAdd={addIdeas} initialCity={ideasCity} />
           <ErrorNote error={act.error} />
         </Sheet>
       )}
       {sheet === "days" && (
-        <Sheet title="Plan my days" onClose={close}>
-          <T tone="muted">I’ll spread all {plural(allStops.length, "stop")} over the days. Places close to each other share a base where you sleep, each base gets days in a row, the first day in a new base is kept light for the journey, and each day follows a short path. Times you set stay.</T>
-          {!!tripDays && <T size="label" tone="muted">Your trip is {plural(tripDays, "day")} long.</T>}
-          <Field label="Days">
+        <Sheet title="Günlerimi planla" onClose={close}>
+          <T tone="muted">{plural(allStops.length, "durağı")} günlere dağıtırım. Birbirine yakın yerler aynı konaklama yerini paylaşır, her konaklama art arda günler alır, şehir değiştirdiğin gün yolculuğa ayrılır ve her gün kısa bir yol izler. Girdiğin saatler aynı kalır.</T>
+          {!!tripDays && <T size="label" tone="muted">Gezin {plural(tripDays, "gün")} sürüyor.</T>}
+          <Field label="Gün sayısı">
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
               {Array.from({ length: Math.min(MAX_DAYS, Math.max(14, tripDays ?? 0, t.days.length)) }, (_, k) => k + 1).map((k) => (
                 <Chip key={k} label={String(k)} selected={dayCount === k} onPress={() => setDayCount(k)} />
               ))}
             </View>
           </Field>
-          {t.days.length > dayCount && <T size="label" tone="muted">Days after day {dayCount} will be left empty.</T>}
-          <Button label={`Plan ${plural(dayCount, "day")}`} size="lg" block busy={act.isPending} disabled={act.isPending} onPress={() => act.mutate(() => arrangeDays(id, dayCount))} />
+          {t.days.length > dayCount && <T size="label" tone="muted">{dayCount}. günden sonraki günler boş kalır.</T>}
+          <Button label={`${plural(dayCount, "gün")} planla`} size="lg" block busy={act.isPending} disabled={act.isPending} onPress={() => act.mutate(() => arrangeDays(id, dayCount))} />
           <ErrorNote error={act.error} />
         </Sheet>
       )}
-      {sheet === "search" && <Sheet title="Find a place" onClose={close}><PlaceSearch busy={act.isPending} onPick={addFound} /><ErrorNote error={act.error} /></Sheet>}
+      {sheet === "search" && <Sheet title="Yer bul" onClose={close}><PlaceSearch busy={act.isPending} onPick={addFound} /><ErrorNote error={act.error} /></Sheet>}
       {sheet === "edit" && (
-        <Sheet title="Edit trip" onClose={close}>
-          <TripForm action="Save trip" busy={act.isPending} error={act.error}
+        <Sheet title="Geziyi düzenle" onClose={close}>
+          <TripForm action="Geziyi kaydet" busy={act.isPending} error={act.error}
             initial={{ title: t.title, destination: t.destination, startsOn: t.startsOn, endsOn: t.endsOn, notes: t.notes }}
             onSubmit={(v: TripInput) => act.mutate(() => api(`/trips/${id}`, "PUT", v))} />
         </Sheet>
       )}
       {sheet === "share" && <ShareSheet kind="trip" id={t.id} title={t.title} onClose={close} />}
       {sheet === "delete" && (
-        <Sheet title={`Delete “${t.title}”?`} onClose={close}>
-          <T tone="muted">The trip and its day plans will be deleted. Your saved places stay. This can’t be undone.</T>
+        <Sheet title={`“${t.title}” silinsin mi?`} onClose={close}>
+          <T tone="muted">Gezi ve gün planları silinir. Kaydettiğin yerler kalır. Bu geri alınamaz.</T>
           <View style={{ flexDirection: "row", gap: 8 }}>
-            <Button label="Delete trip" variant="danger" disabled={act.isPending} onPress={() => act.mutate(async () => { await api(`/trips/${id}`, "DELETE"); router.replace("/trips"); })} />
-            <Button label="Keep it" variant="ghost" onPress={close} />
+            <Button label="Geziyi sil" variant="danger" disabled={act.isPending} onPress={() => act.mutate(async () => { await api(`/trips/${id}`, "DELETE"); router.replace("/trips"); })} />
+            <Button label="Vazgeç" variant="ghost" onPress={close} />
           </View>
           <ErrorNote error={act.error} />
         </Sheet>
       )}
       {sheet && typeof sheet === "object" && "plan" in sheet && (
         <Sheet title={sheet.plan.name} onClose={close}>
-          <Field label="Start time">
+          <Field label="Başlangıç saati">
             <TextField value={start} onChangeText={setStart} onBlur={() => setStart(normaliseTime(start))} placeholder="09:30"
-              keyboardType="numbers-and-punctuation" maxLength={5} accessibilityLabel="Start time" />
+              keyboardType="numbers-and-punctuation" maxLength={5} accessibilityLabel="Başlangıç saati" />
           </Field>
-          <Field label="How long">
+          <Field label="Ne kadar">
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
               {LENGTHS.map(([n, label]) => <Chip key={label} label={label} selected={length === n} onPress={() => setLength(n)} />)}
             </View>
           </Field>
           {t.days.length > 1 && (
-            <Field label="Day">
+            <Field label="Gün">
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-                {t.days.map((d) => <Chip key={d.id} label={`Day ${d.number}`} selected={(moveTo ?? day?.id) === d.id} onPress={() => setMoveTo(d.id)} />)}
+                {t.days.map((d) => <Chip key={d.id} label={`${d.number}. gün`} selected={(moveTo ?? day?.id) === d.id} onPress={() => setMoveTo(d.id)} />)}
               </View>
             </Field>
           )}
-          {!!start.trim() && !isTime(normaliseTime(start)) && <T size="label" tone="muted">Use a 24-hour time like 09:30.</T>}
-          <Button label="Save" size="lg" block disabled={act.isPending || (!!start.trim() && !isTime(normaliseTime(start)))}
+          {!!start.trim() && !isTime(normaliseTime(start)) && <T size="label" tone="muted">09:30 gibi 24 saatlik bir saat yaz.</T>}
+          <Button label="Kaydet" size="lg" block disabled={act.isPending || (!!start.trim() && !isTime(normaliseTime(start)))}
             onPress={() => {
               const p = sheet.plan;
               const time = start.trim() ? normaliseTime(start) : null;
@@ -323,8 +323,8 @@ function TripView({ id }: { id: string }) {
       )}
       {sheet && typeof sheet === "object" && "note" in sheet && (
         <Sheet title={sheet.note.name} onClose={close}>
-          <TextField multiline value={note} onChangeText={setNote} maxLength={1000} placeholder="Booked for 20:00, ask for the terrace…" accessibilityLabel="Note" autoFocus />
-          <Button label="Save note" size="lg" block disabled={act.isPending} onPress={() => item(sheet.note, "note", note)} />
+          <TextField multiline value={note} onChangeText={setNote} maxLength={1000} placeholder="20:00’ye rezervasyon, teras iste…" accessibilityLabel="Not" autoFocus />
+          <Button label="Notu kaydet" size="lg" block disabled={act.isPending} onPress={() => item(sheet.note, "note", note)} />
           <ErrorNote error={act.error} />
         </Sheet>
       )}
@@ -334,5 +334,5 @@ function TripView({ id }: { id: string }) {
 
 export default function Page() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  return <SignedIn title="Trip">{id ? <TripView id={id} /> : null}</SignedIn>;
+  return <SignedIn title="Gezi">{id ? <TripView id={id} /> : null}</SignedIn>;
 }
