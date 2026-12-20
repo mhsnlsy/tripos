@@ -170,10 +170,10 @@ def main():
 
     tab("Geziler"); tap(desc="Yeni gezi"); find(desc="Gezinin adı")
     type_into("Gezinin adı", "Istanbul weekend"); type_into("Nereye", "Istanbul"); hide_keyboard()
-    tap(desc="Geziyi oluştur"); find(text="Istanbul weekend"); find(text="Istanbul için öneriler")
+    tap(desc="Geziyi oluştur"); find(text="Istanbul weekend"); find(text="Istanbul için gezilecek yerler")
     find(text="Hagia Sophia", timeout=40); time.sleep(1); shot("trip-ideas")
-    tap(text="Hagia Sophia"); tap(text="Galata Tower"); tap(desc="2 yer ekle")
-    gone(desc="2 yer ekle", timeout=40); find(text="2 durak", contains=True)
+    tap(text="Hagia Sophia"); tap(text="Galata Tower"); tap(desc="2 yer planla")
+    gone(text="Istanbul için gezilecek yerler", timeout=40); find(text="2 durak", contains=True)
     time.sleep(1); shot("trip")
     scroll_to("toplu taşıma", contains=True); swipe(up=False); swipe(up=False)
     tap(desc="Durak ekle"); tap(text="Namlı Gurme"); find(text="3 durak", contains=True)
