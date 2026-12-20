@@ -147,7 +147,7 @@ def main():
     tab("Ana sayfa")
     find(text="1. Bir gönderi paylaş"); shot("home")
     swipe(up=False); swipe(up=False)
-    tap(text="Karaköy’de kahvaltı"); tap(desc="Yerleri bul")
+    scroll_to("kahvaltı", contains=True); tap(text="kahvaltı", contains=True); tap(desc="Yerleri bul")
     find(text="2 yer bulundu", timeout=40); find(text="Namlı Gurme"); shot("analysis")
     tap(desc="Hepsini kaydet"); find(text="2 yer nereye kaydedilsin?"); tap(text="Kaydedilenler")
     gone(desc="Hepsini kaydet"); time.sleep(1); shot("saved")
