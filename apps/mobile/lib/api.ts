@@ -43,21 +43,39 @@ export interface TripDetail {
   days: { id: string; number: number; date: string | null; places: (Place & { itemId: string; startTime?: string | null; minutes?: number | null })[] }[];
 }
 
+/** Words a person can act on, whatever the server said. Messages for a bad request or a conflict are written for people already. */
+export function friendlyError(status: number, message?: string | null): string {
+  if (status === 401) return "You’ve been signed out. Sign in again to carry on.";
+  if (status === 403) return "This belongs to another account.";
+  if (status === 404) return "This isn’t here any more. It may have been deleted.";
+  if (status === 413) return "That’s too big to send. Try a shorter video or less text.";
+  if (status === 429) return "That was a lot at once. Wait a minute and try again.";
+  if (status >= 500) return "Something went wrong on TripOS’s side. Try again in a moment.";
+  return message || "Something went wrong. Please try again.";
+}
+
 export async function api<T = void>(path: string, method = "GET", body?: unknown, headers: Record<string, string> = {}): Promise<T> {
   const token = (await supabase.auth.getSession()).data.session?.access_token;
   let res: Response;
+  // Long enough for a video to be read, short enough that a dead connection doesn't spin for ever.
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), 150_000);
   try {
     res = await fetch(config.apiUrl + path, {
       method,
       headers: { Accept: "application/json", ...headers, ...(token && { Authorization: `Bearer ${token}` }), ...(body !== undefined && { "Content-Type": "application/json" }) },
       body: body === undefined ? undefined : JSON.stringify(body),
+      signal: abort.signal,
     });
-  } catch {
-    throw new Error("Couldn’t reach TripOS. Check your connection and try again.");
+  } catch (err) {
+    const slow = (err as { name?: string }).name === "TimeoutError" || (err as { name?: string }).name === "AbortError";
+    throw new Error(slow ? "TripOS is taking too long to answer. Try again in a moment." : "Couldn’t reach TripOS. Check your connection and try again.");
+  } finally {
+    clearTimeout(timer);
   }
   if (!res.ok) {
     const data = (await res.json().catch(() => null)) as { message?: string } | null;
-    throw Object.assign(new Error(data?.message ?? "Something went wrong. Please try again."), { status: res.status });
+    throw Object.assign(new Error(friendlyError(res.status, data?.message)), { status: res.status });
   }
   return (res.status === 204 ? undefined : await res.json()) as T;
 }

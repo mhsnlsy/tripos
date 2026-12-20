@@ -3,7 +3,7 @@ import { View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { TripForm, type TripInput } from "../../components/trip-form";
-import { Button, DateBox, EmptyState, ErrorNote, List, LoadingState, Pill, Row, Screen, SectionHead, Sheet, SignedIn } from "../../components/ui";
+import { Button, DateBox, EmptyState, ErrorState, List, LoadingState, Pill, Row, Screen, SectionHead, Sheet, SignedIn } from "../../components/ui";
 import { api, type Trip } from "../../lib/api";
 import { dateParts, dateRange, plural, tripTiming } from "../../lib/format";
 
@@ -40,7 +40,7 @@ function Trips() {
   return (
     <Screen title="Trips" meta={items.length ? `${plural(ahead.length, "trip")} ahead${past.length ? ` · ${past.length} past` : ""}` : undefined}
       actions={<Button label="New" icon="plus" size="sm" onPress={() => setOpen(true)} />} onRefresh={() => void q.refetch()} refreshing={q.isRefetching}>
-      <ErrorNote error={q.error} />
+      {!!q.error && <ErrorState error={q.error} onRetry={() => void q.refetch()} />}
       {q.isPending && <LoadingState />}
       {q.data && !items.length && (
         <EmptyState icon="navigation" title="Plan a trip from places you’ve saved" body="Give it a name and dates, then put saved places on each day. TripOS draws the route for you.">

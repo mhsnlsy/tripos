@@ -8,7 +8,7 @@ import { Geist_500Medium } from "@expo-google-fonts/geist/500Medium";
 import { Geist_600SemiBold } from "@expo-google-fonts/geist/600SemiBold";
 import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { getInitialShare, onShare, type SharedPayload } from "../modules/share-intent/src";
-import { usePalette } from "../components/ui";
+import { ToastHost, usePalette } from "../components/ui";
 import { savePendingShare } from "../lib/pending-share";
 import { mediaReader } from "../modules/media-reader/src";
 
@@ -47,6 +47,7 @@ export default function RootLayout() {
         <Stack.Screen name="incoming" options={{ animation: "fade_from_bottom" }} />
         <Stack.Screen name="auth" options={{ animation: "fade_from_bottom" }} />
       </Stack>
+      <ToastHost />
     </QueryClientProvider>
   );
 }

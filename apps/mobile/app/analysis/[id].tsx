@@ -8,7 +8,7 @@ import { PlaceMap } from "../../components/place-map";
 import { PlaceSearch } from "../../components/place-search";
 import { TripPicker } from "../../components/trip-picker";
 import {
-  Button, Card, CategoryIcon, ErrorNote, LoadingState, Notice, Option, Pill, Screen, Segmented, Sheet, SignedIn, T, TextField, usePalette,
+  Button, Card, CategoryIcon, ErrorNote, ErrorState, LoadingState, Notice, Option, Pill, Screen, Segmented, Sheet, SignedIn, T, TextField, toast, usePalette,
 } from "../../components/ui";
 import { api, type Analysis, type Candidate, type PlaceMatch } from "../../lib/api";
 import { categoryLabel, hostOf, mapsPlaceUrl, platformName, plural } from "../../lib/format";
@@ -34,7 +34,11 @@ function CandidateCard({ c, match, setMatch, focused, onFocus, refresh }: {
   const close = useCallback(() => setSheet(null), []);
   const decide = useMutation({
     mutationFn: (body: object) => api(`/candidates/${c.id}`, "POST", body),
-    onSuccess: () => { setSheet(null); refresh(); },
+    onSuccess: (_r, body) => {
+      setSheet(null); refresh();
+      const d = (body as { decision?: string }).decision;
+      if (d === "save") toast(`Saved ${c.name}`); else if (d === "reject") toast("Marked as not a place");
+    },
   });
   const rejected = c.status === "rejected", saved = c.status === "confirmed";
   const shown = saved && c.place ? c.place : match;
@@ -137,12 +141,12 @@ function AnalysisView({ id }: { id: string }) {
     mutationFn: async (collectionId: string | null) => {
       for (const c of ready) await api(`/candidates/${c.id}`, "POST", { decision: "save", place: matchOf(c), collectionId });
     },
-    onSuccess: () => { setBulk(false); refresh(); },
+    onSuccess: () => { setBulk(false); refresh(); toast(`Saved ${ready.length} places`); },
     onError: () => refresh(),
   });
 
   if (q.isPending) return <Screen back="Home"><LoadingState /></Screen>;
-  if (q.error) return <Screen back="Home"><ErrorNote error={q.error} /></Screen>;
+  if (q.error) return <Screen back="Home"><ErrorState error={q.error} onRetry={() => void q.refetch()} /></Screen>;
   const data = q.data;
   const working = run.isPending || WORKING.includes(data.status);
   const live = data.candidates.filter((c) => c.status !== "rejected");

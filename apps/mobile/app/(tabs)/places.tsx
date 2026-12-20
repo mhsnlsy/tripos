@@ -5,7 +5,7 @@ import { Feather } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 import { radius, space } from "@tripos/design-system";
 import { PlaceMap } from "../../components/place-map";
-import { Button, CategoryIcon, Chip, EmptyState, ErrorNote, LoadingState, Screen, Segmented, SignedIn, T, TextField, fill, useGradients, usePalette } from "../../components/ui";
+import { Button, CategoryIcon, Chip, EmptyState, ErrorState, LoadingState, Screen, Segmented, SignedIn, T, TextField, fill, useGradients, usePalette } from "../../components/ui";
 import { api, type Place } from "../../lib/api";
 import { categoryLabel, plural } from "../../lib/format";
 
@@ -70,7 +70,7 @@ function PlacesView() {
   };
 
   if (q.isPending) return <Screen title="Places"><LoadingState /></Screen>;
-  if (q.error) return <Screen title="Places"><ErrorNote error={q.error} /></Screen>;
+  if (q.error) return <Screen title="Places"><ErrorState error={q.error} onRetry={() => void q.refetch()} /></Screen>;
   if (!items.length) return (
     <Screen title="Places">
       <EmptyState icon="map-pin" title="Your places land here" body="Share a post or paste a link, confirm the places, and they show up here on a map and in a list.">

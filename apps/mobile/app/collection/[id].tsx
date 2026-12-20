@@ -8,7 +8,7 @@ import { PlaceSearch } from "../../components/place-search";
 import { TripPicker } from "../../components/trip-picker";
 import { ShareButton, ShareSheet } from "../../components/share-sheet";
 import {
-  Button, Card, CategoryIcon, EmptyState, ErrorNote, Field, IconButton, LoadingState, Screen, Segmented, Sheet, SignedIn, T, TextField, usePalette,
+  Button, Card, CategoryIcon, EmptyState, ErrorNote, ErrorState, toast, Field, IconButton, LoadingState, Screen, Segmented, Sheet, SignedIn, T, TextField, usePalette,
   fill, useGradients,
 } from "../../components/ui";
 import { api, type CollectionDetail, type Place, type PlaceMatch } from "../../lib/api";
@@ -35,7 +35,7 @@ function CollectionView({ id }: { id: string }) {
     },
   });
   if (q.isPending) return <Screen back="Collections"><LoadingState /></Screen>;
-  if (q.error) return <Screen back="Collections"><ErrorNote error={q.error} /></Screen>;
+  if (q.error) return <Screen back="Collections"><ErrorState error={q.error} onRetry={() => void q.refetch()} /></Screen>;
   const c = q.data;
   const open = (s: SheetState) => { act.reset(); setSheet(s); };
   const cities = [...new Set(c.places.map((p) => p.city).filter(Boolean))];
@@ -91,7 +91,7 @@ function CollectionView({ id }: { id: string }) {
       )}
       {sheet === "add" && (
         <Sheet title="Add a place" onClose={close}>
-          <PlaceSearch busy={act.isPending} onPick={(m: PlaceMatch) => act.mutate(() => api("/places", "POST", { place: m, collectionId: id }))} />
+          <PlaceSearch busy={act.isPending} onPick={(m: PlaceMatch) => act.mutate(async () => { await api("/places", "POST", { place: m, collectionId: id }); toast(`Added ${m.name}`); })} />
           <ErrorNote error={act.error} />
         </Sheet>
       )}
@@ -99,7 +99,7 @@ function CollectionView({ id }: { id: string }) {
         <Sheet title="Edit collection" onClose={close}>
           <Field label="Name"><TextField value={title} onChangeText={setTitle} maxLength={80} autoFocus /></Field>
           <Field label="Description"><TextField value={text} onChangeText={setText} maxLength={1000} placeholder="Optional" /></Field>
-          <Button label="Save" size="lg" block disabled={!title.trim() || act.isPending} onPress={() => act.mutate(() => api(`/collections/${id}`, "PUT", { title: title.trim(), description: text }))} />
+          <Button label="Save" size="lg" block disabled={!title.trim() || act.isPending} onPress={() => act.mutate(async () => { await api(`/collections/${id}`, "PUT", { title: title.trim(), description: text }); toast("Collection saved"); })} />
           <ErrorNote error={act.error} />
         </Sheet>
       )}
@@ -109,7 +109,7 @@ function CollectionView({ id }: { id: string }) {
         <Sheet title={`Delete “${c.title}”?`} onClose={close}>
           <T tone="muted">The collection and its notes will be deleted. This can’t be undone.</T>
           <View style={{ flexDirection: "row", gap: 8 }}>
-            <Button label="Delete collection" variant="danger" disabled={act.isPending} onPress={() => act.mutate(async () => { await api(`/collections/${id}`, "DELETE"); router.replace("/collections"); })} />
+            <Button label="Delete collection" variant="danger" disabled={act.isPending} onPress={() => act.mutate(async () => { await api(`/collections/${id}`, "DELETE"); toast("Collection deleted"); router.replace("/collections"); })} />
             <Button label="Keep it" variant="ghost" onPress={close} />
           </View>
           <ErrorNote error={act.error} />
@@ -118,7 +118,7 @@ function CollectionView({ id }: { id: string }) {
       {sheet && typeof sheet === "object" && "note" in sheet && (
         <Sheet title={sheet.note.name} onClose={close}>
           <TextField multiline value={text} onChangeText={setText} maxLength={1000} placeholder="What to order, who told you about it, best time to go…" accessibilityLabel="Note" autoFocus />
-          <Button label="Save note" size="lg" block disabled={act.isPending} onPress={() => { const p = sheet.note; act.mutate(() => api(`/collections/${id}/places/${p.id}`, "PATCH", { note: text })); }} />
+          <Button label="Save note" size="lg" block disabled={act.isPending} onPress={() => { const p = sheet.note; act.mutate(async () => { await api(`/collections/${id}/places/${p.id}`, "PATCH", { note: text }); toast(text.trim() ? "Note saved" : "Note deleted"); }); }} />
           <ErrorNote error={act.error} />
         </Sheet>
       )}
@@ -126,7 +126,7 @@ function CollectionView({ id }: { id: string }) {
         <Sheet title={`Remove ${sheet.remove.name}?`} onClose={close}>
           <T tone="muted">It leaves this collection, together with its note here.</T>
           <View style={{ flexDirection: "row", gap: 8 }}>
-            <Button label="Remove" variant="danger" disabled={act.isPending} onPress={() => { const p = sheet.remove; act.mutate(() => api(`/collections/${id}/places/${p.id}`, "DELETE")); }} />
+            <Button label="Remove" variant="danger" disabled={act.isPending} onPress={() => { const p = sheet.remove; act.mutate(async () => { await api(`/collections/${id}/places/${p.id}`, "DELETE"); toast(`Removed ${p.name}`); }); }} />
             <Button label="Keep it" variant="ghost" onPress={close} />
           </View>
           <ErrorNote error={act.error} />

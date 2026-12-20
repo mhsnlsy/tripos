@@ -145,7 +145,7 @@ def main():
     find(desc="Sign out", timeout=40); find(text="e2e@tripos.test"); shot("settings")
 
     tab("Home")
-    scroll_to("Recent finds"); find(text="Nothing here yet"); shot("home")
+    scroll_to("Recent finds"); find(text="How to add places"); shot("home")
     swipe(up=False); swipe(up=False)
     tap(text="Breakfast in Karaköy"); tap(desc="Find places")
     find(text="2 places found", timeout=40); find(text="Namlı Gurme"); shot("analysis")
