@@ -157,7 +157,7 @@ def main():
     tap(text="Karaköy Güllüoğlu"); find(desc="Yol tarifi")
     tap(desc="Not ekle"); type_into("Not", "Pistachio baklava"); hide_keyboard()
     tap(desc="Notu kaydet"); time.sleep(1); shot("place"); swipe(up=True); find(text="Pistachio baklava"); find(text="Notun")
-    find(text="Bulunduğu gönderi")
+    scroll_to("Bulunduğu gönderi")
     assert len([r for r in requests("PATCH", None) if r["path"].startswith("/v1/places/")]) == 1, "place note was not saved"
     swipe(up=False); swipe(up=False); time.sleep(1); tap(desc="Geri"); gone(text="Notun"); find(text="Karaköy Güllüoğlu")
     tap(desc="Koleksiyonu paylaş"); find(text="“Kaydedilenler” paylaş"); tap(desc="Bağlantıyla paylaşım")
