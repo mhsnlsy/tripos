@@ -159,7 +159,7 @@ def main():
     tap(desc="Notu kaydet"); time.sleep(1); shot("place"); swipe(up=True); find(text="Pistachio baklava"); find(text="Notun")
     scroll_to("Bulunduğu gönderi")
     assert len([r for r in requests("PATCH", None) if r["path"].startswith("/v1/places/")]) == 1, "place note was not saved"
-    swipe(up=False); swipe(up=False); time.sleep(1); tap(desc="Geri"); gone(text="Notun"); find(text="Karaköy Güllüoğlu")
+    swipe(up=False); swipe(up=False); swipe(up=False); time.sleep(1); tap(desc="Geri"); gone(text="Notun"); find(text="Karaköy Güllüoğlu")
     tap(desc="Koleksiyonu paylaş"); find(text="“Kaydedilenler” paylaş"); tap(desc="Bağlantıyla paylaşım")
     link = find(text="/s/e2eShareToken", contains=True).get("text"); shot("share-link")
     tap(desc="Kapat"); time.sleep(1)
