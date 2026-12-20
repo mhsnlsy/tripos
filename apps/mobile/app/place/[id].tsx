@@ -8,7 +8,7 @@ import { PlaceMap } from "../../components/place-map";
 import { CollectionPicker } from "../../components/collection-picker";
 import { TripPicker } from "../../components/trip-picker";
 import {
-  Button, Card, CategoryIcon, ErrorNote, IconButton, List, LoadingState, Row, Screen, SectionHead, Sheet, SignedIn, T, TextField, usePalette,
+  Button, Card, CategoryIcon, ErrorNote, ErrorState, toast, IconButton, List, LoadingState, Row, Screen, SectionHead, Sheet, SignedIn, T, TextField, usePalette,
   fill, useGradients,
 } from "../../components/ui";
 import { api, type PlaceDetail, type PlaceSource } from "../../lib/api";
@@ -85,19 +85,23 @@ function PlaceView({ id }: { id: string }) {
   const refresh = () => { for (const k of ["place", "places", "collections", "collection", "home"]) void qc.invalidateQueries({ queryKey: [k] }); };
   const addTo = useMutation({
     mutationFn: (collectionId: string) => api(`/collections/${collectionId}/places`, "POST", { placeId: id }),
-    onSuccess: () => { setSheet(null); refresh(); },
+    onSuccess: (_r, collectionId) => {
+      const name = qc.getQueryData<{ items: { id: string; title: string }[] }>(["collections"])?.items.find((x) => x.id === collectionId)?.title;
+      setSheet(null); refresh(); toast(name ? `Added to ${name}` : "Added to the collection");
+    },
   });
   const forget = useMutation({
     // A place is in your library while it is in one of your collections, so taking it out of all of them removes it.
     mutationFn: async (collectionIds: string[]) => { for (const cid of collectionIds) await api(`/collections/${cid}/places/${id}`, "DELETE"); },
-    onSuccess: () => { setSheet(null); refresh(); if (router.canGoBack()) router.back(); else router.replace("/places"); },
+    onSuccess: () => { setSheet(null); refresh(); toast("Removed from your places"); if (router.canGoBack()) router.back(); else router.replace("/places"); },
   });
   const save = useMutation({
     mutationFn: (note: string) => api(`/places/${id}`, "PATCH", { note }),
-    onSuccess: () => { setEditing(false); void qc.invalidateQueries({ queryKey: ["place", id] }); },
+    onSuccess: (_r, note) => {
+      toast(note.trim() ? "Note saved" : "Note deleted"); setEditing(false); void qc.invalidateQueries({ queryKey: ["place", id] }); },
   });
   if (q.isPending) return <Screen back><LoadingState /></Screen>;
-  if (q.error) return <Screen back><ErrorNote error={q.error} /></Screen>;
+  if (q.error) return <Screen back><ErrorState error={q.error} onRetry={() => void q.refetch()} /></Screen>;
   const p = q.data;
   const where = [p.city, p.country].filter(Boolean).join(", ");
   const edit = () => { save.reset(); setText(p.note ?? ""); setEditing(true); };

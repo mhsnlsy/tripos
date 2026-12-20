@@ -7,7 +7,7 @@ import { radius, space } from "@tripos/design-system";
 import { Composer } from "../../components/composer";
 import { PlaceMap } from "../../components/place-map";
 import {
-  Button, Card, CategoryIcon, DateBox, EmptyState, ErrorNote, IconTile, List, LoadingState, Pill, Row, Screen, SectionHead, T, usePalette, type IconName, type PillTone,
+  Button, Card, CategoryIcon, DateBox, ErrorState, IconTile, List, LoadingState, Pill, Row, Screen, SectionHead, T, usePalette, type IconName, type PillTone,
   fill, useGradients,
 } from "../../components/ui";
 import { api, type Analysis, type Collection, type HomeData, type Trip } from "../../lib/api";
@@ -96,6 +96,36 @@ function FindCard({ a }: { a: HomeData["analyses"][number] }) {
   );
 }
 
+/** For someone who hasn't shared anything yet: the three steps from a post to a saved place. */
+function ShareGuide() {
+  const c = usePalette();
+  const steps: [IconName, string, string][] = [
+    ["share", "Tap Share on a post", "In TikTok, Instagram, YouTube or your browser."],
+    ["send", "Pick TripOS", "Not in the list? Tap More and add it to your favourites."],
+    ["check-circle", "Keep the places you want", "Check what TripOS found, then save them or add them to a trip."],
+  ];
+  return (
+    <Card>
+      <T size="title" weight="semibold">How to add places</T>
+      {steps.map(([icon, title, body], i) => (
+        <View key={title} style={{ flexDirection: "row", gap: 12, alignItems: "flex-start" }}>
+          <View style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: c.accent, alignItems: "center", justifyContent: "center" }}>
+            <T size="label" weight="semibold" style={{ color: "#FFFFFF" }}>{i + 1}</T>
+          </View>
+          <View style={{ flex: 1, gap: 2 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+              <Feather name={icon} size={14} color={c.accent} />
+              <T weight="semibold">{title}</T>
+            </View>
+            <T size="label" tone="muted">{body}</T>
+          </View>
+        </View>
+      ))}
+      <T size="label" tone="muted">Or paste a link in the box above.</T>
+    </Card>
+  );
+}
+
 /** The next trip, large, with how long until it starts: the step from saved places to travel. */
 function NextTrip({ t }: { t: Trip }) {
   const g = useGradients();
@@ -134,11 +164,9 @@ function Dashboard() {
       <Composer examples={home.data?.analyses.length === 0} />
       <View style={{ gap: 10 }}>
         <SectionHead title="Recent finds" />
-        <ErrorNote error={home.error} />
+        {!!home.error && <ErrorState error={home.error} onRetry={() => void home.refetch()} />}
         {home.isPending && <LoadingState />}
-        {home.data && !analyses.length && (
-          <EmptyState icon="check" title="Nothing here yet" body="Paste a link above, pick an example, or tap Share in another app and choose TripOS. Whatever you send shows up here." />
-        )}
+        {home.data && !analyses.length && <ShareGuide />}
         {!!analyses.length && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -space.lg }}
             contentContainerStyle={{ paddingHorizontal: space.lg, gap: 10 }} decelerationRate="fast" snapToInterval={FIND_W + 10}>

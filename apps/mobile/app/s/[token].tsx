@@ -1,7 +1,7 @@
 import { Linking, View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
-import { Button, Card, CategoryIcon, EmptyState, ErrorNote, LoadingState, Screen, T } from "../../components/ui";
+import { Button, Card, CategoryIcon, EmptyState, ErrorState, LoadingState, Screen, T } from "../../components/ui";
 import { getShared, type SharedPlace } from "../../lib/api";
 import { categoryLabel, mapsPlaceUrl, plural } from "../../lib/format";
 
@@ -19,7 +19,7 @@ export default function SharedLink() {
     );
   }
   if (q.isPending) return <Screen back="Home"><LoadingState /></Screen>;
-  if (q.error) return <Screen back="Home"><ErrorNote error={q.error} /></Screen>;
+  if (q.error) return <Screen back="Home"><ErrorState error={q.error} onRetry={() => void q.refetch()} /></Screen>;
   const s = q.data;
   const count = s.kind === "trip" ? s.days.reduce((n, d) => n + d.places.length, 0) : s.places.length;
   const meta = [s.kind === "trip" ? s.destination : null, plural(count, "place")].filter(Boolean).join(" · ");

@@ -10,7 +10,7 @@ import { ShareButton, ShareSheet } from "../../components/share-sheet";
 import { TripForm, type TripInput } from "../../components/trip-form";
 import { IdeasPicker, TravelTipsCard } from "../../components/trip-ideas";
 import {
-  Button, Card, CategoryIcon, Chip, EmptyState, ErrorNote, Field, IconButton, LoadingState, Option, Screen, Segmented, Sheet, SignedIn, T, TextField, usePalette,
+  Button, Card, CategoryIcon, Chip, EmptyState, ErrorNote, ErrorState, Field, IconButton, LoadingState, Option, Screen, Segmented, Sheet, SignedIn, T, TextField, usePalette,
   fill, useGradients,
 } from "../../components/ui";
 import { api, type Place, type PlaceMatch, type TripDetail, type TripIdea } from "../../lib/api";
@@ -58,7 +58,7 @@ function TripView({ id }: { id: string }) {
     },
   });
   if (q.isPending) return <Screen back="Trips"><LoadingState /></Screen>;
-  if (q.error) return <Screen back="Trips"><ErrorNote error={q.error} /></Screen>;
+  if (q.error) return <Screen back="Trips"><ErrorState error={q.error} onRetry={() => void q.refetch()} /></Screen>;
   const t = q.data;
   const day = t.days[Math.min(dayIndex, t.days.length - 1)];
   const open = (s: SheetState) => { act.reset(); setFilter(""); setSheet(s); };

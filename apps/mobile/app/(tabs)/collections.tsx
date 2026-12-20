@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { router, useLocalSearchParams } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Button, EmptyState, ErrorNote, Field, IconTile, List, LoadingState, Row, Screen, Sheet, SignedIn, T, TextField } from "../../components/ui";
+import { Button, EmptyState, ErrorNote, ErrorState, Field, IconTile, List, LoadingState, Row, Screen, Sheet, SignedIn, T, TextField } from "../../components/ui";
 import { api, type Collection } from "../../lib/api";
 import { plural } from "../../lib/format";
 
@@ -22,7 +22,7 @@ function Collections() {
   return (
     <Screen title="Collections" meta={items.length ? `${plural(items.length, "collection")} · ${plural(total, "place")}` : undefined}
       actions={<Button label="New" icon="plus" size="sm" onPress={() => setOpen(true)} />} onRefresh={() => void q.refetch()} refreshing={q.isRefetching}>
-      <ErrorNote error={q.error} />
+      {!!q.error && <ErrorState error={q.error} onRetry={() => void q.refetch()} />}
       {q.isPending && <LoadingState />}
       {q.data && !items.length && (
         <EmptyState icon="bookmark" title="Group places the way you think about them" body="Rome. Istanbul cafés. Birthday dinner ideas. Every place you save lands in a collection.">

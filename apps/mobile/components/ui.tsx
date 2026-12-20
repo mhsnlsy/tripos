@@ -1,6 +1,6 @@
 import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
 import {
-  ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, Text, TextInput, View,
+  ActivityIndicator, Animated, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, Text, TextInput, View,
   useColorScheme, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -101,9 +101,9 @@ export function IconButton({ icon, label, onPress, disabled, bordered, tint }: {
   const c = usePalette();
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={6} disabled={disabled} onPress={onPress}
-      style={({ pressed }) => ({ width: 36, height: 36, borderRadius: radius.md, alignItems: "center", justifyContent: "center",
+      style={({ pressed }) => ({ width: 40, height: 40, borderRadius: radius.md, alignItems: "center", justifyContent: "center",
         borderWidth: bordered ? 1 : 0, borderColor: c.border, backgroundColor: pressed ? c.surfaceMuted : bordered ? c.surface : "transparent", opacity: disabled ? 0.35 : 1 })}>
-      <Feather name={icon} size={17} color={tint ?? c.textMuted} />
+      <Feather name={icon} size={18} color={tint ?? c.textMuted} />
     </Pressable>
   );
 }
@@ -207,8 +207,8 @@ export function Chip({ label, selected, onPress }: { label: string; selected?: b
   const c = usePalette();
   const g = useGradients();
   return (
-    <Pressable accessibilityRole="button" accessibilityState={{ selected }} onPress={onPress}
-      style={{ borderRadius: radius.full, borderWidth: 1, borderColor: selected ? "transparent" : c.border, backgroundColor: selected ? c.accent : c.surface, paddingHorizontal: 12, paddingVertical: 7,
+    <Pressable accessibilityRole="button" accessibilityState={{ selected }} onPress={onPress} hitSlop={{ top: 6, bottom: 6, left: 2, right: 2 }}
+      style={{ minHeight: 34, justifyContent: "center", borderRadius: radius.full, borderWidth: 1, borderColor: selected ? "transparent" : c.border, backgroundColor: selected ? c.accent : c.surface, paddingHorizontal: 12, paddingVertical: 7,
         ...fill(selected ? g.accent : g.surface) }}>
       <Text style={{ color: selected ? "#FFFFFF" : c.text, fontFamily: font.medium, fontSize: 13 }}>{label}</Text>
     </Pressable>
@@ -217,6 +217,53 @@ export function Chip({ label, selected, onPress }: { label: string; selected?: b
 
 export const ErrorNote = ({ error }: { error: unknown }) =>
   error ? <T tone="negative" size="label">{error instanceof Error ? error.message : "Something went wrong."}</T> : null;
+
+/** A screen that could not load: what happened in plain words, and a way to try again. */
+export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
+  const offline = error instanceof Error && /connection/i.test(error.message);
+  return (
+    <EmptyState icon={offline ? "wifi-off" : "alert-circle"} title={offline ? "You seem to be offline" : "This didn’t load"}
+      body={error instanceof Error ? error.message : "Something went wrong. Please try again."}>
+      {onRetry && <Button label="Try again" icon="refresh-cw" onPress={onRetry} />}
+    </EmptyState>
+  );
+}
+
+type ToastListener = (message: string | null) => void;
+const toastListeners = new Set<ToastListener>();
+/** Shows a short confirmation at the bottom of the screen, like "Added to Rome". */
+export function toast(message: string) { for (const l of toastListeners) l(message); }
+
+/** Mounted once at the root. Shows the latest toast for a few seconds, above the tab bar. */
+export function ToastHost() {
+  const c = usePalette();
+  const inset = useSafeAreaInsets();
+  const [message, setMessage] = useState<string | null>(null);
+  const [opacity] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const show: ToastListener = (m) => {
+      setMessage(m);
+      clearTimeout(timer);
+      Animated.timing(opacity, { toValue: 1, duration: 160, useNativeDriver: true }).start();
+      timer = setTimeout(() => Animated.timing(opacity, { toValue: 0, duration: 220, useNativeDriver: true }).start(() => setMessage(null)), 2600);
+    };
+    toastListeners.add(show);
+    return () => { toastListeners.delete(show); clearTimeout(timer); };
+  }, [opacity]);
+  if (!message) return null;
+  return (
+    <Animated.View pointerEvents="none" accessibilityLiveRegion="polite" accessibilityRole="alert"
+      style={{ position: "absolute", left: space.lg, right: space.lg, bottom: inset.bottom + 72, alignItems: "center", opacity,
+        transform: [{ translateY: opacity.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) }] }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16, paddingVertical: 12, borderRadius: radius.full,
+        backgroundColor: c.ink, boxShadow: "0px 6px 18px rgba(0, 0, 0, 0.22)" }}>
+        <Feather name="check-circle" size={16} color={c.onInk} />
+        <Text style={{ color: c.onInk, fontFamily: font.medium, fontSize: 14 }}>{message}</Text>
+      </View>
+    </Animated.View>
+  );
+}
 
 export function Notice({ children, icon = "info" }: { children: ReactNode; icon?: IconName }) {
   const c = usePalette();
@@ -251,7 +298,11 @@ export function SectionHead({ title, action, onAction }: { title: string; action
   return (
     <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
       <T size="title" weight="semibold">{title}</T>
-      {action && onAction && <T size="label" weight="medium" tone="accent" onPress={onAction}>{action}</T>}
+      {action && onAction && (
+        <Pressable accessibilityRole="button" accessibilityLabel={action} onPress={onAction} hitSlop={12} style={{ paddingVertical: 4, paddingLeft: 8 }}>
+          <T size="label" weight="medium" tone="accent">{action}</T>
+        </Pressable>
+      )}
     </View>
   );
 }

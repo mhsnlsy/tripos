@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type Trip, type TripDetail } from "../lib/api";
 import { dateRange, plural } from "../lib/format";
 import { MAX_DAYS, arrangeDays, dateDays } from "../lib/trip-plan";
-import { Button, Chip, ErrorNote, IconTile, LoadingState, Option, Sheet, T, TextField } from "./ui";
+import { Button, Chip, ErrorNote, IconTile, LoadingState, Option, Sheet, T, TextField, toast } from "./ui";
 
 /** Adds saved places to a trip: pick a trip (or start one), then a day, then it opens the trip. */
 export function TripPicker({ placeIds, suggestion, onClose }: { placeIds: string[]; suggestion?: string | null; onClose: () => void }) {
@@ -31,6 +31,7 @@ export function TripPicker({ placeIds, suggestion, onClose }: { placeIds: string
     },
     onSuccess: (tripId) => {
       for (const k of ["trip", "trips", "places"]) void qc.invalidateQueries({ queryKey: [k] });
+      toast(`Added ${what} to the trip`);
       onClose();
       router.push(`/trip/${tripId}`);
     },
