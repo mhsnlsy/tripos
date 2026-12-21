@@ -153,7 +153,7 @@ def main():
     gone(desc="Hepsini kaydet"); time.sleep(1); shot("saved")
     assert len(requests("POST", "/v1/shares")) == 1, "composer did not create a share"
 
-    tap(desc="Geri"); tab("Yerler"); tap(text="Koleksiyonlar"); time.sleep(1); shot("collections"); tap(text="Kaydedilenler"); find(text="Karaköy Güllüoğlu"); shot("collection")
+    tap(desc="Geri"); tab("Yerler"); tap(text="Koleksiyon"); time.sleep(1); shot("collections"); tap(text="Kaydedilenler"); find(text="Karaköy Güllüoğlu"); shot("collection")
     tap(text="Karaköy Güllüoğlu"); find(desc="Yol tarifi")
     tap(desc="Not ekle"); type_into("Not", "Pistachio baklava"); hide_keyboard()
     tap(desc="Notu kaydet"); time.sleep(1); shot("place"); swipe(up=True); find(text="Pistachio baklava"); find(text="Notun")
