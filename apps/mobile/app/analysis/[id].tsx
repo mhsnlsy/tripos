@@ -191,10 +191,7 @@ function AnalysisView({ id }: { id: string }) {
                 </Card>
               )}
               {ready.length > 1 && (
-                <Card style={{ flexDirection: "row", alignItems: "center" }}>
-                  <T style={{ flex: 1 }}><T weight="semibold">{ready.length}</T> yer kaydedilmeye hazır</T>
-                  <Button label="Hepsini kaydet" icon="check-square" size="sm" onPress={() => setBulk(true)} />
-                </Card>
+                <Button label="Hepsini kaydet" icon="check-square" size="lg" block onPress={() => setBulk(true)} />
               )}
               {data.candidates.map((c) => (
                 <CandidateCard key={c.id} c={c} match={matchOf(c)} setMatch={(m) => setChosen((s) => ({ ...s, [c.id]: m }))}

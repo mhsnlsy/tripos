@@ -68,7 +68,7 @@ function CollectionView({ id }: { id: string }) {
                 style={({ pressed }) => ({ flex: 1, flexDirection: "row", alignItems: "center", gap: 12, opacity: pressed ? 0.7 : 1 })}>
                 <CategoryIcon category={p.category} large />
                 <View style={{ flex: 1, minWidth: 0 }}>
-                  <T weight="semibold" lines={1}>{p.name}</T>
+                  <T weight="semibold" lines={2}>{p.name}</T>
                   <T size="label" tone="muted" lines={1}>{categoryLabel[p.category] ?? "Yer"}{p.city ? ` · ${p.city}` : ""}</T>
                 </View>
               </Pressable>
