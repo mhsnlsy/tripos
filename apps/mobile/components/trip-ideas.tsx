@@ -82,7 +82,7 @@ export function TravelTipsCard({ tripId, stamp }: { tripId: string; stamp: strin
           <T weight="semibold">{l.from} → {l.to}</T>
           {l.options.map((o, i) => (
             <T key={i} size="label" tone={i ? "muted" : undefined}>
-              {cap(o.mode)}{o.duration ? `, ${o.duration}` : ""}{o.cost ? `, ${o.cost}` : ""}{o.note ? `. ${o.note}` : ""}
+              {modeName(o.mode)}{o.duration ? `, ${o.duration}` : ""}{o.cost ? `, ${o.cost}` : ""}{o.note ? `. ${o.note}` : ""}
             </T>
           ))}
         </View>
@@ -98,3 +98,8 @@ export function TravelTipsCard({ tripId, stamp }: { tripId: string; stamp: strin
   );
 }
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const modeNames: Record<string, string> = {
+  walk: "Yürüyerek", metro: "Metro", train: "Tren", "high-speed train": "Hızlı tren", bus: "Otobüs", tram: "Tramvay",
+  ferry: "Vapur", flight: "Uçak", taxi: "Taksi", car: "Araba",
+};
+const modeName = (m: string) => modeNames[m] ?? cap(m);

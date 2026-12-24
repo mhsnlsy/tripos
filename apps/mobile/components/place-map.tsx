@@ -62,7 +62,11 @@ try{
     map.on("click","points",(e)=>{const id=e.features&&e.features[0]&&e.features[0].properties.id;if(id){card(id);post({type:"select",id})}});
     ready=true; show(data); post({type:"ready"});
   });
-  map.on("error",(e)=>post({type:"error",message:String(e&&e.error&&e.error.message||e)}));
+  // If the dark map style can't be loaded, show the light one rather than an empty map.
+  let fellBack=false;
+  const fallback=()=>{if(${dark}&&!ready&&!fellBack){fellBack=true;map.setStyle("${STYLES.light}")}};
+  map.on("error",(e)=>{post({type:"error",message:String(e&&e.error&&e.error.message||e)});fallback()});
+  setTimeout(fallback,8000);
 }catch(e){const n=document.getElementById("note");n.hidden=false;n.textContent="Harita bu cihazda gösterilemiyor.";post({type:"error",message:String(e)})}
 </script></body></html>`;
 }

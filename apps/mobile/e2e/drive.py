@@ -254,6 +254,12 @@ def main():
         "-d", f"https://tripos.muhsinulusoy.dev/s/{token}", "-n", f"{PKG}/.MainActivity")
     find(text="Seninle paylaşıldı. Bakabilirsin, değiştirebilen sadece sahibi.", timeout=40); find(text="Karaköy Güllüoğlu"); shot("open-share-link")
     assert requests("GET", f"/v1/shared/{token}"), "share link not fetched"
+    # Dark theme: the same main screens, for a look at the colours (screenshots only).
+    adb("shell", "cmd", "uimode", "night", "yes"); time.sleep(3)
+    back_to_tabs(); tab("Ana sayfa"); time.sleep(2); shot("dark-home")
+    tab("Yerler"); time.sleep(10); shot("dark-places")
+    tab("Geziler"); time.sleep(2); shot("dark-trips"); tap(text="Istanbul weekend"); time.sleep(3); shot("dark-trip")
+    adb("shell", "cmd", "uimode", "night", "no")
     print("E2E PASSED", flush=True)
 
 try:
