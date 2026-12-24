@@ -30,8 +30,8 @@ function HowItWorks({ compact }: { compact?: boolean }) {
     ["map", "Geziye çevir", "Kaydettiklerini bir geziye ekle, günlere bölünmüş rota hazır."],
   ];
   return (
-    <View style={{ borderRadius: radius.lg, padding: space.md, gap: 12, backgroundColor: "#F0531C", ...fill(g.hero), boxShadow: "0px 8px 24px rgba(240, 83, 28, 0.25)" }}>
-      <T size="title" weight="semibold" style={{ color: "#FFFFFF" }}>Gördüğün yerleri geziye çevir</T>
+    <View style={{ borderRadius: radius.lg, padding: compact ? 12 : space.md, gap: compact ? 8 : 12, backgroundColor: "#F0531C", ...fill(g.hero), boxShadow: "0px 8px 24px rgba(240, 83, 28, 0.25)" }}>
+      <T size={compact ? "body" : "title"} weight="semibold" style={{ color: "#FFFFFF" }}>Gördüğün yerleri geziye çevir</T>
       {compact ? (
         <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
           {steps.map(([icon, title], i) => (
@@ -74,11 +74,11 @@ function Welcome() {
         <T size="display" weight="semibold">Videoda gördün, gezine ekle.</T>
         <T tone="muted">Bir videoyu ya da gönderiyi TripOS'a paylaş. İçindeki yerleri bulur, haritada doğrular, sen de istediklerini gezine eklersin.</T>
       </View>
-      <HowItWorks />
       <View style={{ gap: 8 }}>
         <Button label="Hesap oluştur" icon="arrow-right" size="lg" block onPress={() => router.push({ pathname: "/profile", params: { mode: "signup" } })} />
         <Button label="Giriş yap" variant="secondary" size="lg" block onPress={() => router.push("/profile")} />
       </View>
+      <HowItWorks />
       <Card style={{ padding: 0, overflow: "hidden" }}>
         <PlaceMap places={SAMPLE} height={200} />
         <View style={{ padding: 12, gap: 4 }}>
@@ -169,7 +169,7 @@ function Dashboard() {
       <HowItWorks compact={!fresh} />
       <View style={{ gap: 10 }}>
         <SectionHead title="1. Bir gönderi paylaş" />
-        <T size="label" tone="muted">Paylaş menüsünden TripOS'u seç ya da bağlantıyı buraya yapıştır.</T>
+        {fresh && <T size="label" tone="muted">Paylaş menüsünden TripOS'u seç ya da bağlantıyı buraya yapıştır.</T>}
         <Composer examples={!!fresh} />
       </View>
       <View style={{ gap: 10 }}>

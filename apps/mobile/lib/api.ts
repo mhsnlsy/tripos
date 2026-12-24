@@ -51,7 +51,13 @@ export function friendlyError(status: number, message?: string | null): string {
   if (status === 413) return "Bu gönderilemeyecek kadar büyük. Daha kısa bir video ya da daha az metin dene.";
   if (status === 429) return "Kısa sürede çok fazla istek oldu. Bir dakika bekleyip yeniden dene.";
   if (status >= 500) return "TripOS tarafında bir sorun çıktı. Biraz sonra yeniden dene.";
-  return message || "Bir şeyler ters gitti. Lütfen yeniden dene.";
+  // The server writes its messages in English; the app shows them in Turkish.
+  const m = (message ?? "").toLowerCase();
+  if (status === 409) return m.includes("collection") ? "Bu yer zaten bu koleksiyonda." : m.includes("planned") ? "Bu yer o günde zaten var." : "Bu zaten yapılmış.";
+  if (m.includes("two characters")) return "En az iki harf yaz.";
+  if (m.includes("sound track")) return "Bu videoda ses yok.";
+  if (status === 400 || status === 422) return "Bu istek geçerli değil. Bilgileri kontrol edip yeniden dene.";
+  return "Bir şeyler ters gitti. Lütfen yeniden dene.";
 }
 
 export async function api<T = void>(path: string, method = "GET", body?: unknown, headers: Record<string, string> = {}): Promise<T> {
