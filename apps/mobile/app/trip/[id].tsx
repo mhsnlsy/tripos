@@ -10,7 +10,7 @@ import { ShareButton, ShareSheet } from "../../components/share-sheet";
 import { TripForm, type TripInput } from "../../components/trip-form";
 import { IdeasPicker, TravelTipsCard } from "../../components/trip-ideas";
 import {
-  Button, Card, CategoryIcon, Chip, EmptyState, ErrorNote, ErrorState, Field, IconButton, LoadingState, Option, Screen, Segmented, Sheet, SignedIn, T, TextField, usePalette,
+  Button, Card, CategoryIcon, Chip, EmptyState, ErrorNote, ErrorState, Field, IconButton, IconTile, LoadingState, Option, Screen, Segmented, Sheet, SignedIn, T, TextField, usePalette,
   fill, useGradients,
 } from "../../components/ui";
 import { api, type Place, type PlaceMatch, type TripDetail, type TripIdea } from "../../lib/api";
@@ -28,7 +28,7 @@ function normaliseTime(v: string): string {
 }
 
 type Item = TripDetail["days"][number]["places"][number];
-type SheetState = "add" | "search" | "ideas" | "days" | "edit" | "delete" | "share" | { note: Item } | { plan: Item } | null;
+type SheetState = "add" | "search" | "ideas" | "days" | "edit" | "delete" | "share" | { note: Item } | { plan: Item } | { menu: Item } | null;
 
 const short = (s: string) => (s.length > 18 ? `${s.slice(0, 17)}…` : s);
 
@@ -131,7 +131,6 @@ function TripView({ id }: { id: string }) {
       {allStops.length > 1 && (
         <View style={{ flexDirection: "row", gap: 8 }}>
           <View style={{ flex: 1 }}><Button label="Günlerimi planla" icon="calendar" variant="secondary" block disabled={act.isPending} onPress={openDays} /></View>
-          {place && <View style={{ flex: 1 }}><Button label="Daha fazla öneri" icon="star" variant="secondary" block onPress={() => { setIdeasCity(null); open("ideas"); }} /></View>}
         </View>
       )}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }} accessibilityRole="tablist">
@@ -203,27 +202,20 @@ function TripView({ id }: { id: string }) {
                 <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: pal.accent, alignItems: "center", justifyContent: "center", marginTop: 12, ...fill(grad.accent) }}>
                   <T size="label" weight="semibold" style={{ color: pal.onAccent }}>{i + 1}</T>
                 </View>
-                <Card focused={focus === p.itemId} style={{ flex: 1 }}>
+                <Card focused={focus === p.itemId} style={{ flex: 1 }} onPress={() => open({ menu: p })} accessibilityLabel={`${p.name} seçenekleri`}>
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                     <CategoryIcon category={p.category} />
                     <View style={{ flex: 1, minWidth: 0 }}>
                       {!!(p.startTime || p.minutes) && (
-                        <T size="label" weight="semibold" style={{ color: pal.accent }} onPress={() => planStop(p)}>
+                        <T size="label" weight="semibold" style={{ color: pal.accent }}>
                           {[p.startTime, p.minutes ? minutesLabel(p.minutes) : null].filter(Boolean).join(" · ")}
                         </T>
                       )}
-                      <T weight="semibold" onPress={() => router.push(`/place/${p.id}`)}>{p.name}</T>
+                      <T weight="semibold">{p.name}</T>
                       <T size="label" tone="muted" lines={2}>{categoryLabel[p.category] ?? "Yer"}{p.address ? ` · ${p.address}` : ""}</T>
                     </View>
                   </View>
                   {!!p.note && <View style={{ backgroundColor: pal.surfaceMuted, borderRadius: 8, padding: 10, ...fill(grad.accentSoft) }}><T size="label">{p.note}</T></View>}
-                  <View style={{ flexDirection: "row", justifyContent: "flex-end" }}>
-                    <IconButton icon="arrow-up" label={`${p.name} yukarı taşı`} disabled={i === 0 || act.isPending} onPress={() => item(p, "up")} />
-                    <IconButton icon="arrow-down" label={`${p.name} aşağı taşı`} disabled={i === stops.length - 1 || act.isPending} onPress={() => item(p, "down")} />
-                    <IconButton icon="clock" label={`${p.name} için saat`} disabled={act.isPending} onPress={() => planStop(p)} />
-                    <IconButton icon="file-text" label={`${p.name} için not`} onPress={() => { setNote(p.note ?? ""); open({ note: p }); }} />
-                    <IconButton icon="x" label={`${p.name} bu günden çıkar`} disabled={act.isPending} onPress={() => item(p, "remove")} />
-                  </View>
                 </Card>
               </View>
               </View>
@@ -233,10 +225,7 @@ function TripView({ id }: { id: string }) {
         </>
       )}
       {allStops.some((p) => p.city) && (
-        <Card>
-          <T size="title" weight="semibold">Ulaşım</T>
-          <TravelTipsCard tripId={id} stamp={[...new Set(allStops.map((p) => p.city).filter(Boolean))].join("|")} />
-        </Card>
+        <TravelTipsCard tripId={id} stamp={[...new Set(allStops.map((p) => p.city).filter(Boolean))].join("|")} />
       )}
       {sheet === "add" && (
         <Sheet title={`${day?.number}. güne ekle`} onClose={close}>
@@ -293,6 +282,21 @@ function TripView({ id }: { id: string }) {
           <ErrorNote error={act.error} />
         </Sheet>
       )}
+      {sheet && typeof sheet === "object" && "menu" in sheet && (() => {
+        const p = sheet.menu; const at = stops.findIndex((x) => x.itemId === p.itemId);
+        return (
+          <Sheet title={p.name} onClose={close}>
+            <View style={{ gap: 8 }}>
+              <Option title="Saat ve süre" detail={[p.startTime, p.minutes ? minutesLabel(p.minutes) : null].filter(Boolean).join(" · ") || null} leading={<IconTile icon="clock" />} onPress={() => planStop(p)} />
+              <Option title={p.note ? "Notu düzenle" : "Not ekle"} detail={p.note} leading={<IconTile icon="file-text" />} onPress={() => { setNote(p.note ?? ""); open({ note: p }); }} />
+              {at > 0 && <Option title="Yukarı taşı" leading={<IconTile icon="arrow-up" />} disabled={act.isPending} onPress={() => { close(); item(p, "up"); }} />}
+              {at >= 0 && at < stops.length - 1 && <Option title="Aşağı taşı" leading={<IconTile icon="arrow-down" />} disabled={act.isPending} onPress={() => { close(); item(p, "down"); }} />}
+              <Option title="Yerin sayfasını aç" leading={<IconTile icon="map-pin" />} onPress={() => { close(); router.push(`/place/${p.id}`); }} />
+              <Option title="Bu günden çıkar" leading={<IconTile icon="x" />} disabled={act.isPending} onPress={() => { close(); item(p, "remove"); }} />
+            </View>
+          </Sheet>
+        );
+      })()}
       {sheet && typeof sheet === "object" && "plan" in sheet && (
         <Sheet title={sheet.plan.name} onClose={close}>
           <Field label="Başlangıç saati">

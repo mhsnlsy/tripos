@@ -166,7 +166,7 @@ function Dashboard() {
   const refresh = () => { void qc.invalidateQueries(); };
   return (
     <Screen title="TripOS" onRefresh={refresh} refreshing={home.isRefetching}>
-      <HowItWorks compact={!fresh} />
+      {fresh && <HowItWorks />}
       <View style={{ gap: 10 }}>
         <SectionHead title="1. Bir gönderi paylaş" />
         {fresh && <T size="label" tone="muted">Paylaş menüsünden TripOS'u seç ya da bağlantıyı buraya yapıştır.</T>}
