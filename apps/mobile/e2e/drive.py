@@ -177,7 +177,7 @@ def main():
     time.sleep(1); shot("trip")
     scroll_to("toplu taşıma", contains=True); swipe(up=False); swipe(up=False)
     tap(desc="Durak ekle"); tap(text="Namlı Gurme"); find(text="3 durak", contains=True)
-    scroll_to(desc="Namlı Gurme için saat"); tap(desc="Namlı Gurme için saat"); type_into("Başlangıç saati", "0930"); hide_keyboard()
+    scroll_to(desc="Namlı Gurme seçenekleri"); tap(desc="Namlı Gurme seçenekleri"); shot("trip-stop-menu"); tap(text="Saat ve süre"); type_into("Başlangıç saati", "0930"); hide_keyboard()
     tap(text="1 sa"); tap(desc="Kaydet", last=True); find(text="09:30 · 1 sa"); shot("trip-time")
     assert any(r["body"] == {"startTime": "09:30", "minutes": 60, "dayId": None} for r in requests("PATCH", None)), "stop time not saved"
     swipe(up=False); swipe(up=False); tap(desc="Günlerimi planla"); find(text="Günlerimi planla", last=True); tap(text="2"); tap(desc="2 gün planla")

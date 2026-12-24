@@ -45,8 +45,8 @@ function Account({ email }: { email: string | undefined }) {
       </Section>
       <Section title="Başka uygulamalardan paylaşma">
         <Card>
-          <T>TikTok, Instagram, YouTube, Chrome ya da herhangi bir uygulamada Paylaş’a dokun ve TripOS’u seç. Bağlantı doğrudan yer aramaya gider.</T>
-          <T size="label" tone="muted">Listede TripOS yoksa Paylaş menüsünün sonundaki “Diğer” ya da “Düzenle”ye dokunup aç.</T>
+          <T>Herhangi bir uygulamada Paylaş’a dokun, TripOS’u seç.</T>
+          <T size="label" tone="muted">Listede yoksa “Diğer”e bak.</T>
         </Card>
       </Section>
       <Section title="Gizlilik">

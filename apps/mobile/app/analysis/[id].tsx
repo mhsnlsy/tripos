@@ -11,10 +11,7 @@ import {
   Button, Card, CategoryIcon, ErrorNote, ErrorState, LoadingState, Notice, Option, Pill, Screen, Segmented, Sheet, SignedIn, T, TextField, toast, usePalette,
 } from "../../components/ui";
 import { api, type Analysis, type Candidate, type PlaceMatch } from "../../lib/api";
-import { categoryLabel, hostOf, mapsPlaceUrl, platformName, plural } from "../../lib/format";
-
-/** Where in a shared video a place was found. Captions and links need no label. */
-const evidenceLabel: Record<string, string> = { transcript: "Videoda söyleniyor", on_screen_text: "Videoda ekranda yazıyor" };
+import { categoryLabel, hostOf, platformName, plural } from "../../lib/format";
 
 const confidence = { high: "Kesin", medium: "Büyük ihtimalle", low: "Emin değil" } as const;
 const why: Record<string, string> = {
@@ -53,12 +50,6 @@ function CandidateCard({ c, match, setMatch, focused, onFocus, refresh }: {
         </View>
         {saved ? <Pill label="Kaydedildi" tone="positive" /> : !rejected && <Pill label={confidence[c.confidenceLevel]} tone={c.confidenceLevel} />}
       </View>
-      {!rejected && c.evidence.slice(0, 2).map((e, i) => (
-        <View key={i} style={{ borderLeftWidth: 2, borderColor: pal.border, paddingLeft: 10 }}>
-          {!!evidenceLabel[e.type] && <T size="label" tone="faint">{evidenceLabel[e.type]}</T>}
-          <T size="label" tone="muted">{e.description}</T>
-        </View>
-      ))}
       {shown ? (
         <View style={{ flexDirection: "row", gap: 6, alignItems: "flex-start" }}>
           <Feather name="map-pin" size={13} color={pal.textMuted} style={{ marginTop: 3 }} />
@@ -75,7 +66,6 @@ function CandidateCard({ c, match, setMatch, focused, onFocus, refresh }: {
                 ? <Button label="Kaydet" icon="check" size="sm" disabled={decide.isPending} onPress={() => setSheet("save")} />
                 : <Button label="Haritada bul" icon="search" size="sm" onPress={() => setSheet("search")} />}
               {match && <Button variant="secondary" size="sm" label={c.matches.length > 1 ? `Bu değil mi? (${c.matches.length})` : "Düzelt"} onPress={() => setSheet(c.matches.length > 1 ? "matches" : "search")} />}
-              <Button label="Yer değil" icon="x" variant="ghost" size="sm" disabled={decide.isPending} onPress={() => decide.mutate({ decision: "reject" })} />
             </>
           )}
         </View>
@@ -83,7 +73,6 @@ function CandidateCard({ c, match, setMatch, focused, onFocus, refresh }: {
       {saved && shown && (
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
           {c.place && <Button label="Geziye ekle" icon="map" size="sm" variant="secondary" onPress={() => setSheet("trip")} />}
-          <Button label="Google Haritalar" icon="external-link" variant="ghost" size="sm" onPress={() => { void Linking.openURL(mapsPlaceUrl({ ...shown })); }} />
         </View>
       )}
       {sheet === "trip" && c.place && <TripPicker placeIds={[c.place.id]} suggestion={c.place.city ?? c.city} onClose={close} />}
@@ -94,11 +83,13 @@ function CandidateCard({ c, match, setMatch, focused, onFocus, refresh }: {
             <Option key={m.providerPlaceId} title={m.name} detail={m.address} leading={<CategoryIcon category={m.category} />} onPress={() => { setMatch(m); close(); }} />
           ))}
           <Button label="Başka bir şey ara" icon="search" variant="secondary" onPress={() => setSheet("search")} />
+          <Button label="Bu bir yer değil" icon="x" variant="ghost" disabled={decide.isPending} onPress={() => { close(); decide.mutate({ decision: "reject" }); }} />
         </Sheet>
       )}
       {sheet === "search" && (
         <Sheet title="Yeri bul" onClose={close}>
           <PlaceSearch initial={[c.name, c.city].filter(Boolean).join(", ")} onPick={(m) => { setMatch(m); close(); }} />
+          <Button label="Bu bir yer değil" icon="x" variant="ghost" disabled={decide.isPending} onPress={() => { close(); decide.mutate({ decision: "reject" }); }} />
         </Sheet>
       )}
       {sheet === "save" && match && (

@@ -1,7 +1,6 @@
 import { useState } from "react";
-import { Linking, Pressable, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
-import { Feather } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { PlaceMap } from "../../components/place-map";
 import { PlaceSearch } from "../../components/place-search";
@@ -12,7 +11,7 @@ import {
   fill, useGradients,
 } from "../../components/ui";
 import { api, type CollectionDetail, type Place, type PlaceMatch } from "../../lib/api";
-import { collectionName, categoryLabel, mapsPlaceUrl, plural } from "../../lib/format";
+import { collectionName, categoryLabel, plural } from "../../lib/format";
 
 type SheetState = "add" | "edit" | "delete" | "share" | "trip" | { note: Place } | { remove: Place } | null;
 
@@ -64,28 +63,19 @@ function CollectionView({ id }: { id: string }) {
       ) : (
         c.places.map((p) => (
           <Card key={p.id} focused={focus === p.id}>
-            <Pressable accessible={false} onPress={() => router.push(`/place/${p.id}`)}
-              style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, opacity: pressed ? 0.7 : 1 })}>
-              <CategoryIcon category={p.category} large />
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <T weight="semibold" lines={1}>{p.name}</T>
-                <T size="label" tone="muted" lines={1}>{categoryLabel[p.category] ?? "Yer"}{p.city ? ` · ${p.city}` : ""}</T>
-              </View>
-              <Feather name="chevron-right" size={18} color={pal.textMuted} />
-            </Pressable>
-            {!!p.address && (
-              <View style={{ flexDirection: "row", gap: 6 }}>
-                <Feather name="map-pin" size={13} color={pal.textMuted} style={{ marginTop: 3 }} />
-                <T size="label" tone="muted" style={{ flex: 1 }}>{p.address}</T>
-              </View>
-            )}
-            {!!p.note && <View style={{ backgroundColor: pal.surfaceMuted, borderRadius: 8, padding: 10, ...fill(grad.accentSoft) }}><T size="label">{p.note}</T></View>}
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginTop: 2 }}>
-              <Button label="Google Haritalar" icon="external-link" variant="ghost" size="sm" onPress={() => { void Linking.openURL(mapsPlaceUrl(p)); }} />
-              <View style={{ flex: 1 }} />
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+              <Pressable accessibilityRole="button" accessibilityLabel={`${p.name} sayfasını aç`} onPress={() => router.push(`/place/${p.id}`)}
+                style={({ pressed }) => ({ flex: 1, flexDirection: "row", alignItems: "center", gap: 12, opacity: pressed ? 0.7 : 1 })}>
+                <CategoryIcon category={p.category} large />
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <T weight="semibold" lines={1}>{p.name}</T>
+                  <T size="label" tone="muted" lines={1}>{categoryLabel[p.category] ?? "Yer"}{p.city ? ` · ${p.city}` : ""}</T>
+                </View>
+              </Pressable>
               <IconButton icon="file-text" label={p.note ? "Notu düzenle" : "Not ekle"} onPress={() => { setText(p.note ?? ""); open({ note: p }); }} />
               <IconButton icon="x" label="Koleksiyondan çıkar" onPress={() => open({ remove: p })} />
             </View>
+            {!!p.note && <View style={{ backgroundColor: pal.surfaceMuted, borderRadius: 8, padding: 10, ...fill(grad.accentSoft) }}><T size="label">{p.note}</T></View>}
           </Card>
         ))
       )}
