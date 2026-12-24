@@ -257,7 +257,7 @@ def main():
     # Dark theme: the same main screens, for a look at the colours (screenshots only).
     adb("shell", "cmd", "uimode", "night", "yes"); time.sleep(3)
     back_to_tabs(); tab("Ana sayfa"); time.sleep(2); shot("dark-home")
-    tab("Yerler"); time.sleep(4); shot("dark-places")
+    tab("Yerler"); time.sleep(10); shot("dark-places")
     tab("Geziler"); time.sleep(2); shot("dark-trips"); tap(text="Istanbul weekend"); time.sleep(3); shot("dark-trip")
     adb("shell", "cmd", "uimode", "night", "no")
     print("E2E PASSED", flush=True)
