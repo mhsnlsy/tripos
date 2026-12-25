@@ -29,7 +29,7 @@ function html(dark: boolean, popups: boolean) {
 ${dark ? ".maplibregl-canvas{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.9)}" : ""}
 .maplibregl-ctrl-attrib{background:${c.surface}cc!important;color:${c.textMuted};font:10px system-ui}
 .maplibregl-ctrl-attrib a{color:${c.textMuted}}.maplibregl-ctrl-attrib-button{filter:${dark ? "invert(1)" : "none"}}</style></head>
-<body><div id="m"></div><div id="note" hidden></div>
+<body><div id="m"></div><div id="note" hidden></div><div id="dbg" style="position:absolute;left:0;top:0;width:1px;height:1px;overflow:hidden;opacity:0.01;pointer-events:none">mapdbg</div>
 <script src="${MAPLIBRE}/maplibre-gl.js"></script>
 <script>
 const post=(m)=>window.ReactNativeWebView.postMessage(JSON.stringify(m));
@@ -76,6 +76,14 @@ try{
     ready=true; show(data); post({type:"ready"});
   });
   map.on("error",(e)=>post({type:"error",message:String(e&&e.error&&e.error.message||e)}));
+  // A tiny, invisible line that the emulator test reads to see whether touches reach the map and move it.
+  const k={ts:0,tm:0,pc:0,dr:0,mv:0};
+  const say=()=>{const c=document.querySelector(".maplibregl-canvas-container");document.getElementById("dbg").textContent="mapdbg "+JSON.stringify(k)+" ta="+(c?getComputedStyle(c).touchAction:"-")+" dp="+map.dragPan.isEnabled()};
+  document.addEventListener("touchstart",()=>{k.ts++;say()},{passive:true,capture:true});
+  document.addEventListener("touchmove",()=>{k.tm++;say()},{passive:true,capture:true});
+  document.addEventListener("pointercancel",()=>{k.pc++;say()},{passive:true,capture:true});
+  map.on("dragstart",()=>{k.dr++;say()});
+  map.on("moveend",(e)=>{if(e.originalEvent){k.mv++;say()}});
 }catch(e){const n=document.getElementById("note");n.hidden=false;n.textContent="Harita bu cihazda gösterilemiyor.";post({type:"error",message:String(e)})}
 </script></body></html>`;
 }

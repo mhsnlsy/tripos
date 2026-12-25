@@ -115,13 +115,16 @@ def map_pans(label):
     box = (x1 + 20, top, x2 - 20, bottom)
     before = region_sig(*box)
     cx, cy = (x1 + x2) // 2, (top + bottom) // 2
-    adb("shell", "input", "swipe", str(cx + 150), str(cy + 120), str(cx - 150), str(cy - 120), "600"); time.sleep(2)
+    dx = (x2 - x1) // 4
+    adb("shell", "input", "swipe", str(cx + dx), str(cy), str(cx - dx), str(cy - (bottom - top) // 4), "600"); time.sleep(2)
     moved = region_sig(*box) != before
     after = find(desc="yerli harita", contains=True, last=True).get("bounds")
     if after != m.get("bounds"):
         print(f"MAP PAN {label}: the page scrolled instead of the map ({m.get('bounds')} -> {after})", flush=True)
         return False
     print(f"MAP PAN {label}: {'moved' if moved else 'did not move'}", flush=True)
+    dbg = next(nodes(dump(), text="mapdbg", contains=True), None)
+    print("MAP DEBUG", label, dbg.get("text") if dbg is not None else "not found", flush=True)
     return moved
 
 def shot(name):
