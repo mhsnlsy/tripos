@@ -120,6 +120,9 @@ def map_pans(label):
         print(f"MAP PAN {label}: the page scrolled instead of the map", flush=True)
         return False
     print(f"MAP PAN {label}: {'moved' if moved else 'did not move'}", flush=True)
+    log = [l for l in adb("logcat", "-d", "-s", "ReactNativeJS:*", check=False).splitlines() if "map " in l]
+    print("MAP LOG", label, " | ".join(l.split("ReactNativeJS:")[-1].strip() for l in log[-8:]), flush=True)
+    adb("logcat", "-c", check=False)
     return moved
 
 def shot(name):

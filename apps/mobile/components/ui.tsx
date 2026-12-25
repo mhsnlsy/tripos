@@ -1,4 +1,4 @@
-import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
+import { createContext, useEffect, useState, type ComponentProps, type ReactNode } from "react";
 import {
   ActivityIndicator, Animated, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, Text, TextInput, View,
   useColorScheme, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle,
@@ -32,6 +32,9 @@ export function T({ children, size = "body", weight = "regular", tone = "default
 }
 
 /** A full screen: safe area, optional back button, title and actions, pull to refresh. */
+/** A map tells the page around it to stop scrolling while a finger is on the map. */
+export const MapTouch = createContext<(on: boolean) => void>(() => {});
+
 export function Screen({ title, meta, back, actions, children, onRefresh, refreshing, scroll = true, pad = true }: {
   title?: string; meta?: string; back?: boolean | string; actions?: ReactNode; children: ReactNode;
   onRefresh?: () => void; refreshing?: boolean; scroll?: boolean; pad?: boolean;
@@ -59,15 +62,18 @@ export function Screen({ title, meta, back, actions, children, onRefresh, refres
     </View>
   );
   const top = inset.top + (back || actions ? space.sm : space.lg);
+  const [held, setHeld] = useState(false);
   if (!scroll)
     return <View style={[{ flex: 1, backgroundColor: c.background, paddingTop: top, gap: space.md }, fill(g.screen)]}>{head}<View style={{ flex: 1 }}>{children}</View></View>;
   return (
-    <ScrollView style={[{ backgroundColor: c.background }, fill(g.screen)]} keyboardShouldPersistTaps="handled"
+    <MapTouch.Provider value={setHeld}>
+    <ScrollView style={[{ backgroundColor: c.background }, fill(g.screen)]} keyboardShouldPersistTaps="handled" scrollEnabled={!held}
       refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={c.accent} colors={[c.accent]} /> : undefined}
       contentContainerStyle={{ padding: pad ? space.lg : 0, paddingTop: top, paddingBottom: space.xxl * 2, gap: space.lg }}>
       {head}
       {children}
     </ScrollView>
+    </MapTouch.Provider>
   );
 }
 
