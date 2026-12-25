@@ -123,8 +123,6 @@ def map_pans(label):
         print(f"MAP PAN {label}: the page scrolled instead of the map ({m.get('bounds')} -> {after})", flush=True)
         return False
     print(f"MAP PAN {label}: {'moved' if moved else 'did not move'}", flush=True)
-    dbg = next(nodes(dump(), text="mapdbg", contains=True), None)
-    print("MAP DEBUG", label, dbg.get("text") if dbg is not None else "not found", flush=True)
     return moved
 
 def shot(name):

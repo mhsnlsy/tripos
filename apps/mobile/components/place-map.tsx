@@ -25,11 +25,11 @@ function html(dark: boolean, popups: boolean) {
 .maplibregl-popup-tip{border-top-color:${c.surface}!important;border-bottom-color:${c.surface}!important}
 .p strong{display:block;font-weight:600}.p span{display:block;color:${c.textMuted};margin-top:2px}
 .p a{display:block;margin-top:6px;color:${c.accent};text-decoration:none;font-weight:500}
-#note{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:${c.textMuted};font:14px system-ui}
+#note{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:${c.textMuted};font:14px system-ui;pointer-events:none}#note[hidden]{display:none}
 ${dark ? ".maplibregl-canvas{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.9)}" : ""}
 .maplibregl-ctrl-attrib{background:${c.surface}cc!important;color:${c.textMuted};font:10px system-ui}
 .maplibregl-ctrl-attrib a{color:${c.textMuted}}.maplibregl-ctrl-attrib-button{filter:${dark ? "invert(1)" : "none"}}</style></head>
-<body><div id="m"></div><div id="note" hidden></div><div id="dbg" style="position:absolute;left:0;top:0;width:1px;height:1px;overflow:hidden;opacity:0.01;pointer-events:none">mapdbg</div>
+<body><div id="m"></div><div id="note" hidden></div>
 <script src="${MAPLIBRE}/maplibre-gl.js"></script>
 <script>
 const post=(m)=>window.ReactNativeWebView.postMessage(JSON.stringify(m));
@@ -76,17 +76,6 @@ try{
     ready=true; show(data); post({type:"ready"});
   });
   map.on("error",(e)=>post({type:"error",message:String(e&&e.error&&e.error.message||e)}));
-  // A tiny, invisible line that the emulator test reads to see whether touches reach the map and move it.
-  const k={ts:0,tm:0,pc:0,dr:0,mv:0,mts:0,mtm:0,tgt:"",can:"",pcAt:-1,ms:0};
-  const say=()=>{const c=document.querySelector(".maplibregl-canvas-container");document.getElementById("dbg").textContent="mapdbg "+JSON.stringify(k)+" ta="+(c?getComputedStyle(c).touchAction:"-")+" dp="+map.dragPan.isEnabled()};
-  document.addEventListener("touchstart",(e)=>{k.ts++;const t=e.target;k.tgt=(t.tagName||"")+"."+String(t.className||"").slice(0,40)+" ta="+getComputedStyle(t).touchAction;say()},{passive:true,capture:true});
-  document.addEventListener("touchmove",(e)=>{k.tm++;if(k.tm===1)k.can=String(e.cancelable);if(k.tm===5)k.can+=","+e.cancelable;say()},{passive:true,capture:true});
-  document.addEventListener("pointercancel",()=>{k.pc++;if(k.pcAt<0)k.pcAt=k.tm;say()},{passive:true,capture:true});
-  map.on("touchstart",()=>{k.mts++;say()});
-  map.on("touchmove",()=>{k.mtm++;say()});
-  map.on("movestart",()=>{k.ms++;say()});
-  map.on("dragstart",()=>{k.dr++;say()});
-  map.on("moveend",(e)=>{if(e.originalEvent){k.mv++;say()}});
 }catch(e){const n=document.getElementById("note");n.hidden=false;n.textContent="Harita bu cihazda gösterilemiyor.";post({type:"error",message:String(e)})}
 </script></body></html>`;
 }
