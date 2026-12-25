@@ -3,7 +3,7 @@
 Usage: python3 drive.py <screenshot dir> <mock request log>
 Exits non-zero with a screenshot and a UI dump named fail-* when a step does not behave as expected.
 """
-import json, re, subprocess, sys, time, xml.etree.ElementTree as ET
+import hashlib, json, re, struct, subprocess, sys, time, xml.etree.ElementTree as ET
 from pathlib import Path
 
 OUT = Path(sys.argv[1]); OUT.mkdir(parents=True, exist_ok=True)
@@ -97,6 +97,27 @@ def hide_keyboard():
     if "mInputShown=true" in adb("shell", "dumpsys", "input_method"):
         adb("shell", "input", "keyevent", "4"); time.sleep(0.6)
 
+def region_sig(x1, y1, x2, y2):
+    """A fingerprint of part of the screen, to tell whether the map under it moved."""
+    raw = subprocess.run(["adb", "exec-out", "screencap"], capture_output=True, timeout=60).stdout
+    w, h = struct.unpack("<II", raw[:8])
+    off = len(raw) - w * h * 4
+    rows = [raw[off + (y * w + x1) * 4: off + (y * w + x2) * 4] for y in range(y1, y2, 9)]
+    return hashlib.md5(b"".join(rows)).hexdigest()
+
+def map_pans(label):
+    """Drags the map that the page shows and reports whether its picture moved."""
+    m = find(desc="yerli harita", contains=True, last=True)
+    x1, y1, x2, y2 = map(int, re.findall(r"\d+", m.get("bounds")))
+    top = y1 + (y2 - y1) // 6; bottom = y1 + (y2 - y1) // 2
+    box = (x1 + 20, top, x2 - 20, bottom)
+    before = region_sig(*box)
+    cx, cy = (x1 + x2) // 2, (top + bottom) // 2
+    adb("shell", "input", "swipe", str(cx + 150), str(cy + 120), str(cx - 150), str(cy - 120), "600"); time.sleep(2)
+    moved = region_sig(*box) != before
+    print(f"MAP PAN {label}: {'moved' if moved else 'did not move'}", flush=True)
+    return moved
+
 def shot(name):
     global step_no
     step_no += 1
@@ -165,7 +186,7 @@ def main():
     tap(desc="Kapat"); time.sleep(1)
     tap(desc="Geri")  # the collection page sits above the tabs
 
-    tab("Yerler"); tap(text="Harita"); find(desc="Yerlerde ara"); time.sleep(8); shot("places-map")
+    tab("Yerler"); tap(text="Harita"); find(desc="Yerlerde ara"); time.sleep(8); shot("places-map"); map_pans("places"); shot("places-map-dragged")
     tap(text="Liste"); find(text="Istanbul"); shot("places-list"); tap(text="Harita")
 
     tab("Geziler"); tap(desc="Yeni gezi"); find(desc="Gezinin adı")
@@ -182,6 +203,7 @@ def main():
     assert any(r["body"] == {"startTime": "09:30", "minutes": 60, "dayId": None} for r in requests("PATCH", None)), "stop time not saved"
     swipe(up=False); swipe(up=False); tap(desc="Günlerimi planla"); find(text="Günlerimi planla", last=True); tap(text="2"); tap(desc="2 gün planla")
     gone(desc="2 gün planla", timeout=40); find(text="2. gün"); time.sleep(1); shot("trip-planned")
+    tap(text="Harita", last=True); time.sleep(6); map_pans("trip"); shot("trip-map-dragged"); tap(text="Plan", last=True); time.sleep(1)
     assert any(r["path"].endswith("/days") for r in requests("POST", None)), "no day added"
     assert any((r["body"] or {}).get("dayId") for r in requests("PATCH", None)), "no stop moved to the new day"
     scroll_to(desc="Ulaşım"); tap(desc="Ulaşım", last=True)
