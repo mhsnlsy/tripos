@@ -77,11 +77,14 @@ try{
   });
   map.on("error",(e)=>post({type:"error",message:String(e&&e.error&&e.error.message||e)}));
   // A tiny, invisible line that the emulator test reads to see whether touches reach the map and move it.
-  const k={ts:0,tm:0,pc:0,dr:0,mv:0};
+  const k={ts:0,tm:0,pc:0,dr:0,mv:0,mts:0,mtm:0,tgt:"",can:"",pcAt:-1,ms:0};
   const say=()=>{const c=document.querySelector(".maplibregl-canvas-container");document.getElementById("dbg").textContent="mapdbg "+JSON.stringify(k)+" ta="+(c?getComputedStyle(c).touchAction:"-")+" dp="+map.dragPan.isEnabled()};
-  document.addEventListener("touchstart",()=>{k.ts++;say()},{passive:true,capture:true});
-  document.addEventListener("touchmove",()=>{k.tm++;say()},{passive:true,capture:true});
-  document.addEventListener("pointercancel",()=>{k.pc++;say()},{passive:true,capture:true});
+  document.addEventListener("touchstart",(e)=>{k.ts++;const t=e.target;k.tgt=(t.tagName||"")+"."+String(t.className||"").slice(0,40)+" ta="+getComputedStyle(t).touchAction;say()},{passive:true,capture:true});
+  document.addEventListener("touchmove",(e)=>{k.tm++;if(k.tm===1)k.can=String(e.cancelable);if(k.tm===5)k.can+=","+e.cancelable;say()},{passive:true,capture:true});
+  document.addEventListener("pointercancel",()=>{k.pc++;if(k.pcAt<0)k.pcAt=k.tm;say()},{passive:true,capture:true});
+  map.on("touchstart",()=>{k.mts++;say()});
+  map.on("touchmove",()=>{k.mtm++;say()});
+  map.on("movestart",()=>{k.ms++;say()});
   map.on("dragstart",()=>{k.dr++;say()});
   map.on("moveend",(e)=>{if(e.originalEvent){k.mv++;say()}});
 }catch(e){const n=document.getElementById("note");n.hidden=false;n.textContent="Harita bu cihazda gösterilemiyor.";post({type:"error",message:String(e)})}
