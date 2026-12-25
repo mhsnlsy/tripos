@@ -209,8 +209,10 @@ def main():
     assert any(r["body"] == {"startTime": "09:30", "minutes": 60, "dayId": None} for r in requests("PATCH", None)), "stop time not saved"
     swipe(up=False); swipe(up=False); tap(desc="Günlerimi planla"); find(text="Günlerimi planla", last=True); tap(text="2"); tap(desc="2 gün planla")
     gone(desc="2 gün planla", timeout=40); find(text="2. gün"); time.sleep(1); shot("trip-planned")
-    tap(text="Harita", last=True); time.sleep(6); swipe(up=True); time.sleep(1)
-    assert map_pans("trip"), "the trip map did not move when dragged"; shot("trip-map-dragged"); swipe(up=False); swipe(up=False); tap(text="Plan", last=True); time.sleep(1)
+    tap(text="Harita", last=True); time.sleep(2); shot("trip-map-preview")
+    tap(desc="Haritayı tam ekran aç"); time.sleep(6); shot("trip-map-full")
+    assert map_pans("trip"), "the full-screen trip map did not move when dragged"; shot("trip-map-dragged")
+    tap(desc="Haritayı kapat"); time.sleep(1); tap(text="Plan", last=True); time.sleep(1)
     assert any(r["path"].endswith("/days") for r in requests("POST", None)), "no day added"
     assert any((r["body"] or {}).get("dayId") for r in requests("PATCH", None)), "no stop moved to the new day"
     scroll_to(desc="Ulaşım"); tap(desc="Ulaşım", last=True)

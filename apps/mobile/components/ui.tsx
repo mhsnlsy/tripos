@@ -32,8 +32,8 @@ export function T({ children, size = "body", weight = "regular", tone = "default
 }
 
 /** A full screen: safe area, optional back button, title and actions, pull to refresh. */
-/** A map tells the page around it to stop scrolling while a finger is on the map. */
-export const MapTouch = createContext<(on: boolean) => void>(() => {});
+/** True inside a scrolling page, where a map shows as a preview that opens full screen, so the finger moves the page. */
+export const InScroll = createContext(false);
 
 export function Screen({ title, meta, back, actions, children, onRefresh, refreshing, scroll = true, pad = true }: {
   title?: string; meta?: string; back?: boolean | string; actions?: ReactNode; children: ReactNode;
@@ -62,18 +62,17 @@ export function Screen({ title, meta, back, actions, children, onRefresh, refres
     </View>
   );
   const top = inset.top + (back || actions ? space.sm : space.lg);
-  const [held, setHeld] = useState(false);
   if (!scroll)
     return <View style={[{ flex: 1, backgroundColor: c.background, paddingTop: top, gap: space.md }, fill(g.screen)]}>{head}<View style={{ flex: 1 }}>{children}</View></View>;
   return (
-    <MapTouch.Provider value={setHeld}>
-    <ScrollView style={[{ backgroundColor: c.background }, fill(g.screen)]} keyboardShouldPersistTaps="handled" scrollEnabled={!held}
+    <InScroll.Provider value>
+    <ScrollView style={[{ backgroundColor: c.background }, fill(g.screen)]} keyboardShouldPersistTaps="handled"
       refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={c.accent} colors={[c.accent]} /> : undefined}
       contentContainerStyle={{ padding: pad ? space.lg : 0, paddingTop: top, paddingBottom: space.xxl * 2, gap: space.lg }}>
       {head}
       {children}
     </ScrollView>
-    </MapTouch.Provider>
+    </InScroll.Provider>
   );
 }
 

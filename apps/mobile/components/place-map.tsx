@@ -1,9 +1,11 @@
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
-import { Linking, View, useColorScheme, type StyleProp, type ViewStyle } from "react-native";
+import { Linking, Modal, Pressable, View, useColorScheme, type StyleProp, type ViewStyle } from "react-native";
+import { Feather } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import { radius, themes } from "@tripos/design-system";
 import { mapsPlaceUrl } from "../lib/format";
-import { MapTouch, T, usePalette } from "./ui";
+import { IconButton, InScroll, T, usePalette } from "./ui";
 
 export interface MapPlace { id: string; name: string; address?: string | null; latitude: number | null; longitude: number | null }
 
@@ -92,8 +94,10 @@ export function PlaceMap({ places, numbered, focus, onSelect, height = 300, styl
   const web = useRef<WebView>(null);
   const [ready, setReady] = useState(false);
   const source = useMemo(() => ({ html: html(dark, popups), baseUrl: "https://tripos.muhsinulusoy.dev/" }), [dark, popups]);
-  // Inside a scrolling page, a finger on the map moves the map, not the page.
-  const hold = useContext(MapTouch);
+  // Inside a scrolling page the map is a preview: a drag scrolls the page, a tap opens the map full screen to move around in.
+  const preview = useContext(InScroll);
+  const [full, setFull] = useState(false);
+  const inset = useSafeAreaInsets();
   const located = places.filter((p) => p.latitude !== null && p.longitude !== null);
   const payload = JSON.stringify({ places: located.map(({ id, name, address, latitude, longitude }) => ({ id, name, address: address ?? null, latitude, longitude })), numbered: !!numbered });
 
@@ -110,8 +114,8 @@ export function PlaceMap({ places, numbered, focus, onSelect, height = 300, styl
 
   return (
     <View style={[{ height, borderRadius: radius.lg, overflow: "hidden", borderWidth: 1, borderColor: c.border, backgroundColor: c.surfaceMuted }, style]}
-      accessibilityLabel={`${located.length} yerli harita`}
-      onTouchStart={() => hold(true)} onTouchEnd={() => hold(false)} onTouchCancel={() => hold(false)}>
+      accessibilityLabel={`${located.length} yerli harita`}>
+      <View style={{ flex: 1 }} pointerEvents={preview ? "none" : "auto"}>
       <WebView ref={web} source={source} originWhitelist={["https://*"]} onMessage={onMessage} javaScriptEnabled domStorageEnabled
         setSupportMultipleWindows={false} overScrollMode="never" nestedScrollEnabled
         onShouldStartLoadWithRequest={(r) => {
@@ -121,6 +125,27 @@ export function PlaceMap({ places, numbered, focus, onSelect, height = 300, styl
           return false;
         }}
         style={{ backgroundColor: "transparent" }} />
+      </View>
+      {preview && !!located.length && (
+        <Pressable accessibilityRole="button" accessibilityLabel="Haritayı tam ekran aç" onPress={() => setFull(true)} style={{ position: "absolute", inset: 0 }}>
+          <View style={{ position: "absolute", right: 10, bottom: 10, flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 7, paddingHorizontal: 12, borderRadius: 999, backgroundColor: c.surface, borderWidth: 1, borderColor: c.border }}>
+            <Feather name="maximize-2" size={13} color={c.text} />
+            <T size="label" weight="medium">Haritayı aç</T>
+          </View>
+        </Pressable>
+      )}
+      {full && (
+        <Modal animationType="slide" onRequestClose={() => setFull(false)} statusBarTranslucent>
+          <InScroll.Provider value={false}>
+            <View style={{ flex: 1, backgroundColor: c.background, paddingTop: inset.top }}>
+              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "flex-end", paddingHorizontal: 12, paddingVertical: 6 }}>
+                <IconButton icon="x" label="Haritayı kapat" onPress={() => setFull(false)} />
+              </View>
+              <PlaceMap places={places} numbered={numbered} focus={focus} onSelect={onSelect} height="100%" style={{ flex: 1, borderRadius: 0, borderWidth: 0 }} />
+            </View>
+          </InScroll.Provider>
+        </Modal>
+      )}
       {!located.length && (
         <View pointerEvents="none" style={{ position: "absolute", inset: 0, alignItems: "center", justifyContent: "center" }}>
           <T size="label" tone="muted">Haritada gösterilecek bir şey yok.</T>
