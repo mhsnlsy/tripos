@@ -107,6 +107,8 @@ def region_sig(x1, y1, x2, y2):
 
 def map_pans(label):
     """Drags the map that the page shows and reports whether its picture moved."""
+    # Let any scrolling of the page settle first, so the map's place on screen is its resting one.
+    time.sleep(3)
     m = find(desc="yerli harita", contains=True, last=True)
     x1, y1, x2, y2 = map(int, re.findall(r"\d+", m.get("bounds")))
     top = y1 + (y2 - y1) // 6; bottom = y1 + (y2 - y1) // 2
@@ -117,7 +119,7 @@ def map_pans(label):
     moved = region_sig(*box) != before
     after = find(desc="yerli harita", contains=True, last=True).get("bounds")
     if after != m.get("bounds"):
-        print(f"MAP PAN {label}: the page scrolled instead of the map", flush=True)
+        print(f"MAP PAN {label}: the page scrolled instead of the map ({m.get('bounds')} -> {after})", flush=True)
         return False
     print(f"MAP PAN {label}: {'moved' if moved else 'did not move'}", flush=True)
     return moved
