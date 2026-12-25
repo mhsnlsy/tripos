@@ -115,6 +115,10 @@ def map_pans(label):
     cx, cy = (x1 + x2) // 2, (top + bottom) // 2
     adb("shell", "input", "swipe", str(cx + 150), str(cy + 120), str(cx - 150), str(cy - 120), "600"); time.sleep(2)
     moved = region_sig(*box) != before
+    after = find(desc="yerli harita", contains=True, last=True).get("bounds")
+    if after != m.get("bounds"):
+        print(f"MAP PAN {label}: the page scrolled instead of the map", flush=True)
+        return False
     print(f"MAP PAN {label}: {'moved' if moved else 'did not move'}", flush=True)
     return moved
 
