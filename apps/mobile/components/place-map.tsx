@@ -1,18 +1,22 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Linking, View, useColorScheme, type StyleProp, type ViewStyle } from "react-native";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { Linking, Modal, Pressable, View, useColorScheme, type StyleProp, type ViewStyle } from "react-native";
+import { Feather } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import { radius, themes } from "@tripos/design-system";
 import { mapsPlaceUrl } from "../lib/format";
-import { T, usePalette } from "./ui";
+import { IconButton, InScroll, T, usePalette } from "./ui";
 
 export interface MapPlace { id: string; name: string; address?: string | null; latitude: number | null; longitude: number | null }
 
 // Map provider adapter: MapLibre GL JS with OpenFreeMap tiles, the same as the website.
 // It runs in a WebView so the app needs no native map SDK. Swap the style URLs to change providers.
 const MAPLIBRE = "https://unpkg.com/maplibre-gl@5.24.2/dist";
-const STYLES = { light: "https://tiles.openfreemap.org/styles/positron", dark: "https://tiles.openfreemap.org/styles/dark" };
+// One light style for both themes. In dark theme the map is turned dark with a filter on its canvas, which keeps
+// streets and labels readable (the dark style was nearly black on phones) and keeps the pins' colours close.
+const STYLE = "https://tiles.openfreemap.org/styles/positron";
 
-function html(dark: boolean) {
+function html(dark: boolean, popups: boolean) {
   const c = themes[dark ? "dark" : "light"];
   return `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <link rel="stylesheet" href="${MAPLIBRE}/maplibre-gl.css">
@@ -21,12 +25,15 @@ function html(dark: boolean) {
 .maplibregl-popup-tip{border-top-color:${c.surface}!important;border-bottom-color:${c.surface}!important}
 .p strong{display:block;font-weight:600}.p span{display:block;color:${c.textMuted};margin-top:2px}
 .p a{display:block;margin-top:6px;color:${c.accent};text-decoration:none;font-weight:500}
-#note{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:${c.textMuted};font:14px system-ui}</style></head>
+#note{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:${c.textMuted};font:14px system-ui;pointer-events:none}#note[hidden]{display:none}
+${dark ? ".maplibregl-canvas{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.9)}" : ""}
+.maplibregl-ctrl-attrib{background:${c.surface}cc!important;color:${c.textMuted};font:10px system-ui}
+.maplibregl-ctrl-attrib a{color:${c.textMuted}}.maplibregl-ctrl-attrib-button{filter:${dark ? "invert(1)" : "none"}}</style></head>
 <body><div id="m"></div><div id="note" hidden></div>
 <script src="${MAPLIBRE}/maplibre-gl.js"></script>
 <script>
 const post=(m)=>window.ReactNativeWebView.postMessage(JSON.stringify(m));
-let map,data={places:[],numbered:false},ready=false,popup;
+let map,data={places:[],numbered:false},ready=false,popup,sel=null;
 function esc(s){return String(s??"").replace(/[&<>"]/g,(x)=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[x]))}
 function show(d){
   data=d; if(!ready) return;
@@ -35,9 +42,13 @@ function show(d){
   map.getSource("places").setData({type:"FeatureCollection",features:f});
   map.getSource("route").setData({type:"Feature",properties:{},geometry:{type:"LineString",coordinates:d.numbered&&pts.length>1?pts.map(p=>[p.longitude,p.latitude]):[]}});
   map.setLayoutProperty("numbers","visibility",d.numbered?"visible":"none");
-  map.setPaintProperty("points","circle-radius",d.numbered?11:8);
+  paintSel();
   if(pts.length===1) map.jumpTo({center:[pts[0].longitude,pts[0].latitude],zoom:14});
   else if(pts.length>1){const b=new maplibregl.LngLatBounds();pts.forEach(p=>b.extend([p.longitude,p.latitude]));map.fitBounds(b,{padding:50,maxZoom:15,duration:0});}
+}
+function paintSel(){
+  const r=data.numbered?11:8;
+  map.setPaintProperty("points","circle-radius",["case",["==",["get","id"],sel||""],r+5,r]);
 }
 function card(id){
   const p=data.places.find(x=>x.id===id); if(!p||p.latitude===null) return;
@@ -48,25 +59,23 @@ function card(id){
 }
 function focus(id){
   const p=data.places.find(x=>x.id===id); if(!ready||!p||p.latitude===null) return;
-  map.easeTo({center:[p.longitude,p.latitude],zoom:Math.max(map.getZoom(),15),duration:500}); card(id);
+  sel=id; paintSel();
+  map.easeTo({center:[p.longitude,p.latitude],zoom:Math.max(map.getZoom(),14),duration:500}); if(${popups}) card(id);
 }
 window.tripos={show,focus};
 try{
-  map=new maplibregl.Map({container:"m",style:"${dark ? STYLES.dark : STYLES.light}",center:[20,30],zoom:1.2,attributionControl:{compact:true}});
+  map=new maplibregl.Map({container:"m",style:"${STYLE}",center:[20,30],zoom:1.2,attributionControl:false});
+  map.addControl(new maplibregl.AttributionControl({compact:true}),"top-right");
   map.on("load",()=>{
     map.addSource("route",{type:"geojson",data:{type:"Feature",properties:{},geometry:{type:"LineString",coordinates:[]}}});
     map.addLayer({id:"route",type:"line",source:"route",layout:{"line-cap":"round","line-join":"round"},paint:{"line-color":"${c.accent}","line-width":2.5,"line-opacity":0.75,"line-dasharray":[0.5,2]}});
     map.addSource("places",{type:"geojson",data:{type:"FeatureCollection",features:[]}});
     map.addLayer({id:"points",type:"circle",source:"places",paint:{"circle-color":"${c.accent}","circle-radius":8,"circle-stroke-width":2.5,"circle-stroke-color":"${c.surface}"}});
     map.addLayer({id:"numbers",type:"symbol",source:"places",layout:{"text-field":["get","n"],"text-font":["Noto Sans Bold"],"text-size":11,"text-allow-overlap":true},paint:{"text-color":"${c.onAccent}"}});
-    map.on("click","points",(e)=>{const id=e.features&&e.features[0]&&e.features[0].properties.id;if(id){card(id);post({type:"select",id})}});
+    map.on("click","points",(e)=>{const id=e.features&&e.features[0]&&e.features[0].properties.id;if(id){sel=id;paintSel();if(${popups})card(id);post({type:"select",id})}});
     ready=true; show(data); post({type:"ready"});
   });
-  // If the dark map style can't be loaded, show the light one rather than an empty map.
-  let fellBack=false;
-  const fallback=()=>{if(${dark}&&!ready&&!fellBack){fellBack=true;map.setStyle("${STYLES.light}")}};
-  map.on("error",(e)=>{post({type:"error",message:String(e&&e.error&&e.error.message||e)});fallback()});
-  setTimeout(fallback,8000);
+  map.on("error",(e)=>post({type:"error",message:String(e&&e.error&&e.error.message||e)}));
 }catch(e){const n=document.getElementById("note");n.hidden=false;n.textContent="Harita bu cihazda gösterilemiyor.";post({type:"error",message:String(e)})}
 </script></body></html>`;
 }
@@ -75,14 +84,20 @@ try{
  * Places on a map. `numbered` draws stop numbers and the walking order (trip days).
  * `focus` flies to one place and opens its card; `onSelect` reports a tap on a pin.
  */
-export function PlaceMap({ places, numbered, focus, onSelect, height = 300, style }: {
+export function PlaceMap({ places, numbered, focus, onSelect, height = 300, style, popups = true }: {
   places: MapPlace[]; numbered?: boolean; focus?: string | null; onSelect?: (id: string) => void; height?: number | "100%"; style?: StyleProp<ViewStyle>;
+  /** Off where cards beside the map already show the chosen place, so it isn't shown twice. */
+  popups?: boolean;
 }) {
   const c = usePalette();
   const dark = useColorScheme() === "dark";
   const web = useRef<WebView>(null);
   const [ready, setReady] = useState(false);
-  const source = useMemo(() => ({ html: html(dark), baseUrl: "https://tripos.muhsinulusoy.dev/" }), [dark]);
+  const source = useMemo(() => ({ html: html(dark, popups), baseUrl: "https://tripos.muhsinulusoy.dev/" }), [dark, popups]);
+  // Inside a scrolling page the map is a preview: a drag scrolls the page, a tap opens the map full screen to move around in.
+  const preview = useContext(InScroll);
+  const [full, setFull] = useState(false);
+  const inset = useSafeAreaInsets();
   const located = places.filter((p) => p.latitude !== null && p.longitude !== null);
   const payload = JSON.stringify({ places: located.map(({ id, name, address, latitude, longitude }) => ({ id, name, address: address ?? null, latitude, longitude })), numbered: !!numbered });
 
@@ -100,6 +115,7 @@ export function PlaceMap({ places, numbered, focus, onSelect, height = 300, styl
   return (
     <View style={[{ height, borderRadius: radius.lg, overflow: "hidden", borderWidth: 1, borderColor: c.border, backgroundColor: c.surfaceMuted }, style]}
       accessibilityLabel={`${located.length} yerli harita`}>
+      <View style={{ flex: 1 }} pointerEvents={preview ? "none" : "auto"}>
       <WebView ref={web} source={source} originWhitelist={["https://*"]} onMessage={onMessage} javaScriptEnabled domStorageEnabled
         setSupportMultipleWindows={false} overScrollMode="never" nestedScrollEnabled
         onShouldStartLoadWithRequest={(r) => {
@@ -109,6 +125,27 @@ export function PlaceMap({ places, numbered, focus, onSelect, height = 300, styl
           return false;
         }}
         style={{ backgroundColor: "transparent" }} />
+      </View>
+      {preview && !!located.length && (
+        <Pressable accessibilityRole="button" accessibilityLabel="Haritayı tam ekran aç" onPress={() => setFull(true)} style={{ position: "absolute", inset: 0 }}>
+          <View style={{ position: "absolute", right: 10, bottom: 10, flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 7, paddingHorizontal: 12, borderRadius: 999, backgroundColor: c.surface, borderWidth: 1, borderColor: c.border }}>
+            <Feather name="maximize-2" size={13} color={c.text} />
+            <T size="label" weight="medium">Haritayı aç</T>
+          </View>
+        </Pressable>
+      )}
+      {full && (
+        <Modal animationType="slide" onRequestClose={() => setFull(false)} statusBarTranslucent>
+          <InScroll.Provider value={false}>
+            <View style={{ flex: 1, backgroundColor: c.background, paddingTop: inset.top }}>
+              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "flex-end", paddingHorizontal: 12, paddingVertical: 6 }}>
+                <IconButton icon="x" label="Haritayı kapat" onPress={() => setFull(false)} />
+              </View>
+              <PlaceMap places={places} numbered={numbered} focus={focus} onSelect={onSelect} height="100%" style={{ flex: 1, borderRadius: 0, borderWidth: 0 }} />
+            </View>
+          </InScroll.Provider>
+        </Modal>
+      )}
       {!located.length && (
         <View pointerEvents="none" style={{ position: "absolute", inset: 0, alignItems: "center", justifyContent: "center" }}>
           <T size="label" tone="muted">Haritada gösterilecek bir şey yok.</T>

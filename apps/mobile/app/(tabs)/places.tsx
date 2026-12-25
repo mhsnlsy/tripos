@@ -99,17 +99,17 @@ function PlacesView() {
       <View style={{ paddingHorizontal: space.lg }}>
         <Segmented value={mode} onChange={setMode} options={[["map", "Harita"], ["list", "Liste"], ["collections", "Koleksiyon"]]} />
       </View>
-      {mode !== "collections" && filters}
+      {mode !== "collections" && <View style={{ marginTop: space.sm }}>{filters}</View>}
       {mode === "collections" ? (
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl }}>
           <CollectionsPanel />
         </ScrollView>
       ) : mode === "map" ? (
         <View style={{ flex: 1, marginTop: space.md }}>
-          <PlaceMap places={shown} focus={focus} onSelect={pick} height="100%" style={{ borderRadius: 0, borderWidth: 0, borderTopWidth: 1 }} />
+          <PlaceMap places={shown} focus={focus} onSelect={pick} popups={false} height="100%" style={{ borderRadius: 0, borderWidth: 0, borderTopWidth: 1 }} />
           {!!shown.length && (
             <FlatList ref={strip} data={shown} keyExtractor={(p) => p.id} horizontal showsHorizontalScrollIndicator={false}
-              style={{ position: "absolute", left: 0, right: 0, bottom: space.md }}
+              style={{ position: "absolute", left: 0, right: 0, bottom: space.md, flexGrow: 0, height: 84 }}
               contentContainerStyle={{ paddingHorizontal: space.lg, gap: space.sm }}
               snapToInterval={step} decelerationRate="fast" getItemLayout={(_d, i) => ({ length: step, offset: step * i, index: i })}
               onViewableItemsChanged={onViewable} viewabilityConfig={{ itemVisiblePercentThreshold: 60 }}

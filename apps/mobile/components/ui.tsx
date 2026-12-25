@@ -1,4 +1,4 @@
-import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
+import { createContext, useEffect, useState, type ComponentProps, type ReactNode } from "react";
 import {
   ActivityIndicator, Animated, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, Text, TextInput, View,
   useColorScheme, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle,
@@ -32,6 +32,9 @@ export function T({ children, size = "body", weight = "regular", tone = "default
 }
 
 /** A full screen: safe area, optional back button, title and actions, pull to refresh. */
+/** True inside a scrolling page, where a map shows as a preview that opens full screen, so the finger moves the page. */
+export const InScroll = createContext(false);
+
 export function Screen({ title, meta, back, actions, children, onRefresh, refreshing, scroll = true, pad = true }: {
   title?: string; meta?: string; back?: boolean | string; actions?: ReactNode; children: ReactNode;
   onRefresh?: () => void; refreshing?: boolean; scroll?: boolean; pad?: boolean;
@@ -62,12 +65,14 @@ export function Screen({ title, meta, back, actions, children, onRefresh, refres
   if (!scroll)
     return <View style={[{ flex: 1, backgroundColor: c.background, paddingTop: top, gap: space.md }, fill(g.screen)]}>{head}<View style={{ flex: 1 }}>{children}</View></View>;
   return (
+    <InScroll.Provider value>
     <ScrollView style={[{ backgroundColor: c.background }, fill(g.screen)]} keyboardShouldPersistTaps="handled"
       refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={c.accent} colors={[c.accent]} /> : undefined}
       contentContainerStyle={{ padding: pad ? space.lg : 0, paddingTop: top, paddingBottom: space.xxl * 2, gap: space.lg }}>
       {head}
       {children}
     </ScrollView>
+    </InScroll.Provider>
   );
 }
 
