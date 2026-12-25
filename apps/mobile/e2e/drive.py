@@ -120,9 +120,6 @@ def map_pans(label):
         print(f"MAP PAN {label}: the page scrolled instead of the map", flush=True)
         return False
     print(f"MAP PAN {label}: {'moved' if moved else 'did not move'}", flush=True)
-    log = [l for l in adb("logcat", "-d", "-s", "ReactNativeJS:*", check=False).splitlines() if "map " in l]
-    print("MAP LOG", label, " | ".join(l.split("ReactNativeJS:")[-1].strip() for l in log[-8:]), flush=True)
-    adb("logcat", "-c", check=False)
     return moved
 
 def shot(name):
@@ -193,7 +190,7 @@ def main():
     tap(desc="Kapat"); time.sleep(1)
     tap(desc="Geri")  # the collection page sits above the tabs
 
-    tab("Yerler"); tap(text="Harita"); find(desc="Yerlerde ara"); time.sleep(8); shot("places-map"); map_pans("places"); shot("places-map-dragged")
+    tab("Yerler"); tap(text="Harita"); find(desc="Yerlerde ara"); time.sleep(8); shot("places-map"); assert map_pans("places"), "the Yerler map did not move when dragged"; shot("places-map-dragged")
     tap(text="Liste"); find(text="Istanbul"); shot("places-list"); tap(text="Harita")
 
     tab("Geziler"); tap(desc="Yeni gezi"); find(desc="Gezinin adı")
@@ -210,7 +207,8 @@ def main():
     assert any(r["body"] == {"startTime": "09:30", "minutes": 60, "dayId": None} for r in requests("PATCH", None)), "stop time not saved"
     swipe(up=False); swipe(up=False); tap(desc="Günlerimi planla"); find(text="Günlerimi planla", last=True); tap(text="2"); tap(desc="2 gün planla")
     gone(desc="2 gün planla", timeout=40); find(text="2. gün"); time.sleep(1); shot("trip-planned")
-    tap(text="Harita", last=True); time.sleep(6); map_pans("trip"); shot("trip-map-dragged"); tap(text="Plan", last=True); time.sleep(1)
+    tap(text="Harita", last=True); time.sleep(6); swipe(up=True); time.sleep(1)
+    assert map_pans("trip"), "the trip map did not move when dragged"; shot("trip-map-dragged"); swipe(up=False); swipe(up=False); tap(text="Plan", last=True); time.sleep(1)
     assert any(r["path"].endswith("/days") for r in requests("POST", None)), "no day added"
     assert any((r["body"] or {}).get("dayId") for r in requests("PATCH", None)), "no stop moved to the new day"
     scroll_to(desc="Ulaşım"); tap(desc="Ulaşım", last=True)

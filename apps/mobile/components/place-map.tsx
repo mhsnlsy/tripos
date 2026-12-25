@@ -74,10 +74,6 @@ try{
     ready=true; show(data); post({type:"ready"});
   });
   map.on("error",(e)=>post({type:"error",message:String(e&&e.error&&e.error.message||e)}));
-  // Reported to the app's log, so a test (or a bug report) can tell whether touches reach the map and move it.
-  map.on("moveend",(e)=>{if(e.originalEvent)post({type:"moved",how:e.originalEvent.type})});
-  document.addEventListener("touchstart",()=>post({type:"touch"}),{passive:true});
-  document.addEventListener("pointercancel",()=>post({type:"cancelled"}),{passive:true});
 }catch(e){const n=document.getElementById("note");n.hidden=false;n.textContent="Harita bu cihazda gösterilemiyor.";post({type:"error",message:String(e)})}
 </script></body></html>`;
 }
@@ -105,10 +101,9 @@ export function PlaceMap({ places, numbered, focus, onSelect, height = 300, styl
   useEffect(() => { if (ready && focus) web.current?.injectJavaScript(`window.tripos.focus(${JSON.stringify(focus)});true;`); }, [ready, focus]);
 
   const onMessage = (e: WebViewMessageEvent) => {
-    let m: { type: string; id?: string; how?: string; message?: string };
+    let m: { type: string; id?: string };
     try { m = JSON.parse(e.nativeEvent.data); } catch { return; }
     if (m.type === "ready") setReady(true);
-    if (m.type === "moved" || m.type === "touch" || m.type === "cancelled" || m.type === "error") console.log(`map ${m.type}`, JSON.stringify(m));
     if (m.type === "select" && m.id) onSelect?.(m.id);
     if (m.type === "open" && m.id) { const p = located.find((x) => x.id === m.id); if (p) void Linking.openURL(mapsPlaceUrl(p)); }
   };
