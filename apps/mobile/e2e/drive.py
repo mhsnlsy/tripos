@@ -146,7 +146,12 @@ def share_video(uri):
         "--eu", "android.intent.extra.STREAM", uri, "--grant-read-uri-permission", "-n", f"{PKG}/.MainActivity")
 
 def share_screenshots(uris):
-    # A gallery sends several pictures as one ACTION_SEND_MULTIPLE; here the list arrives as address strings.
+    # A gallery app sends several pictures as one ACTION_SEND_MULTIPLE and lets TripOS read each. The shell can't attach
+    # several readable pictures to one intent, so it first hands the app each one with a read grant, on an action the
+    # app ignores, then sends the list as address strings.
+    for u in uris:
+        adb("shell", "am", "start", "-a", "app.tripos.e2e.GRANT", "-d", u, "--grant-read-uri-permission", "-n", f"{PKG}/.MainActivity")
+        time.sleep(0.5)
     adb("shell", "am", "start", "-a", "android.intent.action.SEND_MULTIPLE", "-t", "image/png",
         "--esal", "android.intent.extra.STREAM", ",".join(uris), "-n", f"{PKG}/.MainActivity")
 
