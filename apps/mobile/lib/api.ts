@@ -40,7 +40,7 @@ export interface CollectionDetail { id: string; title: string; description: stri
 export interface Trip { id: string; title: string; destination: string | null; startsOn: string | null; endsOn: string | null; placeCount: number }
 export interface TripDetail {
   id: string; title: string; destination: string | null; startsOn: string | null; endsOn: string | null; notes: string | null;
-  days: { id: string; number: number; date: string | null; places: (Place & { itemId: string; startTime?: string | null; minutes?: number | null })[] }[];
+  days: { id: string; number: number; date: string | null; places: (Place & { itemId: string; startTime?: string | null; minutes?: number | null; visitedAt?: string | null })[] }[];
 }
 
 /** Words a person can act on, whatever the server said. Messages for a bad request or a conflict are written for people already. */

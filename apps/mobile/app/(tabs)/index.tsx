@@ -6,12 +6,15 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { radius, space } from "@tripos/design-system";
 import { Composer } from "../../components/composer";
 import { PlaceMap } from "../../components/place-map";
+import { TodayCard } from "../../components/today-card";
 import {
   Button, Card, CategoryIcon, ErrorState, LoadingState, Pill, Screen, SectionHead, T, usePalette, type IconName, type PillTone,
   fill, font, useGradients,
 } from "../../components/ui";
-import { api, type Analysis, type HomeData, type Trip } from "../../lib/api";
-import { dateRange, platformName, plural, timeAgo, tripTiming } from "../../lib/format";
+import { api, type Analysis, type HomeData, type Trip, type TripDetail } from "../../lib/api";
+import { dateRange, platformName, plural, timeAgo, todayIso, tripTiming } from "../../lib/format";
+import { todayOf } from "../../lib/today";
+import { useVisits } from "../../lib/visits";
 import { useSession } from "../../lib/supabase";
 
 const SAMPLE = [
@@ -160,13 +163,20 @@ function Dashboard() {
   const qc = useQueryClient();
   const home = useQuery({ queryKey: ["home"], queryFn: () => api<HomeData>("/home") });
   const trips = useQuery({ queryKey: ["trips"], queryFn: () => api<{ items: Trip[] }>("/trips") });
-  const next = trips.data?.items.find((t) => tripTiming(t.startsOn, t.endsOn).state !== "past");
+  const items = trips.data?.items ?? [];
+  // A trip under way comes first; otherwise the next one that hasn't ended.
+  const next = items.find((t) => tripTiming(t.startsOn, t.endsOn).state === "now") ?? items.find((t) => tripTiming(t.startsOn, t.endsOn).state !== "past");
+  const live = next && tripTiming(next.startsOn, next.endsOn).state === "now" ? next : undefined;
+  const detail = useQuery({ queryKey: ["trip", live?.id], queryFn: () => api<TripDetail>(`/trips/${live!.id}`), enabled: !!live });
+  const visits = useVisits();
+  const today = detail.data ? todayOf(detail.data, todayIso(), visits) : null;
   const analyses = home.data?.analyses ?? [];
   const fresh = home.data && !analyses.length;
   const refresh = () => { void qc.invalidateQueries(); };
   return (
     <Screen title="TripOS" onRefresh={refresh} refreshing={home.isRefetching}>
       {fresh && <HowItWorks />}
+      {live && today && <TodayCard trip={live} today={today} />}
       <View style={{ gap: 10 }}>
         <SectionHead title="1. Bir gönderi paylaş" />
         {fresh && <T size="label" tone="muted">Paylaş menüsünden TripOS'u seç ya da bağlantıyı buraya yapıştır.</T>}
@@ -186,7 +196,7 @@ function Dashboard() {
       </View>
       <View style={{ gap: 10 }}>
         <SectionHead title="3. Gezini planla" action={trips.data?.items.length ? "Tüm geziler" : undefined} onAction={() => router.push("/trips")} />
-        {trips.isPending ? <LoadingState /> : next ? <NextTrip t={next} /> : (
+        {trips.isPending ? <LoadingState /> : next && !(live && today) ? <NextTrip t={next} /> : next ? null : (
           <Card>
             <T tone="muted">Kaydettiğin yerleri bir geziye ekle. TripOS onları günlere böler ve her gün için kısa bir rota çıkarır.</T>
             <Button label="Gezi oluştur" icon="plus" onPress={() => router.push({ pathname: "/trips", params: { new: "1" } })} />

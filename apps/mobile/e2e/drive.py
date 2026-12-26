@@ -3,7 +3,7 @@
 Usage: python3 drive.py <screenshot dir> <mock request log>
 Exits non-zero with a screenshot and a UI dump named fail-* when a step does not behave as expected.
 """
-import hashlib, json, re, struct, subprocess, sys, time, xml.etree.ElementTree as ET
+import hashlib, json, re, struct, subprocess, sys, time, urllib.request, xml.etree.ElementTree as ET
 from pathlib import Path
 
 OUT = Path(sys.argv[1]); OUT.mkdir(parents=True, exist_ok=True)
@@ -286,6 +286,19 @@ def main():
         "-d", f"https://tripos.muhsinulusoy.dev/s/{token}", "-n", f"{PKG}/.MainActivity")
     find(text="Seninle paylaşıldı. Bakabilirsin, değiştirebilen sadece sahibi.", timeout=40); find(text="Karaköy Güllüoğlu"); shot("open-share-link")
     assert requests("GET", f"/v1/shared/{token}"), "share link not fetched"
+    # A trip day: Home opens on today's next stop; "Gittim" moves on to the next one and can be taken back.
+    today = adb("shell", "date", "+%F").strip()
+    urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:8787/__seed-today", data=json.dumps({"date": today}).encode(),
+        headers={"Content-Type": "application/json"}, method="POST"), timeout=10).read()
+    back_to_tabs(); tab("Ana sayfa"); time.sleep(1); swipe(up=False); swipe(up=False); time.sleep(2)
+    find(text="Sıradaki durak · 1/2", timeout=40); find(text="Galata Tower"); shot("today")
+    tap(desc="Gittim"); find(text="Sıradaki durak · 2/2"); find(text="Hagia Sophia"); find(text="Geri al: Galata Tower"); shot("today-next")
+    tap(desc="Gittim"); find(text="Bugünün durakları bitti"); find(text="Karaköy Güllüoğlu", contains=True); shot("today-done")
+    tap(desc="Hagia Sophia için Gittim işaretini geri al"); find(text="Sıradaki durak · 2/2"); shot("today-undo")
+    # The mark shows on the trip's plan too, and stays there after the app restarts.
+    adb("shell", "am", "force-stop", PKG); time.sleep(1); adb("shell", "monkey", "-p", PKG, "-c", "android.intent.category.LAUNCHER", "1"); time.sleep(4)
+    find(text="Sıradaki durak · 2/2", timeout=40); tap(desc="Bugünkü gezi planını aç"); find(desc="Gidildi"); shot("today-plan")
+    back_to_tabs()
     # Dark theme: the same main screens, for a look at the colours (screenshots only).
     adb("shell", "cmd", "uimode", "night", "yes"); time.sleep(3)
     back_to_tabs(); tab("Ana sayfa"); time.sleep(2); shot("dark-home")

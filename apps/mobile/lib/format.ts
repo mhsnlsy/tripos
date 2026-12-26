@@ -24,7 +24,7 @@ export function dateParts(s: string) {
 export const isoDate = (x: Date) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
 export const fromIso = (s: string) => { const [y, m, day] = s.split("-").map(Number); return new Date(y!, m! - 1, day!); };
 
-const todayIso = () => isoDate(new Date());
+export const todayIso = () => isoDate(new Date());
 export const daysBetween = (a: string, b: string) => Math.round((Date.parse(b + "T00:00:00Z") - Date.parse(a + "T00:00:00Z")) / 86_400_000);
 
 /** "12 gün sonra", "Yarın", "Şu an sürüyor", "Geçti" for a trip. */
