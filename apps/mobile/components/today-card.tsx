@@ -38,7 +38,6 @@ export function TodayCard({ trip, today }: { trip: Trip; today: Today }) {
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
         <Feather name="sun" size={14} color={SOFT} />
         <T size="label" weight="medium" style={{ color: SOFT, flex: 1 }} lines={1}>{head}</T>
-        <T size="label" style={{ color: SOFT }} lines={1}>{trip.title}</T>
       </View>
 
       {today.kind === "stop" && (
