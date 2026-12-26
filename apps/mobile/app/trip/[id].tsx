@@ -16,6 +16,7 @@ import {
 import { api, type Place, type PlaceMatch, type TripDetail, type TripIdea } from "../../lib/api";
 import { categoryLabel, dateParts, dateRange, mapsRouteUrl, plural, tripTiming } from "../../lib/format";
 import { legHint, describeDays, type DayKind } from "../../lib/plan";
+import { setVisited, useVisits } from "../../lib/visits";
 import { MAX_DAYS, arrangeDays, dateDays } from "../../lib/trip-plan";
 import { bestOrder, distanceLabel, minutesLabel, pathLength } from "../../lib/route";
 
@@ -37,6 +38,7 @@ function TripView({ id }: { id: string }) {
   const grad = useGradients();
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["trip", id], queryFn: () => api<TripDetail>(`/trips/${id}`) });
+  const visits = useVisits();
   const saved = useQuery({ queryKey: ["places"], queryFn: () => api<{ items: Place[] }>("/places") });
   const [dayIndex, setDayIndex] = useState(0);
   const [sheet, setSheet] = useState<SheetState>(null);
@@ -199,8 +201,11 @@ function TripView({ id }: { id: string }) {
                 </View>
               )}
               <View style={{ flexDirection: "row", gap: 10 }}>
-                <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: pal.accent, alignItems: "center", justifyContent: "center", marginTop: 12, ...fill(grad.accent) }}>
-                  <T size="label" weight="semibold" style={{ color: pal.onAccent }}>{i + 1}</T>
+                <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: pal.accent, alignItems: "center", justifyContent: "center", marginTop: 12, ...fill(grad.accent) }}
+                  accessibilityLabel={visits[p.itemId] || p.visitedAt ? "Gidildi" : undefined}>
+                  {visits[p.itemId] || p.visitedAt
+                    ? <Feather name="check" size={14} color={pal.onAccent} />
+                    : <T size="label" weight="semibold" style={{ color: pal.onAccent }}>{i + 1}</T>}
                 </View>
                 <Card focused={focus === p.itemId} style={{ flex: 1 }} onPress={() => open({ menu: p })} accessibilityLabel={`${p.name} seçenekleri`}>
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
@@ -291,6 +296,9 @@ function TripView({ id }: { id: string }) {
               <Option title={p.note ? "Notu düzenle" : "Not ekle"} detail={p.note} leading={<IconTile icon="file-text" />} onPress={() => { setNote(p.note ?? ""); open({ note: p }); }} />
               {at > 0 && <Option title="Yukarı taşı" leading={<IconTile icon="arrow-up" />} disabled={act.isPending} onPress={() => { close(); item(p, "up"); }} />}
               {at >= 0 && at < stops.length - 1 && <Option title="Aşağı taşı" leading={<IconTile icon="arrow-down" />} disabled={act.isPending} onPress={() => { close(); item(p, "down"); }} />}
+              {visits[p.itemId] || p.visitedAt
+                ? <Option title="Gittim işaretini kaldır" leading={<IconTile icon="rotate-ccw" />} onPress={() => { close(); setVisited(p.itemId, false); }} />
+                : <Option title="Gittim" leading={<IconTile icon="check" />} onPress={() => { close(); setVisited(p.itemId, true); }} />}
               <Option title="Yerin sayfasını aç" leading={<IconTile icon="map-pin" />} onPress={() => { close(); router.push(`/place/${p.id}`); }} />
               <Option title="Bu günden çıkar" leading={<IconTile icon="x" />} disabled={act.isPending} onPress={() => { close(); item(p, "remove"); }} />
             </View>

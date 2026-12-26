@@ -48,6 +48,17 @@ const tripDetail = (t) => ({ ...t, days: t.days.map((d) => ({ id: d.id, number: 
 
 const routes = [
   ["GET", /^\/__ping$/, () => [200, { ok: true }]],
+  // A trip dated today, for the Today card on Home: two stops today, one tomorrow.
+  ["POST", /^\/__seed-today$/, (_m, body) => {
+    const add = (m) => { let p = [...state.places.values()].find((x) => x.providerPlaceId === m.providerPlaceId); if (!p) { p = { id: randomUUID(), ...m, note: null }; state.places.set(p.id, p); } return p; };
+    const next = (d) => { const x = new Date(d + "T00:00:00Z"); x.setUTCDate(x.getUTCDate() + 1); return x.toISOString().slice(0, 10); };
+    const item = (p) => ({ id: randomUUID(), placeId: p.id, note: null });
+    const t = { id: randomUUID(), title: "Bugünkü gezi", destination: "Istanbul", startsOn: body.date, endsOn: next(body.date), notes: null, days: [
+      { id: randomUUID(), number: 1, date: body.date, items: [item(add(MATCHES["Galata Tower"])), item(add(HAGIA_SOPHIA))] },
+      { id: randomUUID(), number: 2, date: next(body.date), items: [item(add(MATCHES["Karaköy Güllüoğlu"]))] },
+    ] };
+    state.trips.set(t.id, t); return [201, { id: t.id }];
+  }],
   // The real API sends the audio to a speech model; the mock answers with a fixed transcript.
   ["POST", /^\/v1\/media\/transcribe$/, () => [200, { text: "We stopped for baklava at Karaköy Güllüoğlu on the way up.", language: "en" }]],
   ["POST", /^\/auth\/v1\/token$/, () => [200, session()]],
