@@ -299,6 +299,7 @@ def main():
         time.sleep(0.5)
         if next(nodes(dump(), text="Ekran görüntüleri okunuyor…"), None) is not None: shot("screenshots-reading")
         find(text="2 yer bulundu", timeout=120); shot("screenshots-places")
+        assert next(nodes(dump(), text="in the video]", contains=True), None) is None, "an internal section label shows on the result page"
         sent = requests("POST", "/v1/shares")
         assert len(sent) == before + 1, "the screenshots did not go as one share"
         body = sent[-1]["body"]

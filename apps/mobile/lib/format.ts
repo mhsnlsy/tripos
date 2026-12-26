@@ -89,3 +89,7 @@ export function mapsRouteUrl(stops: { latitude: number | null; longitude: number
 
 /** The server names everyone's default collection "Saved"; show it in Turkish. */
 export const collectionName = (title: string) => (title === "Saved" ? "Kaydedilenler" : title);
+
+/** Shared text as a person reads it: without the section labels the phone adds for the server ("[Said in the video]"). */
+export const readableShared = (text: string) =>
+  text.split("\n").filter((l) => !/^\[(Said|On screen) in the video\]$/.test(l.trim())).join("\n").replace(/\n{3,}/g, "\n\n").trim();
