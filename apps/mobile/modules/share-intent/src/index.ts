@@ -6,6 +6,8 @@ export interface SharedPayload {
   /** A shared video or picture (content:// address, readable only while this share lasts). */
   uri?: string | null;
   mimeType?: string | null;
+  /** Several shared pictures at once (content:// addresses), such as a batch of screenshots. */
+  uris?: string[] | null;
 }
 
 interface ShareIntentModule {

@@ -7,7 +7,7 @@ import { Button, Card, ErrorNote, LoadingState, Notice, Screen, T, usePalette } 
 import { parseShared } from "../lib/api";
 import { detectPlatform, hostOf, platformName } from "../lib/format";
 import { hasPendingShare, takePendingShare, type SharedFile } from "../lib/pending-share";
-import { canReadMedia, composeShareText, readMedia, readTikTokLink, type MediaStep } from "../lib/read-media";
+import { canReadMedia, composeShareText, readMedia, readScreenshots, readTikTokLink, type MediaStep } from "../lib/read-media";
 import { useSession } from "../lib/supabase";
 
 type Phase = "idle" | MediaStep | "sending" | "empty" | "error";
@@ -32,6 +32,7 @@ export default function Incoming() {
   const [readError, setReadError] = useState<unknown>(null);
   const [composed, setComposed] = useState<string | null>(null);
   const [videoLink, setVideoLink] = useState(false);
+  const [batch, setBatch] = useState<{ total: number; done: number; unreadable: number } | null>(null);
   const started = useRef(false);
   const send = useSendShare(undefined, { replace: true });
 
@@ -42,6 +43,20 @@ export default function Incoming() {
     setText(pending?.text ?? null);
     setFile(pending?.file ?? null);
     if (!pending) return;
+    if (pending.files.length > 1) {
+      // A batch of screenshots: read each on the phone, then send their words together for one list of places.
+      setBatch({ total: pending.files.length, done: 0, unreadable: 0 });
+      setPhase("screen");
+      void readScreenshots(pending.files, (done) => setBatch((b) => b && { ...b, done })).then((r) => {
+        setBatch({ total: pending.files.length, done: pending.files.length, unreadable: r.unreadable });
+        const all = composeShareText(pending.text, { spoken: "", onScreen: r.onScreen });
+        if (!r.read || !all.trim()) { setPhase("empty"); return; }
+        setComposed(all);
+        setPhase("sending");
+        send.mutate({ text: all, notes: `screenshots: ${r.read} read, ${r.unreadable} without text` });
+      });
+      return;
+    }
     if (!pending.file) {
       const { sourceUrl } = parseShared(pending.text);
       // A TikTok link: open the video on the phone and read it too. If that fails, the link goes as it is.
@@ -87,6 +102,29 @@ export default function Incoming() {
         <Button label="Hesap oluştur" variant="secondary" size="lg" block onPress={() => router.replace({ pathname: "/profile", params: { mode: "signup" } })} />
       </Screen>
     );
+  if (batch) {
+    const failed = phase === "empty" || !!send.error;
+    const reading = phase === "screen";
+    return (
+      <Screen back="Ana sayfa" title={phase === "empty" ? "Yazı bulunamadı" : send.error ? "Gönderilemedi" : "Ekran görüntüleri okunuyor…"}>
+        <Card style={{ gap: 12 }}>
+          <Step label={reading ? `Görseller okunuyor · ${batch.done}/${batch.total}` : `${batch.total} görsel okundu`} state={reading ? "now" : "done"} />
+          <Step label="TripOS’a gönderiliyor" state={send.isSuccess ? "done" : phase === "sending" ? "now" : "todo"} />
+        </Card>
+        {phase === "empty" && <T tone="muted">Bu görsellerde yazı bulunamadı. Yerleri Ana sayfada yazabilir ya da gönderinin bağlantısını paylaşabilirsin.</T>}
+        {phase !== "empty" && !reading && batch.unreadable > 0 && (
+          <Notice>{`${batch.unreadable} görselde okunacak yazı yoktu, onlar atlandı.`}</Notice>
+        )}
+        <ErrorNote error={send.error} />
+        {failed && (
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            {!!send.error && composed && <Button label="Yeniden dene" onPress={() => send.mutate(composed)} />}
+            <Button label="Ana sayfaya git" variant={send.error ? "ghost" : "primary"} onPress={() => router.replace("/")} />
+          </View>
+        )}
+      </Screen>
+    );
+  }
   if (!text && !file && started.current && !send.isPending && !hasPendingShare())
     return (
       <Screen back="Ana sayfa" title="Bakılacak bir şey yok">

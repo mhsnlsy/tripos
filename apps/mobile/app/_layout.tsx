@@ -9,7 +9,8 @@ import { Geist_600SemiBold } from "@expo-google-fonts/geist/600SemiBold";
 import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { getInitialShare, onShare, type SharedPayload } from "../modules/share-intent/src";
 import { ToastHost, usePalette } from "../components/ui";
-import { savePendingShare } from "../lib/pending-share";
+import { savePendingShare, type SharedFile } from "../lib/pending-share";
+import { MAX_SCREENSHOTS } from "../lib/read-media";
 import { mediaReader } from "../modules/media-reader/src";
 
 // Refetch when the app comes back to the foreground, as a browser tab does on focus.
@@ -18,14 +19,24 @@ AppState.addEventListener("change", (s) => focusManager.setFocused(s === "active
 /** What another app's Share menu sends goes to the incoming screen, which reads it and sends it for analysis. */
 async function receive(p: SharedPayload | null) {
   const text = [p?.subject, p?.text].filter(Boolean).join("\n").trim();
-  let file = null;
+  let file: SharedFile | null = null;
   if (p?.uri && p.mimeType && mediaReader) {
     // The other app's permission to read the file ends with the share, so keep a private copy first.
     const path = await mediaReader.copyToCache(p.uri, p.mimeType).catch(() => null);
     if (path) file = { path, mime: p.mimeType };
   }
-  if (!text && !file) return;
-  savePendingShare(text, file);
+  // Several pictures at once (a batch of screenshots): keep a copy of each, up to MAX_SCREENSHOTS; one that can't be
+  // copied is left out rather than spoiling the rest.
+  const files: SharedFile[] = [];
+  if (p?.uris?.length && mediaReader) {
+    for (const uri of p.uris.slice(0, MAX_SCREENSHOTS)) {
+      const path = await mediaReader.copyToCache(uri, p.mimeType ?? "image/jpeg").catch(() => null);
+      if (path) files.push({ path, mime: p.mimeType ?? "image/jpeg" });
+    }
+  }
+  if (files.length === 1 && !file) file = files.pop()!;
+  if (!text && !file && !files.length) return;
+  savePendingShare(text, file, files);
   router.push("/incoming");
 }
 

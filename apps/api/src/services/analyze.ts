@@ -4,6 +4,23 @@ import { areaAround, searchPlaces, type Area, type PlaceMatch } from "./geocode"
 
 const fold = (s: string) => s.toLocaleLowerCase("en").normalize("NFKD").replace(/\p{M}/gu, "").replace(/ı/g, "i").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
+/**
+ * The same place named more than once (in several screenshots, or in the caption and the video) becomes one: the first
+ * mention wins, with its city and country filled from a later one when it had none, and the higher confidence.
+ */
+export function mergeSameNames<P extends { name: string; city: string | null; country: string | null; confidence: number }>(places: P[]): P[] {
+  const out: P[] = [];
+  for (const p of places) {
+    const k = fold(p.name);
+    const same = out.find((q) => fold(q.name) === k && (!q.city || !p.city || fold(q.city) === fold(p.city)));
+    if (!same) { out.push({ ...p }); continue; }
+    same.city ??= p.city;
+    same.country ??= p.country;
+    same.confidence = Math.max(same.confidence, p.confidence);
+  }
+  return out;
+}
+
 /** English and local names the place search uses for the same country. */
 const COUNTRY_ALIASES: Record<string, string> = {
   turkiye: "turkey", "republic of turkiye": "turkey", usa: "united states", us: "united states", "united states of america": "united states",
@@ -101,6 +118,7 @@ export async function analyze(
     return { status: "failed", error: "extraction_unavailable", source, candidates: [] };
   }
   if (!places.length) return { status: "needs_input", error: "no_places_found", source, candidates: [] };
+  places = mergeSameNames(places);
 
   // Places named with their own city are looked up first; the first one found anchors the rest, so a Godiva or a Magnum
   // seen in a video shot in Istanbul is the shop there, not one in another country. Nothing found there means unresolved.
@@ -134,11 +152,22 @@ export async function analyze(
     if (!matches.length) unresolved++;
     results[i] = { matches };
   }
-  const candidates = places.map((p, i) => ({
+  // Two names can turn out to be the same place on the map (a batch of screenshots often shows one place twice):
+  // keep the first and drop the rest, so the list names each place once.
+  const seenPlace = new Set<string>();
+  const keep = places.map((_, i) => {
+    const top = results[i]!.matches[0];
+    if (!top) return true;
+    const key = `${top.provider}:${top.providerPlaceId}`;
+    if (seenPlace.has(key)) return false;
+    seenPlace.add(key);
+    return true;
+  });
+  const candidates = places.flatMap((p, i) => !keep[i] ? [] : [{
     name: p.name, category: p.category, city: p.city, country: p.country,
     confidenceLevel: confidenceFor(p.name, p.confidence, results[i]!.matches),
     evidence: [{ type: evidenceType(p.evidence, text, input.url ? "metadata" : "caption"), description: p.evidence }],
     matches: results[i]!.matches.slice(0, 3),
-  }));
+  }]);
   return { status: unresolved ? "partial" : "completed", error: null, source, candidates };
 }

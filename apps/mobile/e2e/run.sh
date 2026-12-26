@@ -78,8 +78,23 @@ else
   echo "ffmpeg or a font is missing, so the video share test cannot run"; exit 1
 fi
 
+# 4. Four screenshots shared at once: two name places (one of them twice) and one has no words at all. They sit in the
+# app's own folder on the emulator, which it can read without a gallery permission.
+SHOTS_DIR=/sdcard/Android/data/app.tripos.mobile/files/shots
+adb shell mkdir -p "$SHOTS_DIR"
+SHOT_URIS=""
+i=0
+for words in "Karaköy Güllüoğlu" "Galata Tower" "Karaköy Güllüoğlu" ""; do
+  i=$((i + 1))
+  if [ -n "$words" ]; then draw="drawtext=fontfile=$FONT:text='$words':fontcolor=black:fontsize=72:x=(w-text_w)/2:y=(h-text_h)/2"; else draw="null"; fi
+  ffmpeg -loglevel error -y -f lavfi -i "color=c=white:s=720x1280" -frames:v 1 -vf "$draw" "/tmp/shot$i.png"
+  adb push "/tmp/shot$i.png" "$SHOTS_DIR/shot$i.png" > /dev/null
+  SHOT_URIS="${SHOT_URIS:+$SHOT_URIS,}file://$SHOTS_DIR/shot$i.png"
+done
+echo "test screenshots: $SHOT_URIS"
+
 status=0
-python3 apps/mobile/e2e/drive.py "$OUT" /tmp/mock.log "$VIDEO_URI" || status=$?
+python3 apps/mobile/e2e/drive.py "$OUT" /tmp/mock.log "$VIDEO_URI" "$SHOT_URIS" || status=$?
 cp /tmp/mock.log "$OUT/mock-requests.log" || true
 adb logcat -d | grep -E "ReactNativeJS|AndroidRuntime|ShareIntent|MediaReader|NetworkSecurity|cleartext|ActivityManager.*(tripos|ANR|crash)" \
   | grep -vE "uiautomator|RuntimeInit|default boot image|lock profiling|Shutting down VM" | tail -300 > "$OUT/logcat.txt" || true

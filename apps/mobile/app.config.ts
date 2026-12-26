@@ -34,6 +34,9 @@ const config: ExpoConfig = {
     ["expo-splash-screen", { image: "./assets/splash.png", imageWidth: 96, backgroundColor: "#F6F6F4", dark: { backgroundColor: "#0D0D0E" } }],
     // Only the system photo picker is used: no camera, no microphone, no gallery permission.
     ["expo-image-picker", { cameraPermission: false, microphonePermission: false, photosPermission: false }],
+    // Only while the app is open, for "Yakınımda" in Yerler: no background location.
+    ["expo-location", { locationWhenInUsePermission: "TripOS, kayıtlı yerlerinden yakınında olanları göstermek için konumunu kullanır.",
+      isAndroidBackgroundLocationEnabled: false, isIosBackgroundLocationEnabled: false, isAndroidForegroundServiceEnabled: false }],
     "./plugins/with-share-intent",
     "./plugins/with-local-cleartext",
     "./plugins/with-abi-splits",
