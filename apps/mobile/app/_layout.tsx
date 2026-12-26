@@ -18,6 +18,7 @@ AppState.addEventListener("change", (s) => focusManager.setFocused(s === "active
 
 /** What another app's Share menu sends goes to the incoming screen, which reads it and sends it for analysis. */
 async function receive(p: SharedPayload | null) {
+  if (p?.uris?.length) console.log(`TripOS: ${p.uris.length} pictures shared at once`);
   const text = [p?.subject, p?.text].filter(Boolean).join("\n").trim();
   let file: SharedFile | null = null;
   if (p?.uri && p.mimeType && mediaReader) {
@@ -30,7 +31,10 @@ async function receive(p: SharedPayload | null) {
   const files: SharedFile[] = [];
   if (p?.uris?.length && mediaReader) {
     for (const uri of p.uris.slice(0, MAX_SCREENSHOTS)) {
-      const path = await mediaReader.copyToCache(uri, p.mimeType ?? "image/jpeg").catch(() => null);
+      const path = await mediaReader.copyToCache(uri, p.mimeType ?? "image/jpeg").catch((e: unknown) => {
+        console.warn(`TripOS: a shared picture could not be copied: ${e instanceof Error ? e.message.slice(0, 160) : "unknown"}`);
+        return null;
+      });
       if (path) files.push({ path, mime: p.mimeType ?? "image/jpeg" });
     }
   }
