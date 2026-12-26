@@ -78,8 +78,29 @@ else
   echo "ffmpeg or a font is missing, so the video share test cannot run"; exit 1
 fi
 
+# 4. Four screenshots shared at once: two name places (one of them twice) and one has no words at all. They go in the
+# emulator's gallery like real screenshots; drive.py lets the app read them the way a gallery app's share would.
+SHOT_URIS=""
+i=0
+for words in "Karaköy Güllüoğlu" "Galata Tower" "Karaköy Güllüoğlu" ""; do
+  i=$((i + 1))
+  if [ -n "$words" ]; then draw="drawtext=fontfile=$FONT:text='$words':fontcolor=black:fontsize=72:x=(w-text_w)/2:y=(h-text_h)/2"; else draw="null"; fi
+  ffmpeg -loglevel error -y -f lavfi -i "color=c=white:s=720x1280" -frames:v 1 -vf "$draw" "/tmp/shot$i.png"
+  adb push "/tmp/shot$i.png" "/sdcard/Pictures/tripos-shot$i.png" > /dev/null
+  adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d "file:///sdcard/Pictures/tripos-shot$i.png" > /dev/null
+  ID=""
+  for t in $(seq 1 20); do
+    ID=$(adb shell content query --uri content://media/external/images/media --projection _id --where "_display_name=\'tripos-shot$i.png\'" | grep -o '_id=[0-9]*' | head -1 | cut -d= -f2)
+    [ -n "$ID" ] && break
+    sleep 1
+  done
+  [ -n "$ID" ] || { echo "test screenshot $i did not reach the gallery"; exit 1; }
+  SHOT_URIS="${SHOT_URIS:+$SHOT_URIS,}content://media/external/images/media/$ID"
+done
+echo "test screenshots: $SHOT_URIS"
+
 status=0
-python3 apps/mobile/e2e/drive.py "$OUT" /tmp/mock.log "$VIDEO_URI" || status=$?
+python3 apps/mobile/e2e/drive.py "$OUT" /tmp/mock.log "$VIDEO_URI" "$SHOT_URIS" || status=$?
 cp /tmp/mock.log "$OUT/mock-requests.log" || true
 adb logcat -d | grep -E "ReactNativeJS|AndroidRuntime|ShareIntent|MediaReader|NetworkSecurity|cleartext|ActivityManager.*(tripos|ANR|crash)" \
   | grep -vE "uiautomator|RuntimeInit|default boot image|lock profiling|Shutting down VM" | tail -300 > "$OUT/logcat.txt" || true

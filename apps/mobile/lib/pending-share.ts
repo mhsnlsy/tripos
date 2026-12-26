@@ -4,12 +4,13 @@ const KEY = "tripos.pending-share";
 
 /** A video or picture shared to TripOS, copied into the app's own cache. */
 export interface SharedFile { path: string; mime: string }
-export interface PendingShare { text: string; file?: SharedFile | null; at: number }
+export interface PendingShare { text: string; file?: SharedFile | null; files?: SharedFile[] | null; at: number }
 
-export function savePendingShare(text: string, file?: SharedFile | null) {
-  try { localStorage.setItem(KEY, JSON.stringify({ text, file: file ?? null, at: Date.now() } satisfies PendingShare)); } catch { /* storage unavailable */ }
+/** files: several pictures shared at once (a batch of screenshots); file: one video or picture. */
+export function savePendingShare(text: string, file?: SharedFile | null, files?: SharedFile[] | null) {
+  try { localStorage.setItem(KEY, JSON.stringify({ text, file: file ?? null, files: files?.length ? files : null, at: Date.now() } satisfies PendingShare)); } catch { /* storage unavailable */ }
 }
-export function takePendingShare(): { text: string; file: SharedFile | null } | null {
+export function takePendingShare(): { text: string; file: SharedFile | null; files: SharedFile[] } | null {
   try {
     const raw = localStorage.getItem(KEY);
     localStorage.removeItem(KEY);
@@ -17,8 +18,9 @@ export function takePendingShare(): { text: string; file: SharedFile | null } | 
     const p = JSON.parse(raw) as PendingShare;
     // A share older than a day is stale: the person has moved on.
     if (Date.now() - p.at >= 86_400_000) return null;
-    if (!p.text?.trim() && !p.file) return null;
-    return { text: p.text ?? "", file: p.file ?? null };
+    const files = Array.isArray(p.files) ? p.files : [];
+    if (!p.text?.trim() && !p.file && !files.length) return null;
+    return { text: p.text ?? "", file: p.file ?? null, files };
   } catch { return null; }
 }
 export function hasPendingShare() {

@@ -85,3 +85,26 @@ export async function readTikTokLink(link: string, onStep: (s: MediaStep) => voi
     notes: [got.notes, got.path && !reading ? "video read failed" : ""].filter(Boolean).join("; "),
   };
 }
+
+/** At most this many pictures are read from one share, so a big gallery pick stays quick. */
+export const MAX_SCREENSHOTS = 20;
+
+/**
+ * Reads several shared pictures (a batch of screenshots) one after another and joins their words into one text, so all
+ * their places come back as one list. A picture that can't be read, or has no words, is counted and skipped.
+ */
+export async function readScreenshots(files: SharedFile[], onProgress: (done: number) => void) {
+  const texts: string[] = [];
+  let unreadable = 0;
+  // Each picture gets a fair share of the 10,000 characters a share can carry.
+  const budget = Math.max(400, Math.floor(9000 / Math.max(1, files.length)));
+  for (const [i, f] of files.entries()) {
+    try {
+      const t = mediaReader ? (await mediaReader.readImage(f.path)).trim() : "";
+      if (t) texts.push(t.slice(0, budget)); else unreadable++;
+    } catch { unreadable++; }
+    finally { void mediaReader?.forget(f.path).catch(() => {}); }
+    onProgress(i + 1);
+  }
+  return { onScreen: texts.join("\n\n"), unreadable, read: texts.length };
+}

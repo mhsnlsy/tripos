@@ -1,19 +1,21 @@
 import { useMemo, useRef, useState } from "react";
-import { FlatList, Pressable, ScrollView, SectionList, View, useWindowDimensions, type ViewToken } from "react-native";
+import { FlatList, Linking, Pressable, ScrollView, SectionList, View, useWindowDimensions, type ViewToken } from "react-native";
 import { router } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 import { radius, space } from "@tripos/design-system";
 import { PlaceMap } from "../../components/place-map";
-import { Button, CategoryIcon, Chip, EmptyState, ErrorState, LoadingState, Screen, Segmented, SignedIn, T, TextField, fill, useGradients, usePalette } from "../../components/ui";
+import { Button, CategoryIcon, Chip, EmptyState, ErrorState, LoadingState, Notice, Screen, Segmented, SignedIn, T, TextField, fill, useGradients, usePalette } from "../../components/ui";
 import { api, type Place } from "../../lib/api";
 import { CollectionsPanel } from "./collections";
 import { categoryLabel, plural } from "../../lib/format";
+import { NEAR_M, byDistance, useNearby, walkLabel } from "../../lib/nearby";
+import { distanceLabel } from "../../lib/route";
 
 const where = (p: Place) => [p.city, p.country].filter(Boolean).join(", ") || p.address || "";
 
 /** One place in the strip over the map: tap opens it, swiping to it shows it on the map. */
-function PlaceCard({ p, width, focused }: { p: Place; width: number; focused: boolean }) {
+function PlaceCard({ p, width, focused, sub }: { p: Place; width: number; focused: boolean; sub?: string }) {
   const c = usePalette();
   const g = useGradients();
   return (
@@ -27,7 +29,7 @@ function PlaceCard({ p, width, focused }: { p: Place; width: number; focused: bo
       <CategoryIcon category={p.category} large />
       <View style={{ flex: 1, minWidth: 0 }}>
         <T weight="semibold" lines={1}>{p.name}</T>
-        <T size="label" tone="muted" lines={1}>{[categoryLabel[p.category] ?? "Yer", where(p)].filter(Boolean).join(" · ")}</T>
+        <T size="label" tone="muted" lines={1}>{sub ?? [categoryLabel[p.category] ?? "Yer", where(p)].filter(Boolean).join(" · ")}</T>
       </View>
       <Feather name="chevron-right" size={18} color={c.textFaint} />
     </Pressable>
@@ -51,14 +53,23 @@ function PlacesView() {
     return [...n.entries()].sort((a, b) => b[1] - a[1]).map(([k]) => k);
   }, [items]);
   const needle = text.trim().toLocaleLowerCase();
-  const shown = useMemo(() => items.filter((p) => (!cat || p.category === cat)
+  const near = useNearby();
+  const here = near.state.status === "on" ? near.state.here : null;
+  const matching = useMemo(() => items.filter((p) => (!cat || p.category === cat)
     && (!needle || [p.name, p.city, p.address, p.country].some((v) => v?.toLocaleLowerCase().includes(needle)))), [items, cat, needle]);
+  // "Yakınımda": only the places within a walk, nearest first, each with how far it is.
+  const ranked = useMemo(() => (here ? byDistance(matching, here) : []), [matching, here]);
+  const distance = useMemo(() => new Map(ranked.map((r) => [r.p.id, r.m])), [ranked]);
+  const shown = useMemo(() => (here ? ranked.filter((r) => r.m <= NEAR_M).map((r) => r.p) : matching), [here, ranked, matching]);
+  const nearest = here && !shown.length ? ranked[0] : undefined;
+  const nearOn = near.state.status !== "off";
   // The list groups places by city, biggest first, so the library reads like the trips it came from.
   const sections = useMemo(() => {
+    if (here) return shown.length ? [{ title: "Yakınında", data: shown }] : [];
     const g = new Map<string, Place[]>();
     for (const p of shown) { const k = p.city || p.country || "Diğer yerler"; g.set(k, [...(g.get(k) ?? []), p]); }
     return [...g.entries()].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0])).map(([title, data]) => ({ title, data }));
-  }, [shown]);
+  }, [shown, here]);
   const cardWidth = Math.min(width - space.lg * 2 - 28, 360);
   const step = cardWidth + space.sm;
   const onViewable = useRef(({ viewableItems }: { viewableItems: ViewToken<Place>[] }) => {
@@ -84,18 +95,38 @@ function PlacesView() {
   const filters = (
     <View style={{ gap: space.sm, paddingHorizontal: space.lg }}>
       <TextField value={text} onChangeText={setText} placeholder="Yerlerinde ara" accessibilityLabel="Yerlerde ara" returnKeyType="search" />
-      {cats.length > 1 && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 6 }}>
-          <Chip label="Tümü" selected={!cat} onPress={() => setCat(null)} />
-          {cats.map((k) => <Chip key={k} label={categoryLabel[k] ?? "Yer"} selected={cat === k} onPress={() => setCat(cat === k ? null : k)} />)}
-        </ScrollView>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 6 }}>
+        <Chip label="Yakınımda" selected={nearOn} onPress={() => { if (nearOn) near.stop(); else void near.start(); }} />
+        {cats.length > 1 && (
+          <>
+            <Chip label="Tümü" selected={!cat} onPress={() => setCat(null)} />
+            {cats.map((k) => <Chip key={k} label={categoryLabel[k] ?? "Yer"} selected={cat === k} onPress={() => setCat(cat === k ? null : k)} />)}
+          </>
+        )}
+      </ScrollView>
+      {near.state.status === "asking" && <T size="label" tone="muted">Konumun alınıyor…</T>}
+      {near.state.status === "denied" && (
+        <Notice>
+          {near.state.canAskAgain
+            ? "Konum izni verilmedi. Yakınındaki yerleri görmek için Yakınımda'ya yeniden dokunup izin verebilirsin."
+            : "Konum izni kapalı. Yakınındaki yerleri görmek için telefonun ayarlarından TripOS'a konum izni verebilirsin."}
+        </Notice>
+      )}
+      {near.state.status === "denied" && !near.state.canAskAgain && (
+        <Button label="Ayarları aç" icon="settings" size="sm" variant="secondary" onPress={() => { void Linking.openSettings(); }} />
+      )}
+      {near.state.status === "error" && <Notice>Konumun şu an alınamadı. Konumun açık mı diye bakıp Yakınımda'ya yeniden dokunabilirsin.</Notice>}
+      {here && !shown.length && (
+        <T size="label" tone="muted">
+          {nearest ? `${distanceLabel(NEAR_M)} içinde kayıtlı yerin yok. En yakını ${nearest.p.name}, ${distanceLabel(nearest.m)} uzakta.` : "Konumu bilinen kayıtlı yerin yok."}
+        </T>
       )}
     </View>
   );
 
   return (
     <Screen title="Yerlerim" pad={false} scroll={false}
-      meta={shown.length === items.length ? plural(items.length, "yer") : `${items.length} yerden ${shown.length} tanesi`}>
+      meta={here ? `Yakınında ${plural(shown.length, "yer")}` : shown.length === items.length ? plural(items.length, "yer") : `${items.length} yerden ${shown.length} tanesi`}>
       <View style={{ paddingHorizontal: space.lg }}>
         <Segmented value={mode} onChange={setMode} options={[["map", "Harita"], ["list", "Liste"], ["collections", "Koleksiyon"]]} />
       </View>
@@ -113,9 +144,9 @@ function PlacesView() {
               contentContainerStyle={{ paddingHorizontal: space.lg, gap: space.sm }}
               snapToInterval={step} decelerationRate="fast" getItemLayout={(_d, i) => ({ length: step, offset: step * i, index: i })}
               onViewableItemsChanged={onViewable} viewabilityConfig={{ itemVisiblePercentThreshold: 60 }}
-              renderItem={({ item }) => <PlaceCard p={item} width={cardWidth} focused={focus === item.id} />} />
+              renderItem={({ item }) => <PlaceCard p={item} width={cardWidth} focused={focus === item.id} sub={distance.has(item.id) && here ? walkLabel(distance.get(item.id)!) : undefined} />} />
           )}
-          {!shown.length && (
+          {!shown.length && !here && (
             <View pointerEvents="none" style={{ position: "absolute", left: space.lg, right: space.lg, bottom: space.lg, padding: 12, borderRadius: radius.md, backgroundColor: c.surface }}>
               <T tone="muted" style={{ textAlign: "center" }}>Aramana uyan yer yok.</T>
             </View>
@@ -124,7 +155,7 @@ function PlacesView() {
       ) : (
         <SectionList sections={sections} keyExtractor={(p) => p.id} stickySectionHeadersEnabled={false} keyboardShouldPersistTaps="handled"
           style={{ marginTop: space.sm }} contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: space.xxl }}
-          ListEmptyComponent={<T tone="muted" style={{ marginTop: space.md }}>Aramana uyan yer yok.</T>}
+          ListEmptyComponent={here ? null : <T tone="muted" style={{ marginTop: space.md }}>Aramana uyan yer yok.</T>}
           renderSectionHeader={({ section }) => (
             <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8, paddingTop: space.lg, paddingBottom: space.sm }}>
               <T size="title" weight="semibold">{section.title}</T>
@@ -143,7 +174,9 @@ function PlacesView() {
               <CategoryIcon category={item.category} />
               <View style={{ flex: 1, minWidth: 0 }}>
                 <T weight="medium" lines={1}>{item.name}</T>
-                <T size="label" tone="muted" lines={1}>{[categoryLabel[item.category] ?? "Yer", item.address].filter(Boolean).join(" · ")}</T>
+                <T size="label" tone="muted" lines={1}>
+                  {distance.has(item.id) && here ? walkLabel(distance.get(item.id)!) : [categoryLabel[item.category] ?? "Yer", item.address].filter(Boolean).join(" · ")}
+                </T>
               </View>
               <Feather name="chevron-right" size={16} color={c.textFaint} />
             </Pressable>

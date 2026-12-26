@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { analyze, namesMatch, sharedArea } from "../src/services/analyze";
+import { analyze, mergeSameNames, namesMatch, sharedArea } from "../src/services/analyze";
 import { canonicalTikTok, gatherContent, isSafeUrl, parseHtml } from "../src/services/content";
 import { parsePlaces } from "../src/services/extract";
 import { searchPlaces, type Area, type PlaceMatch } from "../src/services/geocode";
@@ -159,6 +159,22 @@ describe("places in one area", () => {
     const out = await analyze({ fetcher: vi.fn(), extractor, pause, search }, { url: null, platform: "other", texts: ["Tersane İstanbul GODIVA MAGNUM"] });
     expect(out.candidates[0]).toMatchObject({ name: "GODIVA", matches: [] });
     expect(out.candidates[1]).toMatchObject({ matches: [{ providerPlaceId: "W1" }] });
+  });
+});
+
+describe("a batch of screenshots", () => {
+  const pause = async () => {};
+  const p = (name: string, city: string | null, confidence = 0.8) => ({ name, category: "cafe", city, country: city ? "Turkey" : null, evidence: name, confidence });
+  it("names a place once when several pictures show it", () => {
+    expect(mergeSameNames([p("Karaköy Güllüoğlu", null, 0.6), p("karakoy gulluoglu", "Istanbul", 0.9), p("Galata Tower", "Istanbul")]))
+      .toEqual([{ ...p("Karaköy Güllüoğlu", "Istanbul", 0.9), country: "Turkey", evidence: "Karaköy Güllüoğlu" }, p("Galata Tower", "Istanbul")]);
+    expect(mergeSameNames([p("Starbucks", "Istanbul"), p("Starbucks", "Ankara")])).toHaveLength(2);
+  });
+  it("drops a second name that turns out to be the same place on the map", async () => {
+    const extractor = { extract: async () => [p("Galata Kulesi", "Istanbul"), p("Galata Tower", "Istanbul")] };
+    const tower: PlaceMatch = { provider: "osm", providerPlaceId: "N3", name: "Galata Kulesi", category: "viewpoint", address: null, city: "Istanbul", country: "Türkiye", latitude: 41.0256, longitude: 28.9742 };
+    const out = await analyze({ fetcher: vi.fn(), extractor, pause, search: async () => [tower] }, { url: null, platform: "other", texts: ["Galata Kulesi ... Galata Tower"] });
+    expect(out.candidates).toHaveLength(1);
   });
 });
 

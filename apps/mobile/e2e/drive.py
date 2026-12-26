@@ -145,6 +145,16 @@ def share_video(uri):
     adb("shell", "am", "start", "-a", "android.intent.action.SEND", "-t", "video/mp4", "-d", uri,
         "--eu", "android.intent.extra.STREAM", uri, "--grant-read-uri-permission", "-n", f"{PKG}/.MainActivity")
 
+def share_screenshots(uris):
+    # A gallery app sends several pictures as one ACTION_SEND_MULTIPLE and lets TripOS read each. The shell can't attach
+    # several readable pictures to one intent, so it first hands the app each one with a read grant, on an action the
+    # app ignores, then sends the list as address strings.
+    for u in uris:
+        adb("shell", "am", "start", "-a", "app.tripos.e2e.GRANT", "-d", u, "--grant-read-uri-permission", "-n", f"{PKG}/.MainActivity")
+        time.sleep(0.5)
+    adb("shell", "am", "start", "-a", "android.intent.action.SEND_MULTIPLE", "-t", "image/png",
+        "--esal", "android.intent.extra.STREAM", ",".join(uris), "-n", f"{PKG}/.MainActivity")
+
 def fill_sign_in():
     type_into("E-posta", "e2e@tripos.test"); type_into("Şifre", "correct-horse-1"); hide_keyboard()
     # With "Continue with Google" above the form, the Sign in button can sit below the fold.
@@ -279,6 +289,23 @@ def main():
         assert "[On screen in the video]" in sent and "Galata" in sent, f"screen text missing: {sent!r}"
         assert "[Said in the video]" in sent and "Güllüoğlu" in sent, f"speech missing: {sent!r}"
         print("video share text:", sent.replace("\n", " / ")[:400], flush=True)
+    # Several screenshots shared at once: all are read on the phone and their places come back as one list.
+    shots = [u for u in (sys.argv[4] if len(sys.argv) > 4 else "").split(",") if u]
+    if shots:
+        adb("shell", "input", "keyevent", "4"); time.sleep(1)
+        before = len(requests("POST", "/v1/shares"))
+        share_screenshots(shots)
+        # Four small pictures read in about a second, so the reading screen may already be gone.
+        time.sleep(0.5)
+        if next(nodes(dump(), text="Ekran görüntüleri okunuyor…"), None) is not None: shot("screenshots-reading")
+        find(text="2 yer bulundu", timeout=120); shot("screenshots-places")
+        sent = requests("POST", "/v1/shares")
+        assert len(sent) == before + 1, "the screenshots did not go as one share"
+        body = sent[-1]["body"]
+        text = body.get("sharedText", "")
+        assert "Galata Tower" in text and "Güllüoğlu" in text, f"screenshot words missing: {text!r}"
+        assert body.get("readNotes", "").startswith("screenshots: 3 read, 1 without text"), f"notes: {body.get('readNotes')!r}"
+        print("screenshots text:", text.replace("\n", " / ")[:300], flush=True)
     # A share link opened from another app (a chat, the browser) shows the collection read-only in the app.
     token = re.search(r"/s/([A-Za-z0-9_-]+)", link).group(1)
     adb("shell", "input", "keyevent", "4"); time.sleep(1)
@@ -299,6 +326,17 @@ def main():
     adb("shell", "am", "force-stop", PKG); time.sleep(1); adb("shell", "monkey", "-p", PKG, "-c", "android.intent.category.LAUNCHER", "1"); time.sleep(4)
     find(text="Sıradaki durak · 2/2", timeout=40); tap(desc="Bugünkü gezi planını aç"); find(desc="Gidildi"); shot("today-plan")
     back_to_tabs()
+    # Yakınımda: the phone's position is read only when tapped; the saved places within a walk come nearest first.
+    adb("emu", "geo", "fix", "28.9772", "41.0223"); time.sleep(2); adb("emu", "geo", "fix", "28.9772", "41.0223")
+    tab("Yerler"); time.sleep(2); tap(text="Liste"); time.sleep(1)
+    tap(text="Yakınımda")
+    for label in ("While using the app", "Uygulamayı kullanırken", "Only this time"):
+        if next(nodes(dump(), text=label, contains=True), None) is not None: tap(text=label, contains=True); break
+    find(text="Yakınında", contains=True, timeout=40); find(text="yürüme", contains=True); shot("nearby")
+    first = [n.get("text") for n in nodes(dump(), text="yürüme", contains=True)]
+    print("nearby rows:", first, flush=True)
+    assert first and first[0].startswith(("0 m", "50 m", "100 m")), f"the nearest place is not first: {first}"
+    tap(text="Harita"); time.sleep(4); shot("nearby-map"); tap(text="Yakınımda")
     # Dark theme: the same main screens, for a look at the colours (screenshots only).
     adb("shell", "cmd", "uimode", "night", "yes"); time.sleep(3)
     back_to_tabs(); tab("Ana sayfa"); time.sleep(2); shot("dark-home")
