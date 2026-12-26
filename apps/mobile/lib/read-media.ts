@@ -101,7 +101,7 @@ export async function readScreenshots(files: SharedFile[], onProgress: (done: nu
   for (const [i, f] of files.entries()) {
     try {
       const t = mediaReader ? (await mediaReader.readImage(f.path)).trim() : "";
-      if (t) texts.push(`(${i + 1})\n${t.slice(0, budget)}`); else unreadable++;
+      if (t) texts.push(t.slice(0, budget)); else unreadable++;
     } catch { unreadable++; }
     finally { void mediaReader?.forget(f.path).catch(() => {}); }
     onProgress(i + 1);

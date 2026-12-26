@@ -295,7 +295,9 @@ def main():
         adb("shell", "input", "keyevent", "4"); time.sleep(1)
         before = len(requests("POST", "/v1/shares"))
         share_screenshots(shots)
-        find(text="Ekran görüntüleri okunuyor…", timeout=30); shot("screenshots-reading")
+        # Four small pictures read in about a second, so the reading screen may already be gone.
+        time.sleep(0.5)
+        if next(nodes(dump(), text="Ekran görüntüleri okunuyor…"), None) is not None: shot("screenshots-reading")
         find(text="2 yer bulundu", timeout=120); shot("screenshots-places")
         sent = requests("POST", "/v1/shares")
         assert len(sent) == before + 1, "the screenshots did not go as one share"

@@ -49,7 +49,7 @@ export default function Incoming() {
       setPhase("screen");
       void readScreenshots(pending.files, (done) => setBatch((b) => b && { ...b, done })).then((r) => {
         setBatch({ total: pending.files.length, done: pending.files.length, unreadable: r.unreadable });
-        const all = composeShareText(pending.text, { spoken: "", onScreen: r.onScreen });
+        const all = composeShareText(pending.text || `${r.read} ekran görüntüsü`, { spoken: "", onScreen: r.onScreen });
         if (!r.read || !all.trim()) { setPhase("empty"); return; }
         setComposed(all);
         setPhase("sending");
