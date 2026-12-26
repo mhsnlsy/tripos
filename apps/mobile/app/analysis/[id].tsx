@@ -11,7 +11,7 @@ import {
   Button, Card, CategoryIcon, ErrorNote, ErrorState, LoadingState, Notice, Option, Pill, Screen, Segmented, Sheet, SignedIn, T, TextField, toast, usePalette,
 } from "../../components/ui";
 import { api, type Analysis, type Candidate, type PlaceMatch } from "../../lib/api";
-import { categoryLabel, hostOf, platformName, plural } from "../../lib/format";
+import { categoryLabel, hostOf, platformName, plural, readableShared } from "../../lib/format";
 
 const confidence = { high: "Kesin", medium: "Büyük ihtimalle", low: "Emin değil" } as const;
 const why: Record<string, string> = {
@@ -154,7 +154,7 @@ function AnalysisView({ id }: { id: string }) {
       title={working ? "Yerler aranıyor…" : live.length ? `${plural(live.length, "yer")} bulundu` : "Henüz yer yok"}>
       {source.url
         ? <SourceLink url={source.url} title={source.title || source.url} image={source.image} />
-        : !!source.text && <T tone="muted" lines={3}>{source.text}</T>}
+        : !!source.text && <T tone="muted" lines={3}>{readableShared(source.text)}</T>}
 
       {working && !run.error && (
         <Card>

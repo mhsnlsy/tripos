@@ -99,7 +99,9 @@ function PlacesView() {
         <Chip label="Yakınımda" selected={nearOn} onPress={() => { if (nearOn) near.stop(); else void near.start(); }} />
         {cats.length > 1 && (
           <>
-            <Chip label="Tümü" selected={!cat} onPress={() => setCat(null)} />
+            {/* Yakınımda is where; the chips after the line are what kind of place, so "all kinds" reads as its own choice. */}
+            <View style={{ width: 1, alignSelf: "stretch", marginVertical: 6, marginHorizontal: 4, backgroundColor: c.border }} />
+            <Chip label="Tüm türler" selected={!cat} onPress={() => setCat(null)} />
             {cats.map((k) => <Chip key={k} label={categoryLabel[k] ?? "Yer"} selected={cat === k} onPress={() => setCat(cat === k ? null : k)} />)}
           </>
         )}
