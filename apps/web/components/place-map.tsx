@@ -13,7 +13,7 @@ const cssVar = (name: string, fallback: string) =>
 
 /**
  * Saved places on a map. `numbered` draws stop numbers and the walking order as a line (trip days).
- * `pins` numbers every place to match the list beside the map, without a line or cards, and offers "where am I".
+ * `pins` (light style, dimmed by CSS in dark mode, where the dark style is hard to read) numbers every place to match the list beside the map, without a line or cards, and offers "where am I".
  * `focus` flies to one place and opens its card; `onSelect` reports a click on a pin.
  */
 export function PlaceMap({ places, tall, numbered, pins, focus, onSelect, className }: {
@@ -53,7 +53,7 @@ export function PlaceMap({ places, tall, numbered, pins, focus, onSelect, classN
       const accent = cssVar("--accent", "#F0531C"), onAccent = cssVar("--onAccent", "#FFFFFF"), ring = cssVar("--surface", "#FFFFFF");
       let m: MlMap;
       try {
-        m = new ml.Map({ container: el.current, style: dark ? STYLES.dark : STYLES.light, center: [20, 30], zoom: 1.2, attributionControl: { compact: true }, cooperativeGestures: false });
+        m = new ml.Map({ container: el.current, style: dark && !pins ? STYLES.dark : STYLES.light, center: [20, 30], zoom: 1.2, attributionControl: { compact: true }, cooperativeGestures: false });
       } catch {
         el.current.innerHTML = '<div class="map-note">The map can’t be shown in this browser.</div>';
         return;
@@ -65,7 +65,7 @@ export function PlaceMap({ places, tall, numbered, pins, focus, onSelect, classN
       else if (located.length > 1) {
         const b = new ml.LngLatBounds();
         located.forEach((p) => b.extend([p.longitude!, p.latitude!]));
-        m.fitBounds(b, { padding: pins ? { top: 28, bottom: 34, left: 28, right: 44 } : 60, maxZoom: 15, duration: 0 });
+        m.fitBounds(b, { padding: pins ? { top: 28, bottom: 58, left: 28, right: 44 } : 60, maxZoom: 15, duration: 0 });
       }
       if (pins) {
         located.forEach((p, i) => {
