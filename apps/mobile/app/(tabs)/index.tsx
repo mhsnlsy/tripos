@@ -187,7 +187,7 @@ function Dashboard() {
       {!!places.data && <WeekendCard places={places.data.items} />}
       {placeCount > 0 && (
         <List>
-          <Row title="İki saatim var" detail="Yakınındaki kayıtlı yerlerden kısa bir rota" last leading={<IconTile icon="clock" />}
+          <Row title="İki saatim var" detail="Yakınındaki yerlerden kısa rota" last leading={<IconTile icon="clock" />}
             trailing={<Feather name="chevron-right" size={16} color={c.textFaint} />} onPress={() => router.push("/free-time")} />
         </List>
       )}
