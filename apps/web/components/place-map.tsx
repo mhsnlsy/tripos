@@ -14,10 +14,11 @@ const cssVar = (name: string, fallback: string) =>
 /**
  * Saved places on a map. `numbered` draws stop numbers and the walking order as a line (trip days).
  * `pins` (light style, dimmed by CSS in dark mode, where the dark style is hard to read) numbers every place to match the list beside the map, without a line or cards, and offers "where am I".
+ * `lines` draws the order of each day of a programme under the pins.
  * `focus` flies to one place and opens its card; `onSelect` reports a click on a pin.
  */
-export function PlaceMap({ places, tall, numbered, pins, focus, onSelect, className }: {
-  places: MapPlace[]; tall?: boolean; numbered?: boolean; pins?: boolean; focus?: string | null; onSelect?: (id: string) => void; className?: string;
+export function PlaceMap({ places, tall, numbered, pins, lines, focus, onSelect, className }: {
+  places: MapPlace[]; tall?: boolean; numbered?: boolean; pins?: boolean; lines?: [number, number][][]; focus?: string | null; onSelect?: (id: string) => void; className?: string;
 }) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<MlMap | null>(null);
@@ -27,7 +28,7 @@ export function PlaceMap({ places, tall, numbered, pins, focus, onSelect, classN
   const select = useRef(onSelect);
   select.current = onSelect;
   const located = places.filter((p) => p.latitude !== null && p.longitude !== null);
-  const key = JSON.stringify([numbered, pins, located.map((p) => [p.id, p.latitude, p.longitude])]);
+  const key = JSON.stringify([numbered, pins, lines, located.map((p) => [p.id, p.latitude, p.longitude])]);
 
   const showCard = (id: string) => {
     const m = map.current, ml = lib.current;
@@ -77,6 +78,10 @@ export function PlaceMap({ places, tall, numbered, pins, focus, onSelect, classN
           pin.addEventListener("click", (e) => { e.stopPropagation(); select.current?.(p.id); });
           markers.current.set(p.id, new ml.Marker({ element: pin }).setLngLat([p.longitude!, p.latitude!]).addTo(m));
         });
+        if (lines?.length) m.on("load", () => {
+          m.addSource("route", { type: "geojson", data: { type: "Feature", properties: {}, geometry: { type: "MultiLineString", coordinates: lines.filter((l) => l.length > 1) } } });
+          m.addLayer({ id: "route", type: "line", source: "route", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": accent, "line-width": 2.5, "line-opacity": 0.7, "line-dasharray": [0.5, 2] } });
+        });
         return;
       }
       m.on("load", () => {
@@ -116,7 +121,7 @@ export function PlaceMap({ places, tall, numbered, pins, focus, onSelect, classN
     const p = located.find((x) => x.id === focus);
     markers.current.forEach((marker, id) => marker.getElement().classList.toggle("on", id === focus));
     if (!m || !p) return;
-    m.easeTo({ center: [p.longitude!, p.latitude!], zoom: Math.max(m.getZoom(), 16.6), duration: 300 });
+    m.easeTo({ center: [p.longitude!, p.latitude!], zoom: Math.max(m.getZoom(), 15), duration: 600 });
     if (!pins) showCard(p.id);
   }, [focus]);
 

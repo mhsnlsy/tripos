@@ -11,7 +11,7 @@ import {
   fill, useGradients,
 } from "../../components/ui";
 import { api, type CollectionDetail, type Place, type PlaceMatch } from "../../lib/api";
-import { collectionName, categoryLabel, plural } from "../../lib/format";
+import { collectionName, categoryLabel, plural, withoutLinks } from "../../lib/format";
 
 type SheetState = "add" | "edit" | "delete" | "share" | "trip" | { note: Place } | { remove: Place } | null;
 
@@ -48,7 +48,7 @@ function CollectionView({ id }: { id: string }) {
           <IconButton bordered icon="trash-2" label="Koleksiyonu sil" onPress={() => open("delete")} />
         </>
       }>
-      {!!c.description && <T tone="muted">{c.description}</T>}
+      {!!c.description && <T tone="muted">{withoutLinks(c.description)}</T>}
       <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
         {!!c.places.length && <View style={{ flex: 1 }}><Segmented value={view} onChange={setView} options={[["list", "Liste"], ["map", "Harita"]]} /></View>}
         <Button label="Yer ekle" icon="plus" size="sm" onPress={() => open("add")} />
