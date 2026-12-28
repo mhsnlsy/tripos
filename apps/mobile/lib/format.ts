@@ -93,3 +93,6 @@ export const collectionName = (title: string) => (title === "Saved" ? "Kaydedile
 /** Shared text as a person reads it: without the section labels the phone adds for the server ("[Said in the video]"). */
 export const readableShared = (text: string) =>
   text.split("\n").filter((l) => !/^\[(Said|On screen) in the video\]$/.test(l.trim())).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+
+/** A collection's description without web addresses: links to its programmes are for the guest page. */
+export const withoutLinks = (text: string) => text.replace(/https?:\/\/\S+/g, "").trim();

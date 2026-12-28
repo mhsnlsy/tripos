@@ -2,12 +2,13 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { Eye, Link2Off, Navigation } from "lucide-react";
 import { Logo } from "../../components/brand";
 import { PlaceMap } from "../../components/place-map";
 import { EmptyState, ErrorNote, LoadingState } from "../../components/ui";
 import { getShared, type Shared, type SharedPlace } from "../../lib/api";
+import { legText, splitProgrammes, splitTime } from "../../lib/guide";
 import { categoryLabel, dateParts, dateRange, directionsUrl, mapsRouteUrl, plural } from "../../lib/format";
 
 /** A trip or collection opened from its owner's share link: read-only, no account needed. */
@@ -116,42 +117,82 @@ function SharedTrip({ trip }: { trip: Trip }) {
   );
 }
 
+/** One tab of a guest map: a day-by-day programme, or every place. */
+interface GuideView { label: string; days: SharedPlace[][] }
+
 /** A map someone made for a guest, such as a guide after a tour: their title and notes, a numbered map that stays in
- *  view while the list scrolls, and directions in the phone's own maps app. */
+ *  view while the list scrolls, and directions in the phone's own maps app. Share links of the owner's trips written
+ *  in the collection's description open as programmes ("1 day", "2 days") ahead of the full list. */
 function SharedCollection({ collection: c }: { collection: Collection }) {
-  const [focus, setFocus] = useState<string | null>(null);
-  const cities = new Set(c.places.map((p) => p.city).filter(Boolean));
-  const located = c.places.map((p, i) => ({ ...p, id: String(i) })).filter((p) => p.latitude !== null);
-  const number = new Map(located.map((p, i) => [p.id, i + 1]));
-  const pick = (i: string) => { setFocus(i); document.getElementById(`p-${i}`)?.scrollIntoView({ behavior: "smooth", block: "start" }); };
+  const { text, tokens } = splitProgrammes(c.description);
+  const trips = useQueries({ queries: tokens.map((t) => ({ queryKey: ["shared", t], retry: 1, queryFn: () => getShared(t) })) });
+  const [tab, setTab] = useState(0);
+  if (trips.some((t) => t.isPending)) return <LoadingState />;
+  const views: GuideView[] = trips.flatMap(({ data: t }) => {
+    const days = t?.kind === "trip" ? t.days.map((d) => d.places).filter((d) => d.length) : [];
+    return days.length ? [{ label: plural(days.length, "day"), days }] : [];
+  });
+  views.push({ label: "All places", days: [c.places] });
+  const view = views[Math.min(tab, views.length - 1)]!;
   return (
     <>
       <header className="guide-head">
         <h1>{c.title}</h1>
-        {c.description && <p>{c.description}</p>}
+        {text && <p>{text}</p>}
       </header>
-      {!c.places.length ? <p className="muted">No places on this map yet.</p> : (
-        <div className="guide-split">
-          {!!located.length && <div className="guide-map"><PlaceMap places={located} pins focus={focus} onSelect={pick} /></div>}
-          <ol className="guide-list">
-            {c.places.map((p, i) => {
-              const id = String(i), n = number.get(id);
-              return (
-                <li key={id} id={`p-${id}`} className={focus === id ? "on" : undefined}>
-                  <button type="button" className="guide-place" onClick={() => setFocus(id)} disabled={!n} aria-label={n ? `Show ${p.name} on the map` : p.name}>
-                    <span className="guide-n" aria-hidden>{n ?? "–"}</span>
-                    <span className="guide-name"><strong>{p.name}</strong><small>{[categoryLabel[p.category] ?? "Place", cities.size > 1 && p.city].filter(Boolean).join(" · ")}</small></span>
-                  </button>
-                  <a className="button secondary sm" href={directionsUrl(p)} target="_blank" rel="noreferrer" aria-label={`Directions to ${p.name}`}><Navigation size={13} aria-hidden /> Directions</a>
-                  {p.note && <p>{p.note}</p>}
-                </li>
-              );
-            })}
-          </ol>
+      {views.length > 1 && (
+        <div className="segmented guide-tabs" role="tablist" aria-label="Programmes">
+          {views.map((v, i) => <button key={i} type="button" role="tab" aria-selected={v === view} onClick={() => setTab(i)}>{v.label}</button>)}
         </div>
       )}
+      {!view.days.some((d) => d.length) ? <p className="muted">No places on this map yet.</p>
+        : <GuidePlaces key={views.indexOf(view)} days={view.days} programme={view !== views[views.length - 1]} />}
       <footer className="guide-foot"><Link href="/">Made with TripOS</Link></footer>
     </>
+  );
+}
+
+function GuidePlaces({ days, programme }: { days: SharedPlace[][]; programme: boolean }) {
+  const [focus, setFocus] = useState<string | null>(null);
+  const all = days.flat();
+  const cities = new Set(all.map((p) => p.city).filter(Boolean));
+  const located = all.map((p, i) => ({ ...p, id: String(i) })).filter((p) => p.latitude !== null);
+  const number = new Map(located.map((p, i) => [p.id, i + 1]));
+  const lines = programme ? days.map((d) => d.filter((p) => p.latitude !== null && p.longitude !== null).map((p) => [p.longitude!, p.latitude!] as [number, number])) : undefined;
+  const pick = (i: string) => { setFocus(i); document.getElementById(`p-${i}`)?.scrollIntoView({ behavior: "smooth", block: "start" }); };
+  const starts = days.map((_, i) => days.slice(0, i).reduce((n, d) => n + d.length, 0));
+  return (
+    <div className="guide-split">
+      {!!located.length && <div className="guide-map"><PlaceMap places={located} pins lines={lines} focus={focus} onSelect={pick} /></div>}
+      <div>
+        {days.map((places, d) => (
+          <section key={d}>
+            {days.length > 1 && <h2 className="guide-day">Day {d + 1}</h2>}
+            <ol className="guide-list">
+              {places.map((p, i) => {
+                const id = String(starts[d]! + i), n = number.get(id), { time, note } = programme ? splitTime(p.note) : { time: null, note: p.note };
+                const next = programme ? places[i + 1] : undefined, leg = next && legText(p, next);
+                return (
+                  <li key={id} id={`p-${id}`} className={focus === id ? "on" : undefined}>
+                    <button type="button" className="guide-place" onClick={() => setFocus(id)} disabled={!n} aria-label={n ? `Show ${p.name} on the map` : p.name}>
+                      <span className="guide-n" aria-hidden>{n ?? "–"}</span>
+                      <span className="guide-name">
+                        {time && <span className="guide-time">{time}</span>}
+                        <strong>{p.name}</strong>
+                        {!time && <small>{[categoryLabel[p.category] ?? "Place", cities.size > 1 && p.city].filter(Boolean).join(" · ")}</small>}
+                      </span>
+                    </button>
+                    <a className="button secondary sm" href={directionsUrl(p)} target="_blank" rel="noreferrer" aria-label={`Directions to ${p.name}`}><Navigation size={13} aria-hidden /> Directions</a>
+                    {note && <p>{note}</p>}
+                    {leg && <p className="guide-leg">{leg}</p>}
+                  </li>
+                );
+              })}
+            </ol>
+          </section>
+        ))}
+      </div>
+    </div>
   );
 }
 

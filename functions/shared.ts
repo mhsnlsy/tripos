@@ -26,7 +26,9 @@ function describe(s: Shared) {
     return [s.destination, n(s.days.length, "day"), n(stops, "stop")].filter(Boolean).join(" · ") + ". View the plan and map on TripOS.";
   }
   const cities = [...new Set(s.places.map((p) => p.city).filter(Boolean))].slice(0, 3).join(", ");
-  return s.description?.slice(0, 160) || [n(s.places.length, "place"), cities].filter(Boolean).join(" · ") + ". Open the map.";
+  // Links to programmes in the description are for the page, not for the preview.
+  const text = s.description?.replace(/https?:\/\/\S+/g, "").replace(/\s+/g, " ").trim();
+  return text?.slice(0, 160) || [n(s.places.length, "place"), cities].filter(Boolean).join(" · ") + ". Open the map.";
 }
 
 export const onRequestGet = async ({ request, env, next }: Context) => {

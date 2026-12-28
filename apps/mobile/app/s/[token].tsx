@@ -3,7 +3,7 @@ import { useLocalSearchParams } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { Button, Card, CategoryIcon, EmptyState, ErrorState, LoadingState, Screen, T } from "../../components/ui";
 import { getShared, type SharedPlace } from "../../lib/api";
-import { categoryLabel, mapsPlaceUrl, plural } from "../../lib/format";
+import { categoryLabel, mapsPlaceUrl, plural, withoutLinks } from "../../lib/format";
 
 /** Opens https://tripos.muhsinulusoy.dev/s/<token> links in the app: a read-only trip or collection. */
 export default function SharedLink() {
@@ -26,7 +26,7 @@ export default function SharedLink() {
   return (
     <Screen back="Ana sayfa" title={s.title} meta={meta}>
       <T size="label" tone="muted">Seninle paylaşıldı. Bakabilirsin, değiştirebilen sadece sahibi.</T>
-      {s.kind === "collection" && s.description ? <T tone="muted">{s.description}</T> : null}
+      {s.kind === "collection" && s.description ? <T tone="muted">{withoutLinks(s.description)}</T> : null}
       {s.kind === "trip"
         ? s.days.map((d) => (
             <View key={d.number} style={{ gap: 8 }}>
