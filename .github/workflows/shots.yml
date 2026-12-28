@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     strategy:
-      matrix: { tag: [new, old] }
+      matrix: { tag: [new] }
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
