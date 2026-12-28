@@ -1,0 +1,30 @@
+name: Shots (preview branch only)
+on:
+  push:
+    branches: [guest-map-preview]
+permissions:
+  contents: write
+env: { TURBO_TELEMETRY_DISABLED: 1 }
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      matrix: { tag: [new, old] }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: |
+          cp -r .shots /tmp/s
+          if [ "${{ matrix.tag }}" = old ]; then git checkout -q origin/main -- apps functions packages; fi
+          pnpm install --frozen-lockfile && pnpm --filter @tripos/web build
+      - run: node /tmp/s/shots.mjs "$PWD/apps/web/out" ${{ matrix.tag }}
+      - name: Push pictures
+        run: |
+          B=guest-map-shots-${{ matrix.tag }}
+          mkdir /tmp/p && cp shots/*.png /tmp/p && cd /tmp/p && git init -q -b $B && git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm shots
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" $B
