@@ -116,7 +116,7 @@ export function PlaceMap({ places, tall, numbered, pins, focus, onSelect, classN
     const p = located.find((x) => x.id === focus);
     markers.current.forEach((marker, id) => marker.getElement().classList.toggle("on", id === focus));
     if (!m || !p) return;
-    m.easeTo({ center: [p.longitude!, p.latitude!], zoom: Math.max(m.getZoom(), 15), duration: 600 });
+    m.easeTo({ center: [p.longitude!, p.latitude!], zoom: Math.max(m.getZoom(), 16.6), duration: 300 });
     if (!pins) showCard(p.id);
   }, [focus]);
 

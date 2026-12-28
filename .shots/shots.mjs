@@ -24,19 +24,7 @@ const UA = { iphone: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) App
 fs.mkdirSync("shots", { recursive: true });
 const snap = async (n) => { const s = await cdp("Page.captureScreenshot", { format: "png" }); fs.writeFileSync(`shots/${tag}-${n}.png`, Buffer.from(s.data, "base64")); };
 const tapAt = async (sel) => { const b = await js(`(()=>{const e=document.querySelector(${JSON.stringify(sel)});if(!e)return null;const r=e.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()`); if (!b) return console.log("missing", sel); const [x, y] = b; await cdp("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] }); await cdp("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); };
-for (const [name, w, h, ua, dark] of [["iphone", 390, 760, "iphone"], ["android", 360, 700, "android"], ["dark", 390, 760, "iphone", true], ["desktop", 1280, 800, null]]) {
-  await cdp("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: ua ? 2 : 1, mobile: !!ua });
-  await cdp("Emulation.setTouchEmulationEnabled", { enabled: !!ua });
-  await cdp("Emulation.setUserAgentOverride", { userAgent: ua ? UA[ua] : "Mozilla/5.0 (X11; Linux x86_64) Chrome/140.0.0.0 Safari/537.36" });
-  await cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: dark ? "dark" : "light" }] });
-  await cdp("Page.navigate", { url: "http://127.0.0.1:4000/shared?t=sample-guest-map-token-0001" }); await sleep(8000);
-  await snap(`${name}-1`);
-  console.log(name, await js(`JSON.stringify({title:document.title,overflow:document.documentElement.scrollWidth-innerWidth,pins:document.querySelectorAll('.pin').length,links:[...document.querySelectorAll('.guide-list a')].slice(0,1).map(a=>a.href),small:[...document.querySelectorAll('.guide-list button,.guide-list a')].filter(e=>e.getBoundingClientRect().height<36).length})`));
-  if (tag === "new") {
-    await tapAt("#p-0 .guide-place"); await sleep(2500); await snap(`${name}-2-tapcard`);
-    await js(`document.querySelectorAll('.pin')[9].click()`); await sleep(2500); await snap(`${name}-3-tappin`);
-    console.log(name, "after pin", await js(`JSON.stringify({on:document.querySelector('.guide-list li.on')?.id,liTop:document.querySelector('.guide-list li.on')?.getBoundingClientRect().top,mapBottom:document.querySelector('.guide-map').getBoundingClientRect().bottom})`));
-    await js(`scrollTo(0,document.body.scrollHeight)`); await sleep(600); await snap(`${name}-4-end`);
-  } else { await js(`[...document.querySelectorAll('.segmented button')].find(b=>b.textContent==='Map')?.click()`); await sleep(5000); await snap(`${name}-2-map`); }
-}
+await cdp("Emulation.setDeviceMetricsOverride", { width: 390, height: 1100, deviceScaleFactor: 2, mobile: true });
+await cdp("Page.navigate", { url: "http://127.0.0.1:4000/shared?t=sample-guest-map-token-0001" }); await sleep(8000); await snap("live-0");
+for (let i = 0; i < 14; i++) { await js(`document.querySelectorAll('.pin')[${i}].click()`); await sleep(2200); await snap("live-" + String(i + 1).padStart(2, "0")); }
 process.exit(0);
