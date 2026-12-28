@@ -2,7 +2,7 @@
 const P = (name: string, category: string, latitude: number, longitude: number, note: string | null) =>
   ({ name, category, address: null, city: "Istanbul", country: "Türkiye", latitude, longitude, note });
 const sample = {
-  kind: "collection", title: "Muhsin’s Istanbul", description: "Places to see on your own after our walk. Tap a place to find it on the map.",
+  kind: "collection", title: "Muhsin’s Istanbul", description: "Sample intro text. Pick a one-day or two-day plan, or see every place.\n\nhttps://tripos.muhsinulusoy.dev/s/" + "a".repeat(24) + "\nhttps://tripos.muhsinulusoy.dev/s/" + "b".repeat(24),
   places: [
     P("Süleymaniye Mosque", "historic", 41.01611, 28.96389, null),
     P("Rüstem Pasha Mosque", "historic", 41.0175, 28.96861, null),
@@ -20,4 +20,8 @@ const sample = {
     P("Çiya Sofrası", "restaurant", 40.989339, 29.024401, null),
   ],
 };
+const S = (i, note) => ({ ...sample.places[i], note });
+const N = " · Sample note for this stop, about as long as a real one would be on the page.";
+sample.a = { kind: "trip", title: "1 day", destination: "Istanbul", startsOn: null, endsOn: null, days: [{ number: 1, date: null, places: [S(0, "9:30 AM" + N), S(1, "11 AM" + N), S(2, "11:30 AM" + N), S(7, "12:30 PM" + N), S(6, "1:30 PM" + N), S(9, "2:45 PM" + N), S(11, "Late afternoon" + N), S(13, "7 PM" + N)] }] };
+sample.b = { ...sample.a, title: "2 days", days: [{ number: 1, date: null, places: [S(3, "9 AM" + N), S(0, "11 AM" + N), S(1, "12:15 PM" + N), S(2, "12:45 PM" + N), S(10, "2:40 PM" + N), S(13, "7 PM" + N)] }, { number: 2, date: null, places: [S(4, "9:30 AM" + N), S(5, "10:45 AM" + N), S(9, "1:30 PM" + N), S(6, "2:30 PM" + N), S(7, "3:30 PM" + N), S(11, "Late afternoon" + N)] }] };
 export const onRequestGet = null;
