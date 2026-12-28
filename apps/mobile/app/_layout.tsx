@@ -8,8 +8,11 @@ import { Geist_500Medium } from "@expo-google-fonts/geist/500Medium";
 import { Geist_600SemiBold } from "@expo-google-fonts/geist/600SemiBold";
 import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { getInitialShare, onShare, type SharedPayload } from "../modules/share-intent/src";
+import { TellFriendHost } from "../components/friend";
 import { ToastHost, usePalette } from "../components/ui";
 import { savePendingShare, type SharedFile } from "../lib/pending-share";
+import { forgetReminders, useReminderSync } from "../lib/reminders";
+import { supabase } from "../lib/supabase";
 import { MAX_SCREENSHOTS } from "../lib/read-media";
 import { mediaReader } from "../modules/media-reader/src";
 
@@ -44,6 +47,16 @@ async function receive(p: SharedPayload | null) {
   router.push("/incoming");
 }
 
+/** Keeps the phone's reminders in step with the saved places. A component of its own because it needs the query client. */
+function ReminderSync() {
+  useReminderSync();
+  useEffect(() => {
+    const { data } = supabase.auth.onAuthStateChange((event) => { if (event === "SIGNED_OUT") void forgetReminders(); });
+    return () => data.subscription.unsubscribe();
+  }, []);
+  return null;
+}
+
 export default function RootLayout() {
   const c = usePalette();
   const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { staleTime: 15_000, retry: 1 } } }));
@@ -62,6 +75,8 @@ export default function RootLayout() {
         <Stack.Screen name="incoming" options={{ animation: "fade_from_bottom" }} />
         <Stack.Screen name="auth" options={{ animation: "fade_from_bottom" }} />
       </Stack>
+      <ReminderSync />
+      <TellFriendHost />
       <ToastHost />
     </QueryClientProvider>
   );

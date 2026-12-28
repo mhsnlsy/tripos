@@ -378,6 +378,20 @@ paths:
       responses:
         '200': { description: 'The shared trip (kind trip, with days and stops) or collection (kind collection, with places)' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /weather:
+    get:
+      summary: Daytime rain and temperature for the coming days around a position
+      description: Position is rounded to 0.1 degree before it is looked up. Data from MET Norway (NLOD 2.0 / CC BY 4.0), cached for an hour.
+      operationId: getWeather
+      security: []
+      parameters:
+        - { in: query, name: lat, required: true, schema: { type: number, minimum: -90, maximum: 90 } }
+        - { in: query, name: lon, required: true, schema: { type: number, minimum: -180, maximum: 180 } }
+        - { in: query, name: offset, description: Minutes ahead of UTC on the phone, schema: { type: number, minimum: -840, maximum: 840, default: 0 } }
+      responses:
+        '200': { description: 'days (date, rainMm between 09:00 and 21:00, maxC) and the credit to show' }
+        '400': { description: Missing or impossible position }
+        '503': { description: The forecast is unavailable }
   /account:
     delete:
       summary: Permanently delete the account and its data

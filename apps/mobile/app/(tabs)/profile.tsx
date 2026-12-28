@@ -2,10 +2,12 @@ import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Button, Card, ErrorNote, Field, LoadingState, Notice, Screen, Segmented, Sheet, T, TextField, usePalette } from "../../components/ui";
+import { Button, Card, IconTile, List, Row, ErrorNote, Field, LoadingState, Notice, Screen, Segmented, Sheet, T, TextField, usePalette } from "../../components/ui";
 import { api } from "../../lib/api";
 import { config } from "../../lib/config";
 import { oauthProviders, providerName, signInWith, type OAuthProvider } from "../../lib/oauth";
+import { clearPeople } from "../../lib/people";
+import { canRemind, useReminderSettings } from "../../lib/reminders";
 import { hasPendingShare } from "../../lib/pending-share";
 import { supabase, useSession } from "../../lib/supabase";
 
@@ -23,11 +25,12 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 function Account({ email }: { email: string | undefined }) {
   const c = usePalette();
   const qc = useQueryClient();
+  const r = useReminderSettings();
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");
   const remove = useMutation({
     mutationFn: () => api("/account", "DELETE"),
-    onSuccess: async () => { setOpen(false); await supabase.auth.signOut({ scope: "local" }); qc.clear(); router.replace("/"); },
+    onSuccess: async () => { setOpen(false); clearPeople(); await supabase.auth.signOut({ scope: "local" }); qc.clear(); router.replace("/"); },
   });
   useEffect(() => { if (hasPendingShare()) router.replace("/incoming"); }, []);
   return (
@@ -43,6 +46,12 @@ function Account({ email }: { email: string | undefined }) {
           <Button label="Çıkış yap" icon="log-out" variant="secondary" onPress={() => { void supabase.auth.signOut().then(() => qc.clear()); }} />
         </Card>
       </Section>
+      {canRemind && (
+        <List>
+          <Row title="Hatırlatmalar" last leading={<IconTile icon="bell" />} onPress={() => router.push("/reminders")}
+            detail={[r.near && "Yakınından geçince", r.weekend && "Cuma önerisi"].filter(Boolean).join(", ") || "Kapalı"} />
+        </List>
+      )}
       <Section title="Başka uygulamalardan paylaşma">
         <Card>
           <T>Herhangi bir uygulamada Paylaş’a dokun, TripOS’u seç.</T>
@@ -52,7 +61,7 @@ function Account({ email }: { email: string | undefined }) {
       <Section title="Gizlilik">
         <Card>
           <T weight="semibold">Verilerini kim görebilir</T>
-          <T tone="muted">Paylaşımların, yerlerin, koleksiyonların ve gezilerin sadece sana görünür. Yer bulmak için paylaştığın metin Cloudflare Workers AI ile işlenir, yer adları OpenStreetMap’te aranır.</T>
+          <T tone="muted">Paylaşımların, yerlerin, koleksiyonların ve gezilerin sadece sana görünür. Yer bulmak için paylaştığın metin Cloudflare Workers AI ile işlenir, yer adları OpenStreetMap’te aranır. Konumun, gittiğin yerler ve öneren kişilerin adları telefonunda kalır.</T>
         </Card>
         <Card>
           <T weight="semibold">Hesabı sil</T>

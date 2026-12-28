@@ -59,6 +59,11 @@ jobs:
           openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in apps/mobile/signing/release.p12.enc -out "$RUNNER_TEMP/release.p12" -pass env:PW
           echo "TRIPOS_KEYSTORE=$RUNNER_TEMP/release.p12" >> "$GITHUB_ENV"
 
+      - name: Unit tests of the reminder rules
+        working-directory: apps/mobile/android
+        env: { TRIPOS_KEY_PASSWORD: "${{ secrets.ANDROID_KEY_PASSWORD }}" }
+        run: ./gradlew :reminders:testReleaseUnitTest --no-daemon --build-cache
+
       - name: Build the release APKs
         working-directory: apps/mobile/android
         env: { TRIPOS_KEY_PASSWORD: "${{ secrets.ANDROID_KEY_PASSWORD }}" }
@@ -92,6 +97,7 @@ jobs:
           TRIPOS_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           EXPO_PUBLIC_API_URL: http://127.0.0.1:8787/v1
           EXPO_PUBLIC_SUPABASE_URL: http://127.0.0.1:8787
+          EXPO_PUBLIC_E2E: "1"
         run: |
           rm -rf /tmp/metro-* ../node_modules/.cache ../.expo
           ./gradlew :app:createBundleReleaseJsAndAssets --rerun :app:assembleRelease -PreactNativeArchitectures=$ARCHS --no-daemon --build-cache

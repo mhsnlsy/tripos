@@ -6,6 +6,7 @@ import { T, fill, useGradients, type IconName } from "./ui";
 import type { Trip } from "../lib/api";
 import { categoryLabel, mapsPlaceUrl } from "../lib/format";
 import { setVisited } from "../lib/visits";
+import { useMarkVisited } from "./friend";
 import type { Today } from "../lib/today";
 
 const WHITE = "#FFFFFF", SOFT = "rgba(255,255,255,0.88)";
@@ -29,6 +30,7 @@ function CardButton({ icon, label, onPress, solid }: { icon: IconName; label: st
  */
 export function TodayCard({ trip, today }: { trip: Trip; today: Today }) {
   const g = useGradients();
+  const mark = useMarkVisited();
   const where = today.kind === "travel" ? null : today.base;
   const head = ["Bugün", `${today.day}. gün`, where].filter(Boolean).join(" · ");
   const undo = (today.kind === "stop" || today.kind === "done") ? today.last : null;
@@ -56,7 +58,7 @@ export function TodayCard({ trip, today }: { trip: Trip; today: Today }) {
           </View>
           <View style={{ flexDirection: "row", gap: 10 }}>
             <CardButton icon="navigation" label="Yol tarifi" onPress={() => { void Linking.openURL(mapsPlaceUrl(today.stop)); }} />
-            <CardButton icon="check" label="Gittim" solid onPress={() => setVisited(today.stop.itemId, true)} />
+            <CardButton icon="check" label="Gittim" solid onPress={() => mark(today.stop)} />
           </View>
         </>
       )}
@@ -91,7 +93,7 @@ export function TodayCard({ trip, today }: { trip: Trip; today: Today }) {
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
         {undo ? (
           <Pressable accessibilityRole="button" accessibilityLabel={`${undo.name} için Gittim işaretini geri al`} hitSlop={8}
-            onPress={() => setVisited(undo.itemId, false)} style={{ flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 1, minHeight: 32 }}>
+            onPress={() => setVisited(undo.itemId, false, undo.id)} style={{ flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 1, minHeight: 32 }}>
             <Feather name="rotate-ccw" size={13} color={SOFT} />
             <T size="label" style={{ color: SOFT }} lines={1}>{`Geri al: ${undo.name}`}</T>
           </Pressable>

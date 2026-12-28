@@ -163,6 +163,94 @@ def fill_sign_in():
 def tab(name):
     tap(desc=f"{name} sekmesi")
 
+def notifications(expect, name):
+    """Opens the notification shade, waits for a notification with this text, and keeps a picture."""
+    adb("shell", "cmd", "statusbar", "expand-notifications"); time.sleep(2)
+    n = find(text=expect, contains=True, timeout=30); shot(name)
+    return n
+
+def reminders():
+    # A friend's message, copied from a chat with the sender's name in it: the place keeps that name.
+    share("[19:20, 28.12.2026] Ayşe: Karaköy Güllüoğlu çok iyi, mutlaka uğra")
+    find(text="1 yer bulundu", timeout=60); find(text="Öneren: Ayşe"); shot("friend-message")
+    tap(desc="Kaydet"); tap(text="Kaydedilenler"); find(text="Kaydedildi"); time.sleep(1)
+    back_to_tabs(); tab("Yerler"); tap(text="Liste"); time.sleep(1); tap(text="Karaköy Güllüoğlu")
+    find(text="Öneren: Ayşe"); shot("friend-place")
+    tap(desc="Gittim"); find(text="Ayşe önermişti"); shot("friend-tell")
+    tap(desc="Mesajı paylaş"); time.sleep(3); shot("friend-share-menu")
+    find(text="Önerdiğin yere gittim: Karaköy Güllüoğlu", contains=True)
+    adb("shell", "input", "keyevent", "4"); time.sleep(1); find(desc="Gidildi")
+    back_to_tabs()
+
+    # İki saatim var: only places not visited yet, there and back within the time.
+    tab("Ana sayfa"); swipe(up=False); swipe(up=False); scroll_to("İki saatim var"); shot("home-free-time"); tap(text="İki saatim var")
+    find(text="durak, yaklaşık", contains=True, timeout=40); time.sleep(4); shot("free-time-2h")
+    tap(text="3 saat"); find(text="2 durak, yaklaşık", contains=True)
+    assert next(nodes(dump(), text="Güllüoğlu", contains=True), None) is None, "a visited place is in the route"
+    time.sleep(3); shot("free-time-3h"); back_to_tabs()
+
+    # The reminders, off until turned on, each explaining itself before Android asks.
+    tab("Ana sayfa"); swipe(up=False); swipe(up=False); scroll_to(desc="Seçeneklere bak"); shot("reminders-offer"); tap(desc="Seçeneklere bak")
+    find(text="Hatırlatmalar"); shot("reminders-off")
+    tap(desc="Yakınından geçince"); find(text="Uygulama kapalıyken konum"); time.sleep(1); shot("reminders-why"); tap(desc="Devam")
+    for _ in range(12):
+        time.sleep(1.5); tree = dump()
+        if next(nodes(tree, desc="Yakınından geçince: örnek bildirim gönder"), None) is not None: break
+        if next(nodes(tree, text="Allow all the time"), None) is not None:
+            shot("reminders-always"); tap(text="Allow all the time"); time.sleep(1); adb("shell", "input", "keyevent", "4")
+        elif next(nodes(tree, text="Allow"), None) is not None: tap(text="Allow")
+    tap(desc="Yakınından geçince: örnek bildirim gönder"); note = notifications("Yakınında: ", "notification-near")
+    x, y = center(note); adb("shell", "input", "tap", str(x), str(y)); time.sleep(3); find(desc="Yol tarifi"); shot("notification-opens-place")
+    adb("shell", "input", "keyevent", "4"); time.sleep(1)
+    if next(nodes(dump(), text="Hatırlatmalar"), None) is None: back_to_tabs(); tab("Profil"); scroll_to("Hatırlatmalar"); tap(text="Hatırlatmalar")
+    tap(desc="Cuma önerisi"); find(desc="Cuma önerisi: örnek bildirim gönder"); time.sleep(1); shot("reminders-on")
+    tap(desc="Cuma önerisi: örnek bildirim gönder"); note = notifications("Hafta sonu için: ", "notification-weekend")
+    # Rain is forecast and the café is already visited, so the restaurant is the one indoor place left.
+    assert "Namlı Gurme" in note.get("text"), f"wrong weekend place: {note.get('text')}"
+    find(text="yağışlı görünüyor", contains=True)
+    asked = requests("GET", "/v1/weather")
+    assert asked and re.match(r"\?lat=41\.0&lon=29\.0&offset=", asked[-1]["query"]) and not asked[-1]["auth"], f"weather request: {asked}"
+    adb("shell", "cmd", "statusbar", "collapse"); time.sleep(1)
+    back_to_tabs(); tab("Ana sayfa"); swipe(up=False); swipe(up=False); find(text="Hafta sonu için", timeout=30); find(text="Namlı Gurme"); shot("weekend-card")
+
+    # The real thing: TripOS closed, the phone comes from across the water and stays near a saved place.
+    print(adb("shell", "logcat", "-d", "-s", "TripOSReminders"), flush=True)
+    assert "watching" in adb("shell", "logcat", "-d", "-s", "TripOSReminders"), "the places are not being watched"
+    adb("shell", "input", "keyevent", "3"); time.sleep(1); adb("shell", "am", "kill", PKG)
+    # Play services checks less often while the phone lies still, and an emulator always does, so it is shaken as if carried.
+    def carried(lon, lat, k):
+        adb("emu", "geo", "fix", str(lon), str(lat))
+        for v in ("3:11:2", "-4:7:-3", "2:13:1", "0:9.8:0"): adb("emu", "sensor", "set", "acceleration", v)
+        time.sleep(3)
+    def told():
+        return "telling about one" in adb("shell", "logcat", "-d", "-s", "TripOSReminders")
+    for i in range(10): carried(29.06 + i / 10000, 41.05, i)
+    how = "closed"
+    for i in range(50):
+        carried(28.9771 + (i % 3) / 100000, 41.0227, i)
+        if told(): break
+    if not told():
+        # Still nothing: let another reader of the position (İki saatim var) wake the emulator's location, first away
+        # from the place and then at it. The reminder itself still comes from Android's geofence.
+        how = "with the position being read"
+        for lon, lat, rounds in ((29.06, 41.05, 6), (28.9771, 41.0227, 30)):
+            for i in range(rounds):
+                adb("emu", "geo", "fix", str(lon + (i % 3) / 100000), str(lat))
+                adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", "tripos://free-time" if i % 2 else "tripos://places", "-n", f"{PKG}/.MainActivity")
+                time.sleep(5)
+                if told(): break
+        adb("shell", "input", "keyevent", "3")
+    said = adb("shell", "logcat", "-d", "-s", "TripOSReminders")
+    print("AREA", how, ":", said, flush=True)
+    if not told():
+        state = adb("shell", "dumpsys", "activity", "service", "com.google.android.location.internal.GoogleLocationManagerService", check=False)
+        print("GMS:", "\n".join(l for l in state.splitlines() if re.search(r"geofenc|tripos|dwell|still|provider", l, re.I))[:6000], flush=True)
+        print("LOC:", "\n".join(l for l in adb("shell", "dumpsys", "location", check=False).splitlines() if re.search(r"enabled|last location|geofenc|tripos", l, re.I))[:3000], flush=True)
+        print("LOG:", "\n".join(l for l in adb("shell", "logcat", "-d", check=False).splitlines() if re.search(r"geofenc", l, re.I))[-3000:], flush=True)
+    assert told(), "no reminder near a saved place"
+    notifications("Yakınında: ", "notification-area"); adb("shell", "cmd", "statusbar", "collapse")
+    adb("shell", "am", "start", "-n", f"{PKG}/.MainActivity"); time.sleep(4)
+
 def back_to_tabs(tries=4):
     """Goes back until the tab bar shows; a shared link can open above another stacked page."""
     for _ in range(tries):
@@ -338,6 +426,7 @@ def main():
     print("nearby rows:", first, flush=True)
     assert first and first[0].startswith(("0 m", "50 m", "100 m")), f"the nearest place is not first: {first}"
     tap(text="Harita"); time.sleep(4); shot("nearby-map"); tap(text="Yakınımda")
+    reminders()
     # Dark theme: the same main screens, for a look at the colours (screenshots only).
     adb("shell", "cmd", "uimode", "night", "yes"); time.sleep(3)
     back_to_tabs(); tab("Ana sayfa"); time.sleep(2); shot("dark-home")

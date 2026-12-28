@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Image, Pressable, ScrollView, Text, View } from "react-native";
 import { router } from "expo-router";
 import { Feather } from "@expo/vector-icons";
@@ -7,14 +7,16 @@ import { radius, space } from "@tripos/design-system";
 import { Composer } from "../../components/composer";
 import { PlaceMap } from "../../components/place-map";
 import { TodayCard } from "../../components/today-card";
+import { WeekendCard } from "../../components/weekend-card";
 import {
-  Button, Card, CategoryIcon, ErrorState, LoadingState, Pill, Screen, SectionHead, T, usePalette, type IconName, type PillTone,
+  Button, Card, CategoryIcon, ErrorState, IconTile, List, Row, LoadingState, Pill, Screen, SectionHead, T, usePalette, type IconName, type PillTone,
   fill, font, useGradients,
 } from "../../components/ui";
-import { api, type Analysis, type HomeData, type Trip, type TripDetail } from "../../lib/api";
+import { api, type Analysis, type HomeData, type Place, type Trip, type TripDetail } from "../../lib/api";
 import { dateRange, platformName, plural, timeAgo, todayIso, tripTiming } from "../../lib/format";
 import { todayOf } from "../../lib/today";
-import { useVisits } from "../../lib/visits";
+import { canRemind, setReminders, useReminderSettings } from "../../lib/reminders";
+import { adoptVisits, useVisits } from "../../lib/visits";
 import { useSession } from "../../lib/supabase";
 
 const SAMPLE = [
@@ -160,6 +162,7 @@ function NextTrip({ t }: { t: Trip }) {
 
 /** Home follows the one path through the app: share a post, see what was found, then turn it into a trip. */
 function Dashboard() {
+  const c = usePalette();
   const qc = useQueryClient();
   const home = useQuery({ queryKey: ["home"], queryFn: () => api<HomeData>("/home") });
   const trips = useQuery({ queryKey: ["trips"], queryFn: () => api<{ items: Trip[] }>("/trips") });
@@ -170,6 +173,10 @@ function Dashboard() {
   const detail = useQuery({ queryKey: ["trip", live?.id], queryFn: () => api<TripDetail>(`/trips/${live!.id}`), enabled: !!live });
   const visits = useVisits();
   const today = detail.data ? todayOf(detail.data, todayIso(), visits) : null;
+  const reminding = useReminderSettings();
+  const placeCount = home.data?.placeCount ?? 0;
+  const places = useQuery({ queryKey: ["places"], queryFn: () => api<{ items: Place[] }>("/places"), enabled: reminding.weekend });
+  useEffect(() => { if (detail.data) adoptVisits(detail.data.days.flatMap((d) => d.places)); }, [detail.data]);
   const analyses = home.data?.analyses ?? [];
   const fresh = home.data && !analyses.length;
   const refresh = () => { void qc.invalidateQueries(); };
@@ -177,6 +184,23 @@ function Dashboard() {
     <Screen title="TripOS" onRefresh={refresh} refreshing={home.isRefetching}>
       {fresh && <HowItWorks />}
       {live && today && <TodayCard trip={live} today={today} />}
+      {!!places.data && <WeekendCard places={places.data.items} />}
+      {placeCount > 0 && (
+        <List>
+          <Row title="İki saatim var" detail="Yakınındaki yerlerden kısa rota" last leading={<IconTile icon="clock" />}
+            trailing={<Feather name="chevron-right" size={16} color={c.textFaint} />} onPress={() => router.push("/free-time")} />
+        </List>
+      )}
+      {canRemind && placeCount > 2 && !reminding.asked && !reminding.near && !reminding.weekend && (
+        <Card>
+          <T weight="semibold">Kaydettiğin yerleri hatırlatayım mı?</T>
+          <T tone="muted">Birinin yakınından geçince ya da hafta sonu gelince haber verebilirim.</T>
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            <Button label="Seçeneklere bak" size="sm" onPress={() => { setReminders({ asked: true }); router.push("/reminders"); }} />
+            <Button label="Şimdi değil" size="sm" variant="ghost" onPress={() => setReminders({ asked: true })} />
+          </View>
+        </Card>
+      )}
       <View style={{ gap: 10 }}>
         <SectionHead title="1. Bir gönderi paylaş" />
         {fresh && <T size="label" tone="muted">Paylaş menüsünden TripOS'u seç ya da bağlantıyı buraya yapıştır.</T>}

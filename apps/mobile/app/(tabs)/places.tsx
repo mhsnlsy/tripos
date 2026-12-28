@@ -9,6 +9,7 @@ import { Button, CategoryIcon, Chip, EmptyState, ErrorState, LoadingState, Notic
 import { api, type Place } from "../../lib/api";
 import { CollectionsPanel } from "./collections";
 import { categoryLabel, plural } from "../../lib/format";
+import { usePeople } from "../../lib/people";
 import { NEAR_M, byDistance, useNearby, walkLabel } from "../../lib/nearby";
 import { distanceLabel } from "../../lib/route";
 
@@ -53,10 +54,11 @@ function PlacesView() {
     return [...n.entries()].sort((a, b) => b[1] - a[1]).map(([k]) => k);
   }, [items]);
   const needle = text.trim().toLocaleLowerCase();
+  const people = usePeople();
   const near = useNearby();
   const here = near.state.status === "on" ? near.state.here : null;
   const matching = useMemo(() => items.filter((p) => (!cat || p.category === cat)
-    && (!needle || [p.name, p.city, p.address, p.country].some((v) => v?.toLocaleLowerCase().includes(needle)))), [items, cat, needle]);
+    && (!needle || [p.name, p.city, p.address, p.country, people.places[p.id]].some((v) => v?.toLocaleLowerCase().includes(needle)))), [items, cat, needle, people]);
   // "Yakınımda": only the places within a walk, nearest first, each with how far it is.
   const ranked = useMemo(() => (here ? byDistance(matching, here) : []), [matching, here]);
   const distance = useMemo(() => new Map(ranked.map((r) => [r.p.id, r.m])), [ranked]);
