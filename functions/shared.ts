@@ -26,7 +26,7 @@ function describe(s: Shared) {
     return [s.destination, n(s.days.length, "day"), n(stops, "stop")].filter(Boolean).join(" · ") + ". View the plan and map on TripOS.";
   }
   const cities = [...new Set(s.places.map((p) => p.city).filter(Boolean))].slice(0, 3).join(", ");
-  return s.description?.slice(0, 160) || [n(s.places.length, "place"), cities].filter(Boolean).join(" · ") + ". View them on the map on TripOS.";
+  return s.description?.slice(0, 160) || [n(s.places.length, "place"), cities].filter(Boolean).join(" · ") + ". Open the map.";
 }
 
 export const onRequestGet = async ({ request, env, next }: Context) => {
@@ -36,9 +36,10 @@ export const onRequestGet = async ({ request, env, next }: Context) => {
   let shared: Shared | null = null;
   if (TOKEN.test(token)) shared = await load(env, token).catch(() => null);
 
-  const title = shared ? `${shared.title} · TripOS` : "Shared on TripOS";
+  // A collection is a personal map (a guide's for a guest, say), so its preview carries its own title.
+  const title = !shared ? "Shared on TripOS" : shared.kind === "trip" ? `${shared.title} · TripOS` : shared.title;
   const description = shared ? describe(shared) : "A travel plan shared on TripOS.";
-  const image = `${url.origin}/og-share.png`;
+  const image = `${url.origin}/${shared?.kind === "collection" ? "og-map.png" : "og-share.png"}`;
   const meta = [
     ["og:type", "website"], ["og:site_name", "TripOS"], ["og:title", title], ["og:description", description],
     ["og:image", image], ["og:image:width", "1200"], ["og:image:height", "630"],

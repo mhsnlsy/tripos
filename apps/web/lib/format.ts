@@ -80,3 +80,12 @@ export function mapsRouteUrl(stops: { latitude: number | null; longitude: number
   const waypoints = rest.slice(0, 8).join("|");
   return `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${destination}${waypoints ? `&waypoints=${encodeURIComponent(waypoints)}` : ""}&travelmode=walking`;
 }
+
+/** Directions to one place in the phone's own maps app: Apple Maps on iPhone and iPad, Google Maps elsewhere. */
+export function directionsUrl(p: { name: string; latitude: number | null; longitude: number | null; address?: string | null }) {
+  const to = encodeURIComponent(p.latitude !== null && p.longitude !== null ? `${p.latitude},${p.longitude}` : [p.name, p.address].filter(Boolean).join(", "));
+  const ua = typeof navigator === "undefined" ? "" : navigator.userAgent;
+  // iPads can report themselves as a Mac; only they have a touch screen.
+  const apple = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  return apple ? `https://maps.apple.com/?daddr=${to}` : `https://www.google.com/maps/dir/?api=1&destination=${to}`;
+}

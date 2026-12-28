@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef } from "react";
 import "maplibre-gl/dist/maplibre-gl.css";
-import type { GeoJSONSource, Map as MlMap, Popup } from "maplibre-gl";
+import type { GeoJSONSource, Map as MlMap, Marker, Popup } from "maplibre-gl";
 import { mapsPlaceUrl } from "../lib/format";
 
 export interface MapPlace { id: string; name: string; address?: string | null; latitude: number | null; longitude: number | null }
@@ -13,19 +13,21 @@ const cssVar = (name: string, fallback: string) =>
 
 /**
  * Saved places on a map. `numbered` draws stop numbers and the walking order as a line (trip days).
+ * `pins` (light style, dimmed by CSS in dark mode, where the dark style is hard to read) numbers every place to match the list beside the map, without a line or cards, and offers "where am I".
  * `focus` flies to one place and opens its card; `onSelect` reports a click on a pin.
  */
-export function PlaceMap({ places, tall, numbered, focus, onSelect, className }: {
-  places: MapPlace[]; tall?: boolean; numbered?: boolean; focus?: string | null; onSelect?: (id: string) => void; className?: string;
+export function PlaceMap({ places, tall, numbered, pins, focus, onSelect, className }: {
+  places: MapPlace[]; tall?: boolean; numbered?: boolean; pins?: boolean; focus?: string | null; onSelect?: (id: string) => void; className?: string;
 }) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<MlMap | null>(null);
   const popup = useRef<Popup | null>(null);
+  const markers = useRef(new Map<string, Marker>());
   const lib = useRef<typeof import("maplibre-gl") | null>(null);
   const select = useRef(onSelect);
   select.current = onSelect;
   const located = places.filter((p) => p.latitude !== null && p.longitude !== null);
-  const key = JSON.stringify([numbered, located.map((p) => [p.id, p.latitude, p.longitude])]);
+  const key = JSON.stringify([numbered, pins, located.map((p) => [p.id, p.latitude, p.longitude])]);
 
   const showCard = (id: string) => {
     const m = map.current, ml = lib.current;
@@ -51,18 +53,31 @@ export function PlaceMap({ places, tall, numbered, focus, onSelect, className }:
       const accent = cssVar("--accent", "#F0531C"), onAccent = cssVar("--onAccent", "#FFFFFF"), ring = cssVar("--surface", "#FFFFFF");
       let m: MlMap;
       try {
-        m = new ml.Map({ container: el.current, style: dark ? STYLES.dark : STYLES.light, center: [20, 30], zoom: 1.2, attributionControl: { compact: true }, cooperativeGestures: false });
+        m = new ml.Map({ container: el.current, style: dark && !pins ? STYLES.dark : STYLES.light, center: [20, 30], zoom: 1.2, attributionControl: { compact: true }, cooperativeGestures: false });
       } catch {
         el.current.innerHTML = '<div class="map-note">The map can’t be shown in this browser.</div>';
         return;
       }
       map.current = m;
-      m.addControl(new ml.NavigationControl({ showCompass: false }), "top-right");
+      if (pins) m.addControl(new ml.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: true }), "top-right");
+      if (!pins || window.matchMedia("(hover: hover)").matches) m.addControl(new ml.NavigationControl({ showCompass: false }), "top-right");
       if (located.length === 1) m.jumpTo({ center: [located[0]!.longitude!, located[0]!.latitude!], zoom: 14 });
       else if (located.length > 1) {
         const b = new ml.LngLatBounds();
         located.forEach((p) => b.extend([p.longitude!, p.latitude!]));
-        m.fitBounds(b, { padding: 60, maxZoom: 15, duration: 0 });
+        m.fitBounds(b, { padding: pins ? { top: 28, bottom: 58, left: 28, right: 44 } : 60, maxZoom: 15, duration: 0 });
+      }
+      if (pins) {
+        located.forEach((p, i) => {
+          const pin = document.createElement("button");
+          pin.type = "button";
+          pin.className = "pin";
+          pin.textContent = String(i + 1);
+          pin.setAttribute("aria-label", `${i + 1}. ${p.name}`);
+          pin.addEventListener("click", (e) => { e.stopPropagation(); select.current?.(p.id); });
+          markers.current.set(p.id, new ml.Marker({ element: pin }).setLngLat([p.longitude!, p.latitude!]).addTo(m));
+        });
+        return;
       }
       m.on("load", () => {
         const features = located.map((p, i) => ({ type: "Feature" as const, geometry: { type: "Point" as const, coordinates: [p.longitude!, p.latitude!] }, properties: { id: p.id, n: String(i + 1) } }));
@@ -93,15 +108,16 @@ export function PlaceMap({ places, tall, numbered, focus, onSelect, className }:
         });
       });
     });
-    return () => { gone = true; popup.current?.remove(); map.current?.remove(); map.current = null; };
+    return () => { gone = true; popup.current?.remove(); markers.current.clear(); map.current?.remove(); map.current = null; };
   }, [key]);
 
   useEffect(() => {
     const m = map.current;
     const p = located.find((x) => x.id === focus);
+    markers.current.forEach((marker, id) => marker.getElement().classList.toggle("on", id === focus));
     if (!m || !p) return;
     m.easeTo({ center: [p.longitude!, p.latitude!], zoom: Math.max(m.getZoom(), 15), duration: 600 });
-    showCard(p.id);
+    if (!pins) showCard(p.id);
   }, [focus]);
 
   return (

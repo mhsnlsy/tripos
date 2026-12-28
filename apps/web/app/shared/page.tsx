@@ -6,15 +6,16 @@ import { useQuery } from "@tanstack/react-query";
 import { Eye, Link2Off, Navigation } from "lucide-react";
 import { Logo } from "../../components/brand";
 import { PlaceMap } from "../../components/place-map";
-import { CategoryIcon, EmptyState, ErrorNote, LoadingState } from "../../components/ui";
+import { EmptyState, ErrorNote, LoadingState } from "../../components/ui";
 import { getShared, type Shared, type SharedPlace } from "../../lib/api";
-import { categoryLabel, dateParts, dateRange, mapsPlaceUrl, mapsRouteUrl, plural } from "../../lib/format";
+import { categoryLabel, dateParts, dateRange, directionsUrl, mapsRouteUrl, plural } from "../../lib/format";
 
 /** A trip or collection opened from its owner's share link: read-only, no account needed. */
 function View() {
   const token = useSearchParams().get("t") ?? "";
   const q = useQuery({ queryKey: ["shared", token], enabled: !!token, retry: 1, queryFn: () => getShared(token) });
-  useEffect(() => { if (q.data) document.title = `${q.data.title} · TripOS`; }, [q.data]);
+  useEffect(() => { if (q.data) document.title = q.data.kind === "trip" ? `${q.data.title} · TripOS` : q.data.title; }, [q.data]);
+  if (q.data?.kind === "collection") return <div className="page guide"><SharedCollection collection={q.data} /></div>;
   return (
     <>
       <div className="public-bar">
@@ -27,7 +28,7 @@ function View() {
           <EmptyState icon={Link2Off} title="This link isn’t active" body="Its owner may have turned sharing off. Ask them to send the link again." />
         ) : q.isPending ? <LoadingState /> : q.error ? <ErrorNote error={q.error} /> : (
           <>
-            {q.data.kind === "trip" ? <SharedTrip trip={q.data} /> : <SharedCollection collection={q.data} />}
+            <SharedTrip trip={q.data} />
             <div className="public-cta">
               <p><strong>Plan your own trips with TripOS</strong>Save places you see online, check them on the map and turn them into a day-by-day plan.</p>
               <Link className="button primary" href="/">Get started</Link>
@@ -115,51 +116,41 @@ function SharedTrip({ trip }: { trip: Trip }) {
   );
 }
 
+/** A map someone made for a guest, such as a guide after a tour: their title and notes, a numbered map that stays in
+ *  view while the list scrolls, and directions in the phone's own maps app. */
 function SharedCollection({ collection: c }: { collection: Collection }) {
-  const [view, setView] = useState<"list" | "map">("list");
   const [focus, setFocus] = useState<string | null>(null);
-  const cities = [...new Set(c.places.map((p) => p.city).filter(Boolean))];
-  const pick = (i: string) => { setFocus(i); document.getElementById(`p-${i}`)?.scrollIntoView({ behavior: "smooth", block: "nearest" }); };
+  const cities = new Set(c.places.map((p) => p.city).filter(Boolean));
+  const located = c.places.map((p, i) => ({ ...p, id: String(i) })).filter((p) => p.latitude !== null);
+  const number = new Map(located.map((p, i) => [p.id, i + 1]));
+  const pick = (i: string) => { setFocus(i); document.getElementById(`p-${i}`)?.scrollIntoView({ behavior: "smooth", block: "start" }); };
   return (
     <>
-      <header className="head">
-        <div>
-          <span className="meta">{plural(c.places.length, "place")}{cities.length ? ` · ${cities.slice(0, 3).join(", ")}${cities.length > 3 ? ` +${cities.length - 3}` : ""}` : ""}</span>
-          <h1>{c.title}</h1>
-          {c.description && <p className="muted">{c.description}</p>}
-        </div>
-        {!!c.places.length && (
-          <div className="head-actions">
-            <div className="segmented only-narrow" role="tablist">
-              {(["list", "map"] as const).map((v) => <button key={v} type="button" role="tab" aria-selected={view === v} onClick={() => setView(v)}>{v === "list" ? "List" : "Map"}</button>)}
-            </div>
-          </div>
-        )}
+      <header className="guide-head">
+        <h1>{c.title}</h1>
+        {c.description && <p>{c.description}</p>}
       </header>
-      {!c.places.length ? <p className="muted">No places in this collection yet.</p> : (
-        <div className="split">
-          <ul className={view === "map" ? "places list-pane hide" : "places list-pane"}>
-            {c.places.map((p, i) => (
-              <li key={i} id={`p-${i}`} className={focus === String(i) ? "place focus" : "place"}>
-                <div className="place-head">
-                  <CategoryIcon category={p.category} large />
-                  <button type="button" className="rowtext" onClick={() => setFocus(String(i))} disabled={p.latitude === null}>
-                    <strong>{p.name}</strong>
-                    <small>{categoryLabel[p.category] ?? "Place"}{p.city ? ` · ${p.city}` : ""}</small>
+      {!c.places.length ? <p className="muted">No places on this map yet.</p> : (
+        <div className="guide-split">
+          {!!located.length && <div className="guide-map"><PlaceMap places={located} pins focus={focus} onSelect={pick} /></div>}
+          <ol className="guide-list">
+            {c.places.map((p, i) => {
+              const id = String(i), n = number.get(id);
+              return (
+                <li key={id} id={`p-${id}`} className={focus === id ? "on" : undefined}>
+                  <button type="button" className="guide-place" onClick={() => setFocus(id)} disabled={!n} aria-label={n ? `Show ${p.name} on the map` : p.name}>
+                    <span className="guide-n" aria-hidden>{n ?? "–"}</span>
+                    <span className="guide-name"><strong>{p.name}</strong><small>{[categoryLabel[p.category] ?? "Place", cities.size > 1 && p.city].filter(Boolean).join(" · ")}</small></span>
                   </button>
-                  {p.latitude !== null && (
-                    <a className="icon-btn" href={mapsPlaceUrl(p)} target="_blank" rel="noreferrer" aria-label={`Open ${p.name} in Google Maps`} title="Open in Google Maps"><Navigation size={15} /></a>
-                  )}
-                </div>
-                {p.note && <p className="note">{p.note}</p>}
-              </li>
-            ))}
-          </ul>
-          <div className={view === "map" ? "map-pane show" : "map-pane"}>
-            <PlaceMap places={pins(c.places)} tall focus={focus} onSelect={pick} />
-          </div>
+                  <a className="button secondary sm" href={directionsUrl(p)} target="_blank" rel="noreferrer" aria-label={`Directions to ${p.name}`}><Navigation size={13} aria-hidden /> Directions</a>
+                  {p.note && <p>{p.note}</p>}
+                </li>
+              );
+            })}
+          </ol>
         </div>
       )}
+      <footer className="guide-foot"><Link href="/">Made with TripOS</Link></footer>
     </>
   );
 }
