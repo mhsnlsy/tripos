@@ -3,6 +3,9 @@ import { Image, Linking, Pressable, View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { NameSheet, RecommenderLine } from "../../components/friend";
+import { carryRecommender, setShareRecommender, usePeople } from "../../lib/people";
+import { senderOf } from "../../lib/sender";
 import { CollectionPicker } from "../../components/collection-picker";
 import { PlaceMap } from "../../components/place-map";
 import { PlaceSearch } from "../../components/place-search";
@@ -119,12 +122,24 @@ function AnalysisView({ id }: { id: string }) {
   const [extra, setExtra] = useState("");
   const [chosen, setChosen] = useState<Record<string, PlaceMatch>>({});
   const [focus, setFocus] = useState<string | null>(null);
+  const [naming, setNaming] = useState(false);
+  const people = usePeople();
   const [bulk, setBulk] = useState(false);
   const [toTrip, setToTrip] = useState(false);
   const [view, setView] = useState<"list" | "map">("list");
   const refresh = useCallback(() => {
     for (const k of [["analysis", id], ["home"], ["collections"], ["collection"], ["places"]]) void qc.invalidateQueries({ queryKey: k });
   }, [qc, id]);
+  // Words someone wrote rather than a post: they came from a person, so ask whose tip it is. When the message was copied
+  // from a chat with its sender's name in it, that name is filled in and can be changed.
+  const message = q.data && !q.data.source.url ? q.data.source.text : null;
+  const named = people.shares[id];
+  const savedIds = q.data?.candidates.flatMap((x) => (x.status === "confirmed" && x.place ? [x.place.id] : [])).join(" ") ?? "";
+  useEffect(() => {
+    const sender = named === undefined ? senderOf(message) : null;
+    if (sender) setShareRecommender(id, sender, []);
+  }, [id, message, named]);
+  useEffect(() => { if (named && savedIds) carryRecommender(id, savedIds.split(" ")); }, [id, named, savedIds]);
   const matchOf = (c: Candidate) => chosen[c.id] ?? c.matches[0] ?? null;
   const open = q.data?.candidates.filter((c) => c.status === "pending" || c.status === "needs_review") ?? [];
   const ready = open.filter((c) => matchOf(c));
@@ -155,6 +170,9 @@ function AnalysisView({ id }: { id: string }) {
       {source.url
         ? <SourceLink url={source.url} title={source.title || source.url} image={source.image} />
         : !!source.text && <T tone="muted" lines={3}>{readableShared(source.text)}</T>}
+
+      {!!message && !working && !!live.length && <RecommenderLine name={named ?? ""} ask="Bunları kim önerdi?" onPress={() => setNaming(true)} />}
+      {naming && <NameSheet title="Bunları kim önerdi?" initial={named ?? ""} onSave={(n) => setShareRecommender(id, n, savedIds ? savedIds.split(" ") : [])} onClose={() => setNaming(false)} />}
 
       {working && !run.error && (
         <Card>

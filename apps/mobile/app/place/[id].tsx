@@ -7,11 +7,14 @@ import { radius } from "@tripos/design-system";
 import { PlaceMap } from "../../components/place-map";
 import { CollectionPicker } from "../../components/collection-picker";
 import { TripPicker } from "../../components/trip-picker";
+import { NameSheet, RecommenderLine, tellFriend, useMarkVisited } from "../../components/friend";
 import {
   Button, Card, CategoryIcon, ErrorNote, ErrorState, toast, IconButton, List, LoadingState, Row, Screen, SectionHead, Sheet, SignedIn, T, TextField, usePalette,
   fill, useGradients,
 } from "../../components/ui";
 import { api, type PlaceDetail, type PlaceSource } from "../../lib/api";
+import { setRecommender, usePeople } from "../../lib/people";
+import { setVisited, useVisits } from "../../lib/visits";
 import { collectionName, categoryLabel, hostOf, mapsPlaceUrl, platformName, timeAgo } from "../../lib/format";
 
 /** Opens only web addresses: a source or website link comes from a shared post and could be anything. */
@@ -62,12 +65,12 @@ function Cover({ uri, label }: { uri: string; label: string }) {
 }
 
 /** A square-ish button with an icon over its label, for the main things to do with a place. */
-function ActionTile({ icon, label, onPress }: { icon: "navigation" | "globe" | "edit-3" | "bookmark" | "map"; label: string; onPress: () => void }) {
+function ActionTile({ icon, label, onPress, on }: { icon: "navigation" | "globe" | "edit-3" | "bookmark" | "map" | "check" | "check-circle"; label: string; onPress: () => void; on?: boolean }) {
   const c = usePalette();
   const g = useGradients();
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
-      style={({ pressed }) => ({ flex: 1, alignItems: "center", gap: 6, paddingVertical: 12, borderRadius: radius.lg, borderWidth: 1, borderColor: c.border,
+      style={({ pressed }) => ({ flex: 1, alignItems: "center", gap: 6, paddingVertical: 12, borderRadius: radius.lg, borderWidth: 1, borderColor: on ? c.accent : c.border,
         backgroundColor: pressed ? c.surfaceMuted : c.surface, ...fill(pressed ? g.surfacePressed : g.surface), transform: [{ scale: pressed ? 0.97 : 1 }] })}>
       <Feather name={icon} size={18} color={c.accent} />
       <T size="label" weight="medium">{label}</T>
@@ -81,7 +84,10 @@ function PlaceView({ id }: { id: string }) {
   const q = useQuery({ queryKey: ["place", id], queryFn: () => api<PlaceDetail>(`/places/${id}`) });
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState("");
-  const [sheet, setSheet] = useState<"collection" | "trip" | "remove" | null>(null);
+  const [sheet, setSheet] = useState<"collection" | "trip" | "remove" | "friend" | null>(null);
+  const visited = !!useVisits()[id];
+  const from = usePeople().places[id] ?? "";
+  const mark = useMarkVisited();
   const refresh = () => { for (const k of ["place", "places", "collections", "collection", "home"]) void qc.invalidateQueries({ queryKey: [k] }); };
   const addTo = useMutation({
     mutationFn: (collectionId: string) => api(`/collections/${collectionId}/places`, "POST", { placeId: id }),
@@ -116,13 +122,19 @@ function PlaceView({ id }: { id: string }) {
           <T tone="muted" selectable style={{ flex: 1 }}>{p.address}</T>
         </View>
       )}
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <View style={{ flex: 1 }}><RecommenderLine name={from} ask="Kim önerdi?" onPress={() => setSheet("friend")} /></View>
+        {visited && !!from && <Button label="Haber ver" icon="send" size="sm" variant="secondary" onPress={() => tellFriend(p.name, from)} />}
+      </View>
       <View style={{ flexDirection: "row", gap: 8 }}>
         <ActionTile icon="navigation" label="Yol tarifi" onPress={() => { void Linking.openURL(mapsPlaceUrl(p)); }} />
         {!!p.website && <ActionTile icon="globe" label="Web sitesi" onPress={() => openWeb(p.website)} />}
         <ActionTile icon="edit-3" label={p.note ? "Notu düzenle" : "Not ekle"} onPress={edit} />
       </View>
       <View style={{ flexDirection: "row", gap: 8 }}>
-        <ActionTile icon="bookmark" label="Koleksiyona ekle" onPress={() => { addTo.reset(); setSheet("collection"); }} />
+        <ActionTile icon={visited ? "check-circle" : "check"} label={visited ? "Gidildi" : "Gittim"} on={visited}
+          onPress={() => { if (visited) { setVisited(id, false); toast("Gittim işareti kaldırıldı"); } else mark(p); }} />
+        <ActionTile icon="bookmark" label="Koleksiyon" onPress={() => { addTo.reset(); setSheet("collection"); }} />
         <ActionTile icon="map" label="Geziye ekle" onPress={() => setSheet("trip")} />
       </View>
       {!!p.note && (
@@ -167,6 +179,7 @@ function PlaceView({ id }: { id: string }) {
         <Button label="Yerlerimden çıkar" icon="trash-2" variant="ghost" onPress={() => { forget.reset(); setSheet("remove"); }} />
       )}
 
+      {sheet === "friend" && <NameSheet title="Kim önerdi?" initial={from} onSave={(n) => setRecommender(id, n)} onClose={() => setSheet(null)} />}
       {sheet === "collection" && (
         <CollectionPicker title={`${p.name} nereye eklensin?`} onClose={() => setSheet(null)} busy={addTo.isPending} error={addTo.error}
           onPick={(cid) => { if (cid) addTo.mutate(cid); }} />

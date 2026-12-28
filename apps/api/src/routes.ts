@@ -9,6 +9,7 @@ import type { Fetcher } from "./services/content";
 import { workersAiExtractor, type PlaceExtractor } from "./services/extract";
 import { databaseGeocoderStore, searchPlaces, type Area, type GeocoderStore } from "./services/geocode";
 import { workersAiPlanner, type Planner } from "./services/plan";
+import { dailyWeather } from "./services/weather";
 import { MAX_AUDIO_BYTES, MAX_AUDIO_SECONDS, workersAiTranscriber, type Transcriber } from "./services/transcribe";
 
 export interface RouteDeps {
@@ -69,6 +70,22 @@ export function mountPublicRoutes(app: Hono<AppEnv>, deps: RouteDeps) {
     const data = token.success ? await database(c, deps, null)("get_shared", { p_token: token.data }) : null;
     if (data === null) throw new HttpError(404, "not_found", "This link was turned off or doesn’t exist.");
     return c.json(data);
+  });
+
+  // The coming days' rain and temperature around a place, for the weekend suggestion. It needs no account because the
+  // phone asks when its Friday reminder fires, with nobody signed in or looking.
+  app.get("/weather", async (c) => {
+    const number = (min: number, max: number) => z.string().min(1).transform(Number).pipe(z.number().min(min).max(max));
+    const q = z.object({ lat: number(-90, 90), lon: number(-180, 180), offset: number(-840, 840).optional() }).safeParse(c.req.query());
+    if (!q.success) throw new HttpError(400, "invalid_request", "lat and lon are needed");
+    try {
+      const days = await dailyWeather(deps.fetcher ?? ((u, i) => fetch(u, i)), q.data.lat, q.data.lon, q.data.offset ?? 0);
+      c.header("Cache-Control", "public, max-age=1800");
+      return c.json({ days, credit: "MET Norway", creditUrl: "https://api.met.no/" });
+    } catch (err) {
+      console.error(c.get("requestId"), "weather failed", err);
+      throw new HttpError(503, "weather_unavailable", "The forecast is unavailable right now.");
+    }
   });
 }
 

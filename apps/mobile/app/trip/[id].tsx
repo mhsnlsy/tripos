@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Linking, Pressable, ScrollView, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { Feather } from "@expo/vector-icons";
@@ -16,7 +16,8 @@ import {
 import { api, type Place, type PlaceMatch, type TripDetail, type TripIdea } from "../../lib/api";
 import { categoryLabel, dateParts, dateRange, mapsRouteUrl, plural, tripTiming } from "../../lib/format";
 import { legHint, describeDays, type DayKind } from "../../lib/plan";
-import { setVisited, useVisits } from "../../lib/visits";
+import { adoptVisits, setVisited, useVisits } from "../../lib/visits";
+import { useMarkVisited } from "../../components/friend";
 import { MAX_DAYS, arrangeDays, dateDays } from "../../lib/trip-plan";
 import { bestOrder, distanceLabel, minutesLabel, pathLength } from "../../lib/route";
 
@@ -39,6 +40,8 @@ function TripView({ id }: { id: string }) {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["trip", id], queryFn: () => api<TripDetail>(`/trips/${id}`) });
   const visits = useVisits();
+  const mark = useMarkVisited();
+  useEffect(() => { if (q.data) adoptVisits(q.data.days.flatMap((d) => d.places)); }, [q.data]);
   const saved = useQuery({ queryKey: ["places"], queryFn: () => api<{ items: Place[] }>("/places") });
   const [dayIndex, setDayIndex] = useState(0);
   const [sheet, setSheet] = useState<SheetState>(null);
@@ -297,8 +300,8 @@ function TripView({ id }: { id: string }) {
               {at > 0 && <Option title="Yukarı taşı" leading={<IconTile icon="arrow-up" />} disabled={act.isPending} onPress={() => { close(); item(p, "up"); }} />}
               {at >= 0 && at < stops.length - 1 && <Option title="Aşağı taşı" leading={<IconTile icon="arrow-down" />} disabled={act.isPending} onPress={() => { close(); item(p, "down"); }} />}
               {visits[p.itemId] || p.visitedAt
-                ? <Option title="Gittim işaretini kaldır" leading={<IconTile icon="rotate-ccw" />} onPress={() => { close(); setVisited(p.itemId, false); }} />
-                : <Option title="Gittim" leading={<IconTile icon="check" />} onPress={() => { close(); setVisited(p.itemId, true); }} />}
+                ? <Option title="Gittim işaretini kaldır" leading={<IconTile icon="rotate-ccw" />} onPress={() => { close(); setVisited(p.itemId, false, p.id); }} />
+                : <Option title="Gittim" leading={<IconTile icon="check" />} onPress={() => { close(); mark(p); }} />}
               <Option title="Yerin sayfasını aç" leading={<IconTile icon="map-pin" />} onPress={() => { close(); router.push(`/place/${p.id}`); }} />
               <Option title="Bu günden çıkar" leading={<IconTile icon="x" />} disabled={act.isPending} onPress={() => { close(); item(p, "remove"); }} />
             </View>

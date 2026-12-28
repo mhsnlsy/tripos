@@ -59,6 +59,8 @@ const routes = [
     ] };
     state.trips.set(t.id, t); return [201, { id: t.id }];
   }],
+  // Rain on every day, so the weekend suggestion has to be an indoor place.
+  ["GET", /^\/v1\/weather$/, () => [200, { credit: "MET Norway", days: Array.from({ length: 10 }, (_, i) => ({ date: new Date(Date.now() + i * 86_400_000).toISOString().slice(0, 10), rainMm: 6.5, maxC: 9 })) }]],
   // The real API sends the audio to a speech model; the mock answers with a fixed transcript.
   ["POST", /^\/v1\/media\/transcribe$/, () => [200, { text: "We stopped for baklava at Karaköy Güllüoğlu on the way up.", language: "en" }]],
   ["POST", /^\/auth\/v1\/token$/, () => [200, session()]],
@@ -164,7 +166,7 @@ createServer(async (req, res) => {
   else body = { contentType: type, bytes: bytes.length, seconds: req.headers["x-audio-seconds"] ?? null };
   const route = routes.find(([m, re]) => m === req.method && re.test(url.pathname));
   const [status, out] = route ? route[2](url.pathname.match(route[1]).slice(1), body, url) : [404, { message: "No mock for this route" }];
-  appendFileSync(LOG, JSON.stringify({ method: req.method, path: url.pathname, status, auth: !!req.headers.authorization, body }) + "\n");
+  appendFileSync(LOG, JSON.stringify({ method: req.method, path: url.pathname, status, auth: !!req.headers.authorization, body, query: url.search }) + "\n");
   res.writeHead(status, { "Content-Type": "application/json" });
   res.end(out === undefined ? "" : JSON.stringify(out));
 }).listen(8787, "127.0.0.1", () => console.log("mock listening on 8787"));
