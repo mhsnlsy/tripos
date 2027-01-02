@@ -4,11 +4,13 @@ import { router } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 import { radius, space } from "@tripos/design-system";
+import { ImportRow } from "../../components/import-row";
 import { PlaceMap } from "../../components/place-map";
 import { Button, CategoryIcon, Chip, EmptyState, ErrorState, LoadingState, Notice, Screen, Segmented, SignedIn, T, TextField, fill, useGradients, usePalette } from "../../components/ui";
 import { api, type Place } from "../../lib/api";
 import { CollectionsPanel } from "./collections";
 import { categoryLabel, plural } from "../../lib/format";
+import { useImport } from "../../lib/google-import";
 import { usePeople } from "../../lib/people";
 import { NEAR_M, byDistance, useNearby, walkLabel } from "../../lib/nearby";
 import { distanceLabel } from "../../lib/route";
@@ -55,6 +57,8 @@ function PlacesView() {
   }, [items]);
   const needle = text.trim().toLocaleLowerCase();
   const people = usePeople();
+  // An import in progress, or one with places waiting for an answer, stays in sight here.
+  const importing = useImport()?.phase === "run";
   const near = useNearby();
   const here = near.state.status === "on" ? near.state.here : null;
   const matching = useMemo(() => items.filter((p) => (!cat || p.category === cat)
@@ -91,6 +95,7 @@ function PlacesView() {
       <EmptyState icon="map-pin" title="Kaydettiğin yerler burada toplanır" body="Bir videoyu ya da gönderiyi TripOS'a paylaş, bulunan yerlerden istediklerini kaydet. Hepsi burada haritada ve listede görünür.">
         <Button label="Bir gönderi paylaş" icon="share" onPress={() => router.push("/")} />
       </EmptyState>
+      <ImportRow />
     </Screen>
   );
 
@@ -134,6 +139,7 @@ function PlacesView() {
       <View style={{ paddingHorizontal: space.lg }}>
         <Segmented value={mode} onChange={setMode} options={[["map", "Harita"], ["list", "Liste"], ["collections", "Koleksiyon"]]} />
       </View>
+      {importing && <View style={{ paddingHorizontal: space.lg, marginTop: space.sm }}><ImportRow /></View>}
       {mode !== "collections" && <View style={{ marginTop: space.sm }}>{filters}</View>}
       {mode === "collections" ? (
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, paddingBottom: space.xxl }}>

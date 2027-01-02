@@ -28,6 +28,18 @@ Policies: [Nominatim usage policy](https://operations.osmfoundation.org/policies
 Rough capacity on the free setup: an analysis looks up about 3–12 places. With a cold cache the queue handles about
 50 Nominatim + 120 Photon lookups a minute, so roughly 10–20 analyses a minute; cached places are instant.
 
+## Importing Google Maps lists
+
+The phone reads a Google Takeout export (`apps/mobile/lib/google-lists.ts`) and sends one place at a time to
+`POST /v1/places/match` (`apps/api/src/services/match.ts`), so an import never holds more than one turn in the queue.
+
+- The export has names and links, no coordinates (starred places may have them). The link's first number is an S2 cell:
+  on about 580 public links with known coordinates it was within 200 m for 54%, 2.5 km for 75% and 9 km for 95%. It is
+  used to search around and is never saved as the position.
+- Saved without asking: the same name within 300 m of that hint, or the only landmark of exactly that name within 12 km.
+  Anything else is shown to the person. What OpenStreetMap doesn't have can be kept without a position (provider `google`).
+- We don't open the Google links or shared list pages to read coordinates: Google's terms don't allow bulk copying.
+
 ## When to move on, and where
 
 | Option | Cost | Good for | Notes |

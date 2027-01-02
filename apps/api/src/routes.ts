@@ -7,7 +7,8 @@ import { supabaseInsert, supabaseRpc, type Insert, type Rpc } from "./repositori
 import { analyze } from "./services/analyze";
 import type { Fetcher } from "./services/content";
 import { workersAiExtractor, type PlaceExtractor } from "./services/extract";
-import { databaseGeocoderStore, searchPlaces, type Area, type GeocoderStore } from "./services/geocode";
+import { databaseGeocoderStore, searchPlaces, whereIs, type Area, type GeocoderStore } from "./services/geocode";
+import { matchPlace } from "./services/match";
 import { workersAiPlanner, type Planner } from "./services/plan";
 import { dailyWeather } from "./services/weather";
 import { MAX_AUDIO_BYTES, MAX_AUDIO_SECONDS, workersAiTranscriber, type Transcriber } from "./services/transcribe";
@@ -38,6 +39,10 @@ const place = z.object({
   latitude: z.number().min(-90).max(90),
   longitude: z.number().min(-180).max(180),
 });
+/** A place from the person's own Google Maps export. The open map may not have it, and then it has no position. */
+const importedPlace = place.extend({ provider: z.literal("google"), latitude: place.shape.latitude.nullable(), longitude: place.shape.longitude.nullable() })
+  .refine((p) => (p.latitude === null) === (p.longitude === null), { message: "Give both latitude and longitude, or neither" });
+const point = z.object({ lat: z.number().min(-90).max(90), lon: z.number().min(-180).max(180) });
 const collectionBody = z.object({ title: text(80).min(1), description: optional(1000) });
 const tripBody = z
   .object({ title: text(120).min(1), destination: optional(200), startsOn: date, endsOn: date, notes: optional(5000) })
@@ -96,7 +101,7 @@ export function mountRoutes(app: Hono<AppEnv>, deps: RouteDeps) {
   const geocoder = (c: Context<AppEnv>) => {
     const store = deps.geocoderStore !== undefined ? deps.geocoderStore : databaseGeocoderStore(rpc(c), c.env.GEOCODER_SECRET);
     const config = { store, pause: deps.pause, nominatimUrl: c.env.NOMINATIM_URL, photonUrl: c.env.PHOTON_URL };
-    return { search: (q: string, area?: Area) => searchPlaces(fetcher(), q, config, area), searchGapMs: store ? 0 : undefined };
+    return { search: (q: string, area?: Area) => searchPlaces(fetcher(), q, config, area), whereIs: (p: { lat: number; lon: number }) => whereIs(fetcher(), p.lat, p.lon, config), searchGapMs: store ? 0 : undefined };
   };
   const id = (c: Context<AppEnv>, name = "id") => {
     const r = z.uuid().safeParse(c.req.param(name));
@@ -186,6 +191,18 @@ export function mountRoutes(app: Hono<AppEnv>, deps: RouteDeps) {
       throw new HttpError(503, "search_unavailable", "Place search is unavailable right now. Try again in a minute.");
     }
   });
+  // One place of a Google Maps export, looked up on the open map. The app asks for one at a time, so a long import never
+  // holds more than one turn in the search queue that everyone shares.
+  app.post("/places/match", async (c) => {
+    const b = await body(c, z.object({ key: text(200).min(1), name: text(200).min(1), at: point.nullish(), hint: point.nullish(), address: optional(500) }));
+    const g = geocoder(c);
+    try {
+      return c.json(await matchPlace(g.search, g.whereIs, { ...b, at: b.at ?? null, hint: b.hint ?? null }));
+    } catch (err) {
+      console.error(c.get("requestId"), "match failed", err);
+      throw new HttpError(503, "search_unavailable", "Place search is unavailable right now. Try again in a minute.");
+    }
+  });
   app.get("/places", async (c) => c.json({ items: await rpc(c)("saved_places") }));
   app.get("/places/:id", async (c) => c.json(found(await rpc(c)("get_place", { p_id: id(c) }))));
   app.patch("/places/:id", async (c) => {
@@ -194,7 +211,7 @@ export function mountRoutes(app: Hono<AppEnv>, deps: RouteDeps) {
     return c.body(null, 204);
   });
   app.post("/places", async (c) => {
-    const b = await body(c, z.object({ place, collectionId: z.uuid().nullish() }));
+    const b = await body(c, z.object({ place: z.union([place, importedPlace]), collectionId: z.uuid().nullish() }));
     return c.json(await rpc(c)("save_place", { p_place: b.place, p_collection: b.collectionId ?? null }), 201);
   });
 

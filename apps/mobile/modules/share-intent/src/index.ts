@@ -3,7 +3,7 @@ import { requireOptionalNativeModule } from "expo";
 export interface SharedPayload {
   text: string | null;
   subject: string | null;
-  /** A shared video or picture (content:// address, readable only while this share lasts). */
+  /** A shared video, picture or exported list (content:// address, readable only while this share lasts). */
   uri?: string | null;
   mimeType?: string | null;
   /** Several shared pictures at once (content:// addresses), such as a batch of screenshots. */

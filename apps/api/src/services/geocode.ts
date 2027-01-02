@@ -12,6 +12,8 @@ export interface PlaceMatch {
   country: string | null;
   latitude: number;
   longitude: number;
+  /** The same place's other names (local, English, old), for comparing with a name written in another language. */
+  names?: string[];
 }
 
 const headers = { "User-Agent": "TripOS/0.2 (https://tripos.muhsinulusoy.dev)", "Accept-Language": "en" };
@@ -34,6 +36,12 @@ function categoryFor(key: string | undefined, value: string | undefined): string
 }
 
 type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+const NAME_TAGS = ["name", "name:tr", "name:en", "name:ja", "name:ja-Latn", "name:ja_rm", "int_name", "alt_name", "official_name", "short_name", "old_name", "brand"];
+function otherNames(tags: Json | null | undefined, shown: string): { names?: string[] } {
+  const all = NAME_TAGS.flatMap((t) => String(tags?.[t] ?? "").split(";")).map((n) => n.trim()).filter((n) => n && n !== shown && n.length <= 120);
+  return all.length ? { names: [...new Set(all)].slice(0, 8) } : {};
+}
 
 export interface GeocoderConfig {
   /** Base URLs, so a self-hosted or paid Nominatim/Photon-compatible service is a settings change. "off" turns one off. */
@@ -75,7 +83,7 @@ export function areaAround(lat: number, lon: number, km: number): Area {
 
 async function nominatim(fetcher: Fetcher, base: string, q: string, area?: Area): Promise<PlaceMatch[]> {
   const box = area ? `&viewbox=${area.west},${area.north},${area.east},${area.south}&bounded=1` : "";
-  const url = `${base}/search?format=jsonv2&addressdetails=1&limit=${area ? 8 : 4}&q=${encodeURIComponent(q)}${box}`;
+  const url = `${base}/search?format=jsonv2&addressdetails=1&namedetails=1&limit=${area ? 8 : 4}&q=${encodeURIComponent(q)}${box}`;
   const res = await fetcher(url, { headers, signal: AbortSignal.timeout(6000) });
   if (res.status === 403 || res.status === 429) throw new Refused(`nominatim ${res.status}`);
   if (!res.ok) throw new Error(`nominatim ${res.status}`);
@@ -89,7 +97,38 @@ async function nominatim(fetcher: Fetcher, base: string, q: string, area?: Area)
     country: r.address?.country ?? null,
     latitude: Number(r.lat),
     longitude: Number(r.lon),
+    ...otherNames(r.namedetails, r.name || ""),
   }));
+}
+
+/** The city and country of a point. Null when nothing is known there or the service doesn't answer: it's only a detail. */
+export async function whereIs(fetcher: Fetcher, lat: number, lon: number, config: GeocoderConfig = {}): Promise<{ city: string | null; country: string | null; address: string | null } | null> {
+  const url = base(config.nominatimUrl, "https://nominatim.openstreetmap.org");
+  if (url === "off") return null;
+  const pause = config.pause ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  // To about 100 m, so that pins side by side are one question.
+  const key = `reverse ${lat.toFixed(3)},${lon.toFixed(3)}`;
+  const pick = (m: PlaceMatch | undefined) => (m ? { city: m.city, country: m.country, address: m.address } : null);
+  try {
+    const cached = await config.store?.get(key);
+    if (cached) return pick(cached[0]);
+    const wait = (await config.store?.slot("nominatim", GAP_MS.nominatim, MAX_WAIT_MS)) ?? 0;
+    if (wait < 0) return null;
+    if (wait > 0) await pause(wait);
+    const res = await fetcher(`${url}/reverse?format=jsonv2&addressdetails=1&zoom=16&lat=${lat}&lon=${lon}`, { headers, signal: AbortSignal.timeout(6000) });
+    if (res.status === 403 || res.status === 429) { await config.store?.pauseProvider("nominatim", REFUSED_PAUSE_S); return null; }
+    if (!res.ok) return null;
+    const r = (await res.json()) as Json;
+    const found: PlaceMatch[] = r.address ? [{
+      provider: "osm", providerPlaceId: key, name: key, category: "other", address: r.display_name ?? null,
+      city: r.address.city ?? r.address.town ?? r.address.village ?? r.address.province ?? null, country: r.address.country ?? null, latitude: lat, longitude: lon,
+    }] : [];
+    await config.store?.put(key, found);
+    return pick(found[0]);
+  } catch (err) {
+    console.error("reverse lookup failed", err);
+    return null;
+  }
 }
 
 async function photon(fetcher: Fetcher, base: string, q: string, area?: Area): Promise<PlaceMatch[]> {

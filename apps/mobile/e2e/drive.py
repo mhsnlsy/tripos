@@ -251,6 +251,54 @@ def reminders():
     notifications("Yakınında: ", "notification-area"); adb("shell", "cmd", "statusbar", "collapse")
     adb("shell", "am", "start", "-n", f"{PKG}/.MainActivity"); time.sleep(4)
 
+def google_import():
+    """Profil -> Google Haritalar'dan aktar: a ZIP through the file picker, closed half way, then the open questions."""
+    back_to_tabs(); tab("Profil"); scroll_to("Google Haritalar’dan aktar"); shot("import-row"); tap(text="Google Haritalar’dan aktar")
+    find(desc="Dosyayı seç"); shot("import-start"); tap(desc="Dosyayı seç"); time.sleep(4); shot("import-picker")
+    if next(nodes(dump(), text="takeout-ornek.zip"), None) is None:
+        tap(desc="Show roots"); time.sleep(1); tap(text="Downloads", last=True); time.sleep(2)
+    tap(text="takeout-ornek.zip")
+    find(text="Hangi listeler gelsin?", timeout=40); find(text="Uzun liste"); find(text="Kyoto 京都"); find(text="“Boş liste” listesi boş, alınmayacak.")
+    find(text="Haritada yer olmayan 1 kayıt alınmayacak."); shot("import-lists")
+    before = len(requests("POST", "/v1/places/match"))
+    tap(desc="306 yeri aktar"); find(text="Yerlerin aktarılıyor"); time.sleep(3); shot("import-running")
+    # Closed in the middle: nothing is lost, and it goes on by itself when the app opens.
+    adb("shell", "am", "force-stop", PKG); time.sleep(3)
+    at = len(requests("POST", "/v1/places/match")) - before
+    assert 0 < at < 300, f"the app was not closed half way: {at} places"
+    time.sleep(3)
+    assert len(requests("POST", "/v1/places/match")) - before == at, "look-ups went on with the app closed"
+    adb("shell", "monkey", "-p", PKG, "-c", "android.intent.category.LAUNCHER", "1"); time.sleep(4)
+    tab("Yerler"); find(text="Aktarılıyor", contains=True, timeout=40); shot("import-places-strip"); tap(text="Google Haritalar’dan aktar")
+    find(text="Aktarma bitti", timeout=240); shot("import-done")
+    asked = [r["body"]["name"] for r in requests("POST", "/v1/places/match")[before:]]
+    print("IMPORT: closed after", at, "look-ups,", len(asked), "in all,", len(set(asked)), "different", flush=True)
+    assert len(asked) <= 307 and "清水寺" in asked, f"places looked up twice or missing: {len(asked)}"
+    find(text="Doğru yer mi? · 1"); find(text="Moda Cd. 12, Kadıköy"); tap(text="Ihlamurdere Cd. 40, Beşiktaş"); gone(text="Doğru yer mi? · 1")
+    scroll_to("Haritada bulunamadı · 2"); shot("import-not-found"); tap(desc="Bilinmeyen Sahaf alma"); find(text="Haritada bulunamadı · 1")
+    tap(desc="Bilinmeyen Çay Bahçesi konumsuz kaydet"); find(desc="Yerlerime git", timeout=40); shot("import-finished")
+    saved = [r["body"]["place"] for r in requests("POST", "/v1/places")]
+    assert any(p["providerPlaceId"] == "branch/2" for p in saved), "the chosen branch was not saved"
+    bare = [p for p in saved if p["name"] == "Bilinmeyen Çay Bahçesi"]
+    assert bare and bare[0]["provider"] == "google" and bare[0]["latitude"] is None, f"place without a position: {bare}"
+    assert sum(p["providerPlaceId"].startswith("import/") for p in saved) == len({p["providerPlaceId"] for p in saved if p["providerPlaceId"].startswith("import/")}), "a place was saved twice"
+    assert not any(p["name"] == "Bilinmeyen Sahaf" for p in saved), "a place left out was saved"
+    titles = [r["body"]["title"] for r in requests("POST", "/v1/collections")]
+    assert sorted(t for t in titles if t != "Saved") == ["Gitmek istediklerim", "Kyoto 京都", "Uzun liste"], f"collections: {titles}"
+    notes = [r["body"].get("note") for r in requests("PATCH", None)]
+    assert "sabah erken git" in notes and "fıstıklı, az şerbetli" in notes and 'gün batımında, "üst kat"' in notes, f"notes: {notes}"
+    tap(desc="Yerlerime git"); tap(text="Koleksiyon"); find(text="Kyoto 京都"); shot("import-collections"); tap(text="Gitmek istediklerim")
+    find(text="Bilinmeyen Çay Bahçesi"); shot("import-collection"); tap(text="Bilinmeyen Çay Bahçesi"); find(desc="Yol tarifi"); shot("import-place-no-position")
+    back_to_tabs()
+    # The same list again, this time from the Share menu: everything is already there.
+    uri = sys.argv[5] if len(sys.argv) > 5 else ""
+    assert uri, "the test list did not reach the phone"
+    count = len(requests("POST", "/v1/collections"))
+    adb("shell", "am", "start", "-a", "android.intent.action.SEND", "-t", "text/csv", "-d", uri, "--eu", "android.intent.extra.STREAM", uri, "--grant-read-uri-permission", "-n", f"{PKG}/.MainActivity")
+    find(desc="4 yeri aktar", timeout=40); shot("import-shared"); tap(desc="4 yeri aktar"); find(text="Aktarma bitti", timeout=60); shot("import-again")
+    assert len(requests("POST", "/v1/collections")) == count, "a second collection of the same name was made"
+    scroll_to(desc="Kalanları bırak, bitir"); tap(desc="Kalanları bırak, bitir"); tap(desc="Bitir"); find(desc="Yerler sekmesi")
+
 def back_to_tabs(tries=4):
     """Goes back until the tab bar shows; a shared link can open above another stacked page."""
     for _ in range(tries):
@@ -427,6 +475,7 @@ def main():
     assert first and first[0].startswith(("0 m", "50 m", "100 m")), f"the nearest place is not first: {first}"
     tap(text="Harita"); time.sleep(4); shot("nearby-map"); tap(text="Yakınımda")
     reminders()
+    google_import()
     # Dark theme: the same main screens, for a look at the colours (screenshots only).
     adb("shell", "cmd", "uimode", "night", "yes"); time.sleep(3)
     back_to_tabs(); tab("Ana sayfa"); time.sleep(2); shot("dark-home")

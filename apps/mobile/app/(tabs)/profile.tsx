@@ -2,9 +2,11 @@ import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { ImportRow } from "../../components/import-row";
 import { Button, Card, IconTile, List, Row, ErrorNote, Field, LoadingState, Notice, Screen, Segmented, Sheet, T, TextField, usePalette } from "../../components/ui";
 import { api } from "../../lib/api";
 import { config } from "../../lib/config";
+import { forgetImport } from "../../lib/google-import";
 import { oauthProviders, providerName, signInWith, type OAuthProvider } from "../../lib/oauth";
 import { clearPeople } from "../../lib/people";
 import { canRemind, useReminderSettings } from "../../lib/reminders";
@@ -30,7 +32,7 @@ function Account({ email }: { email: string | undefined }) {
   const [typed, setTyped] = useState("");
   const remove = useMutation({
     mutationFn: () => api("/account", "DELETE"),
-    onSuccess: async () => { setOpen(false); clearPeople(); await supabase.auth.signOut({ scope: "local" }); qc.clear(); router.replace("/"); },
+    onSuccess: async () => { setOpen(false); clearPeople(); forgetImport(); await supabase.auth.signOut({ scope: "local" }); qc.clear(); router.replace("/"); },
   });
   useEffect(() => { if (hasPendingShare()) router.replace("/incoming"); }, []);
   return (
@@ -43,7 +45,7 @@ function Account({ email }: { email: string | undefined }) {
             </View>
             <View style={{ flex: 1 }}><T weight="semibold">{email}</T><T size="label" tone="muted">E-postayla giriş yapıldı</T></View>
           </View>
-          <Button label="Çıkış yap" icon="log-out" variant="secondary" onPress={() => { void supabase.auth.signOut().then(() => qc.clear()); }} />
+          <Button label="Çıkış yap" icon="log-out" variant="secondary" onPress={() => { forgetImport(); void supabase.auth.signOut().then(() => qc.clear()); }} />
         </Card>
       </Section>
       {canRemind && (
@@ -52,6 +54,7 @@ function Account({ email }: { email: string | undefined }) {
             detail={[r.near && "Yakınından geçince", r.weekend && "Cuma önerisi"].filter(Boolean).join(", ") || "Kapalı"} />
         </List>
       )}
+      <ImportRow />
       <Section title="Başka uygulamalardan paylaşma">
         <Card>
           <T>Herhangi bir uygulamada Paylaş’a dokun, TripOS’u seç.</T>

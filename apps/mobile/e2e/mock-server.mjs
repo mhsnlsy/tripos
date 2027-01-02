@@ -92,6 +92,15 @@ const routes = [
     return [404, { message: "Not found" }];
   }],
   ["GET", /^\/v1\/places\/search$/, (_m, _b, url) => [200, { items: Object.values(MATCHES).filter((m) => m.name.toLowerCase().includes((url.searchParams.get("q") ?? "").split(",")[0].toLowerCase())) }]],
+  // The import's look-up. The real one is tested in apps/api; here the name decides the answer.
+  ["POST", /^\/v1\/places\/match$/, (_m, body) => {
+    if (body.name.startsWith("Bilinmeyen")) return [200, { status: "none", place: null, options: [] }];
+    const at = body.hint ?? { lat: 41.01, lon: 28.96 };
+    const known = Object.values(MATCHES).find((m) => body.name.startsWith(m.name));
+    const place = known ?? { provider: "osm", providerPlaceId: `import/${body.key}`, name: body.name, category: "cafe", address: "Örnek Sk. 1", city: at.lon > 100 ? "Kyoto" : "Istanbul", country: at.lon > 100 ? "Japan" : "Türkiye", latitude: at.lat, longitude: at.lon };
+    if (body.name.startsWith("Şubeli")) return [200, { status: "check", place: null, options: [{ ...place, providerPlaceId: "branch/1", address: "Moda Cd. 12, Kadıköy" }, { ...place, providerPlaceId: "branch/2", address: "Ihlamurdere Cd. 40, Beşiktaş" }] }];
+    return [200, { status: "sure", place, options: [] }];
+  }],
   ["GET", /^\/v1\/places$/, () => [200, { items: [...state.places.values()].map(publicPlace) }]],
   ["GET", /^\/v1\/places\/([0-9a-f-]{36})$/, ([id]) => {
     const p = state.places.get(id); if (!p) return [404, { message: "Not found" }];
@@ -110,6 +119,11 @@ const routes = [
     const c = state.collections.get(id); if (!c) return [404, { message: "Not found" }];
     return [200, { id: c.id, title: c.title, description: c.description, places: c.places.map((pid) => ({ ...publicPlace(state.places.get(pid)), note: null })) }];
   }],
+  ["POST", /^\/v1\/collections\/([^/]+)\/places$/, ([id], body) => {
+    const c = state.collections.get(id); if (!c) return [404, { message: "Not found" }];
+    if (!c.places.includes(body.placeId)) c.places.push(body.placeId); return [204, undefined];
+  }],
+  ["PATCH", /^\/v1\/collections\/([^/]+)\/places\/([^/]+)$/, () => [204, undefined]],
   ["GET", /^\/v1\/(trips|collections)\/([^/]+)\/share$/, ([, id]) => [200, { token: state.shares.get(id) ?? null }]],
   ["PUT", /^\/v1\/(trips|collections)\/([^/]+)\/share$/, ([, id], body) => {
     if (body.enabled) state.shares.set(id, "e2eShareToken_" + id.slice(0, 12)); else state.shares.delete(id);
@@ -165,6 +179,8 @@ createServer(async (req, res) => {
   if (/json/.test(type) || !type) { try { body = bytes.length ? JSON.parse(bytes.toString("utf8")) : {}; } catch { /* form bodies */ } }
   else body = { contentType: type, bytes: bytes.length, seconds: req.headers["x-audio-seconds"] ?? null };
   const route = routes.find(([m, re]) => m === req.method && re.test(url.pathname));
+  // Slow enough that closing the app lands in the middle of a long import.
+  if (url.pathname === "/v1/places/match") await new Promise((r) => setTimeout(r, 80));
   const [status, out] = route ? route[2](url.pathname.match(route[1]).slice(1), body, url) : [404, { message: "No mock for this route" }];
   appendFileSync(LOG, JSON.stringify({ method: req.method, path: url.pathname, status, auth: !!req.headers.authorization, body, query: url.search }) + "\n");
   res.writeHead(status, { "Content-Type": "application/json" });

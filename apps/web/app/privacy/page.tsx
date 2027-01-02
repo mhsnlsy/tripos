@@ -29,7 +29,7 @@ export default function Privacy() {
       <ul>
         <li><strong>Supabase</strong> stores your account and everything you save.</li>
         <li><strong>Cloudflare</strong> hosts the website and API, and runs the AI models that find places in shared text and transcribe video speech.</li>
-        <li><strong>OpenStreetMap (Nominatim) and Photon</strong> receive the place names we look up, without your account details.</li>
+        <li><strong>OpenStreetMap (Nominatim) and Photon</strong> receive the place names we look up (for a Google Maps list you import, also roughly where to look), without your account details.</li>
         <li><strong>MET Norway</strong> provides the weather for the weekend suggestion. Our server asks for the forecast around one of your saved places, rounded to about 10 km, without your account details or your phone&apos;s address.</li>
         <li><strong>Google Play services</strong> on your phone watches the areas around your saved places if you turn on &quot;Yakınından geçince&quot;.</li>
         <li><strong>Google</strong> handles sign-in if you choose &quot;Continue with Google&quot;.</li>
