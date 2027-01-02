@@ -261,7 +261,8 @@ def google_import():
     find(text="Hangi listeler gelsin?", timeout=40); find(text="Uzun liste"); find(text="Kyoto 京都"); find(text="“Boş liste” listesi boş, alınmayacak.")
     find(text="Haritada yer olmayan 1 kayıt alınmayacak."); shot("import-lists")
     before = len(requests("POST", "/v1/places/match"))
-    tap(desc="306 yeri aktar"); find(text="Yerlerin aktarılıyor"); time.sleep(3); shot("import-running")
+    # While it runs the count changes all the time, and the screen can't be read until it stands still: pictures only.
+    tap(desc="306 yeri aktar"); time.sleep(3); shot("import-running")
     # Closed in the middle: nothing is lost, and it goes on by itself when the app opens.
     adb("shell", "am", "force-stop", PKG); time.sleep(3)
     at = len(requests("POST", "/v1/places/match")) - before
@@ -269,7 +270,13 @@ def google_import():
     time.sleep(3)
     assert len(requests("POST", "/v1/places/match")) - before == at, "look-ups went on with the app closed"
     adb("shell", "monkey", "-p", PKG, "-c", "android.intent.category.LAUNCHER", "1"); time.sleep(4)
-    tab("Yerler"); find(text="Aktarılıyor", contains=True, timeout=40); shot("import-places-strip"); tap(text="Google Haritalar’dan aktar")
+    tab("Yerler"); time.sleep(3); shot("import-places-strip")
+    last, still = -1, 0
+    for _ in range(150):
+        time.sleep(2); now = len(requests("POST", "/v1/places/match"))
+        still = still + 1 if now == last else 0; last = now
+        if still >= 4: break
+    tap(text="Google Haritalar’dan aktar", timeout=60)
     find(text="Aktarma bitti", timeout=240); shot("import-done")
     asked = [r["body"]["name"] for r in requests("POST", "/v1/places/match")[before:]]
     print("IMPORT: closed after", at, "look-ups,", len(asked), "in all,", len(set(asked)), "different", flush=True)
