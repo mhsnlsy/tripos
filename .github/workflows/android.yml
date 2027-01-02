@@ -128,6 +128,7 @@ jobs:
           target: google_apis_playstore  # like a real phone: Play services can fetch the text model
           # The default 2 GB left the emulator dropping frames and the app falling to the background.
           ram-size: 4096M
+          emulator-build: 13823996  # 36.1.9; 37.3.10 dies when a keyboard opens over a map
           cores: 4
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
