@@ -37,7 +37,7 @@ for i in $(seq 1 60); do
   # Asked again every 20 s: a cold emulator sometimes drops the first launch.
   close_anr
   [ $((i % 10)) = 1 ] && adb shell am start -n app.tripos.mobile/.MainActivity > /dev/null
-  if adb exec-out uiautomator dump /dev/tty 2>/dev/null | grep -q "Videoda gördün, gezine ekle."; then echo "production build started"; break; fi
+  if adb exec-out uiautomator dump /dev/tty 2>/dev/null | grep -qE "Attığınız yerler tek haritada.|Videoda gördün, gezine ekle."; then echo "production build started"; break; fi
   if [ "$i" = 60 ]; then
     adb exec-out screencap -p > "$OUT/00-prod-fail.png"
     echo "production build did not start"; adb shell dumpsys window | grep mCurrentFocus || true
@@ -115,14 +115,16 @@ echo "test list: ${LIST_URI:-not found}"
 
 status=0
 python3 apps/mobile/e2e/drive.py "$OUT" /tmp/mock.log "$VIDEO_URI" "$SHOT_URIS" "$LIST_URI" || status=$?
+# An emulator that died mid-run leaves adb waiting for it for ever, so what follows gives up instead.
+timeout 20 adb shell true || echo "the emulator is gone: this run says nothing about the app after its last step"
 cp /tmp/mock.log "$OUT/mock-requests.log" || true
-adb logcat -d | grep -E "ReactNativeJS|AndroidRuntime|ShareIntent|MediaReader|NetworkSecurity|cleartext|ActivityManager.*(tripos|ANR|crash)" \
+timeout 30 adb logcat -d | grep -E "ReactNativeJS|AndroidRuntime|ShareIntent|MediaReader|NetworkSecurity|cleartext|ActivityManager.*(tripos|ANR|crash)" \
   | grep -vE "uiautomator|RuntimeInit|default boot image|lock profiling|Shutting down VM" | tail -300 > "$OUT/logcat.txt" || true
 if [ "$status" != 0 ]; then
   # Artifacts aren't always reachable, so put what explains a failure in the job log too.
   echo "--- mock server output"; cat /tmp/mock.out || true
   echo "--- mock requests"; tail -40 /tmp/mock.log 2>/dev/null || echo "(no requests reached the mock)"
   echo "--- app log"; tail -80 "$OUT/logcat.txt" || true
-  echo "--- crashes"; adb logcat -d -b crash | tail -60 || true
+  echo "--- crashes"; timeout 30 adb logcat -d -b crash | tail -60 || true
 fi
 exit $status

@@ -11,6 +11,7 @@ import {
   fill, useGradients,
 } from "../../components/ui";
 import { api, type CollectionDetail, type Place, type PlaceMatch } from "../../lib/api";
+import { simpleHome } from "../../lib/features";
 import { collectionName, categoryLabel, plural } from "../../lib/format";
 
 type SheetState = "add" | "edit" | "delete" | "share" | "trip" | { note: Place } | { remove: Place } | null;
@@ -53,7 +54,7 @@ function CollectionView({ id }: { id: string }) {
         {!!c.places.length && <View style={{ flex: 1 }}><Segmented value={view} onChange={setView} options={[["list", "Liste"], ["map", "Harita"]]} /></View>}
         <Button label="Yer ekle" icon="plus" size="sm" onPress={() => open("add")} />
       </View>
-      {c.places.length > 1 && (
+      {!simpleHome && c.places.length > 1 && (
         <Button label={`Bu ${c.places.length} yerle gezi planla`} icon="map" variant="secondary" block onPress={() => open("trip")} />
       )}
       {!c.places.length ? (

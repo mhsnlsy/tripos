@@ -10,6 +10,7 @@ import { Button, ErrorNote, LoadingState, Sheet, TextField } from "../../compone
 import { api } from "../../lib/api";
 import { exitDemo, useDemo } from "../../lib/demo";
 import { config } from "../../lib/config";
+import { takeReturn } from "../../lib/shared-maps";
 import { supabase, useSession } from "../../lib/supabase";
 
 type Mode = "signin" | "signup" | "reset";
@@ -28,6 +29,9 @@ function Account({ email }: { email: string | undefined }) {
     onSuccess: async () => { await supabase.auth.signOut({ scope: "local" }); window.location.replace("/"); },
   });
   useEffect(() => {
+    // Back to the shared map the person signed in for, or to an invite that was waiting.
+    const back = takeReturn();
+    if (back) { window.location.replace(back); return; }
     // Finish a share that was waiting for sign-in.
     try { if (localStorage.getItem("tripos.pending-share")) window.location.replace("/share"); } catch { /* storage unavailable */ }
   }, []);

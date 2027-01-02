@@ -77,6 +77,16 @@ export function mountPublicRoutes(app: Hono<AppEnv>, deps: RouteDeps) {
     return c.json(data);
   });
 
+  // Who invites someone to a shared map, shown before they sign in. Never cached, so a cancelled or used invite stops at once.
+  app.get("/map-invites/:token", async (c) => {
+    c.header("Cache-Control", "no-store");
+    c.header("X-Robots-Tag", "noindex");
+    const token = shareToken.safeParse(c.req.param("token"));
+    const data = token.success ? await database(c, deps, null)("peek_map_invite", { p_token: token.data }) : null;
+    if (data === null) throw new HttpError(404, "not_found", "This invite was used, cancelled or has expired.");
+    return c.json(data);
+  });
+
   // The coming days' rain and temperature around a place, for the weekend suggestion. It needs no account because the
   // phone asks when its Friday reminder fires, with nobody signed in or looking.
   app.get("/weather", async (c) => {
@@ -343,6 +353,49 @@ export function mountRoutes(app: Hono<AppEnv>, deps: RouteDeps) {
       return c.json({ token: await rpc(c)<string | null>("set_share_link", { ...target(c), p_enabled: b.enabled }) });
     });
   }
+
+  // Shared maps: two people, one map. Places go onto it from the caller's own library, as copies. Who may do what is
+  // decided by the database functions (database/migrations/0013_shared_maps.sql); someone not on the map gets a 404.
+  const memberName = text(40).min(1);
+  const mapTitle = text(80).min(1);
+  app.get("/maps", async (c) => c.json({ items: await rpc(c)("list_shared_maps") }));
+  app.post("/maps", async (c) => {
+    const b = await body(c, z.object({ title: mapTitle, name: memberName }));
+    return c.json({ id: await rpc(c)("create_shared_map", { p_title: b.title, p_name: b.name }) }, 201);
+  });
+  app.post("/maps/join", async (c) => {
+    const b = await body(c, z.object({ token: shareToken, name: memberName }));
+    return c.json({ id: await rpc(c)("join_shared_map", { p_token: b.token, p_name: b.name }) });
+  });
+  app.get("/maps/:id", async (c) => c.json(found(await rpc(c)("get_shared_map", { p_map: id(c) }))));
+  app.patch("/maps/:id", async (c) => {
+    const b = await body(c, z.object({ title: mapTitle }));
+    await rpc(c)("rename_shared_map", { p_map: id(c), p_title: b.title });
+    return c.body(null, 204);
+  });
+  app.put("/maps/:id/invite", async (c) => {
+    const b = await body(c, z.object({ enabled: z.boolean() }));
+    return c.json({ token: await rpc(c)<string | null>("set_map_invite", { p_map: id(c), p_enabled: b.enabled }) });
+  });
+  // Leaving, or the owner removing the other person (memberId).
+  app.post("/maps/:id/leave", async (c) => {
+    const b = await body(c, z.object({ memberId: z.uuid().nullish() }));
+    await rpc(c)("leave_shared_map", { p_map: id(c), p_member: b.memberId ?? null });
+    return c.body(null, 204);
+  });
+  app.post("/maps/:id/places", async (c) => {
+    const b = await body(c, z.object({ placeIds: z.array(z.uuid()).min(1).max(200) }));
+    return c.json({ added: await rpc(c)<number>("add_to_shared_map", { p_map: id(c), p_places: b.placeIds }) });
+  });
+  app.patch("/maps/:id/places/:placeId", async (c) => {
+    const b = await body(c, z.object({ visited: z.boolean() }));
+    await rpc(c)("edit_shared_map_place", { p_map: id(c), p_place: id(c, "placeId"), p_action: b.visited ? "visited" : "unvisited" });
+    return c.body(null, 204);
+  });
+  app.delete("/maps/:id/places/:placeId", async (c) => {
+    await rpc(c)("edit_shared_map_place", { p_map: id(c), p_place: id(c, "placeId"), p_action: "remove" });
+    return c.body(null, 204);
+  });
 
   app.delete("/account", async (c) => {
     await rpc(c)("delete_my_account");

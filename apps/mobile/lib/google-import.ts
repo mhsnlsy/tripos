@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { fileImport } from "../modules/file-import/src";
 import { api, type Collection, type ImportMatch, type ImportedPlace, type Place, type PlaceDetail } from "./api";
 import { categoryFromName, metresBetween, nameLikeness, readExport, SAME_NAME, shortName, type GooglePlace } from "./google-lists";
+import { addToMap } from "./shared-maps";
 import { useSession } from "./supabase";
 
 /**
@@ -36,6 +37,8 @@ export interface ImportState {
   items: ImportItem[];
   empty: string[];
   notPlaces: number;
+  /** A shared map the places also go on, when the person asked for it. */
+  mapId?: string | null;
 }
 
 const KEY = "tripos.google-import";
@@ -101,10 +104,10 @@ export function choosePlaces(items: ImportItem[], on: boolean) {
   write({ ...s, items: s.items.map((i) => (these.has(i) && !i.off !== on ? { ...i, off: !on } : i)) });
 }
 /** Starts bringing in the ticked places. */
-export function startImport(user: string) {
+export function startImport(user: string, mapId: string | null = null) {
   const s = read();
   if (s?.phase !== "choose") return;
-  write({ ...s, phase: "run", user, items: s.items.filter((i) => !i.off) });
+  write({ ...s, phase: "run", user, mapId, items: s.items.filter((i) => !i.off) });
   void run();
 }
 export function forgetImport() { setTrouble(null); write(null); }
@@ -153,7 +156,7 @@ const samePlace = (library: Place[], name: string, at: { lat: number; lon: numbe
   return library.find((p) => (p.latitude === null || p.longitude === null ? p.name === name : !!at && metresBetween(at, { lat: p.latitude, lon: p.longitude }) <= within && alike(p)));
 };
 
-async function bringIn(item: ImportItem, collectionId: string, library: Place[], done: ImportItem[]): Promise<Partial<ImportItem>> {
+async function bringIn(item: ImportItem, collectionId: string, library: Place[], done: ImportItem[], mapId: string | null): Promise<Partial<ImportItem>> {
   const { from } = item;
   let placeId = done.find((d) => d.from.key === from.key && d.placeId)?.placeId;
   let status: ImportStatus = "had";
@@ -181,6 +184,11 @@ async function bringIn(item: ImportItem, collectionId: string, library: Place[],
     }
   }
   if (from.note) await keepNote(placeId, collectionId, from.note);
+  // The note stays in the person's own library; the map gets only the place.
+  if (mapId) await addToMap(mapId, [placeId]).catch((e: unknown) => {
+    // No longer on that map: the place is still in the library, so the import goes on without it.
+    if ((e as { status?: number }).status !== 404) throw e;
+  });
   return { status, placeId, pick: undefined, options: undefined };
 }
 
@@ -201,7 +209,7 @@ async function run() {
       try {
         library ??= (await api<{ items: Place[] }>("/places")).items;
         collectionId ??= await collectionFor(s.lists[item.list]!);
-        change = await bringIn(item, collectionId, library, s.items);
+        change = await bringIn(item, collectionId, library, s.items, s.mapId ?? null);
         failures = 0;
         setTrouble(null);
       } catch (e) {
@@ -244,7 +252,7 @@ export function useImportRunner() {
   const user = useSession()?.user.id;
   const qc = useQueryClient();
   useEffect(() => {
-    refresh = () => { for (const k of ["places", "collections", "collection", "home", "place"]) void qc.invalidateQueries({ queryKey: [k] }); };
+    refresh = () => { for (const k of ["places", "collections", "collection", "home", "place", "maps", "map"]) void qc.invalidateQueries({ queryKey: [k] }); };
   }, [qc]);
   useEffect(() => {
     if (!user) return;

@@ -7,4 +7,4 @@ DB=tripos_test_$$
 dir=$(cd "$(dirname "$0")" && pwd)
 $PSQL -d postgres -qc "create database $DB"
 trap '$PSQL -d postgres -qc "drop database $DB"' EXIT
-cat "$dir/00_supabase_stub.sql" "$dir"/../migrations/*.sql "$dir/10_assertions.sql" | $PSQL -v ON_ERROR_STOP=1 -q -d "$DB"
+cat "$dir/00_supabase_stub.sql" "$dir"/../migrations/*.sql "$dir/10_assertions.sql" "$dir/20_shared_maps.sql" | $PSQL -v ON_ERROR_STOP=1 -q -d "$DB"

@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { reminders } from "../modules/reminders/src";
 import { Button, Card, EmptyState, LoadingState, Notice, Screen, Sheet, SignedIn, T, toast, usePalette } from "../components/ui";
 import { api, type Place } from "../lib/api";
+import { simpleHome } from "../lib/features";
 import { plural } from "../lib/format";
 import { usePeople } from "../lib/people";
 import { askFor, canRemind, setReminders, syncReminders, useReminderSettings, type Refusal } from "../lib/reminders";
@@ -78,8 +79,8 @@ function Reminders() {
       )}
       <Row title="Yakınından geçince" on={s.near} busy={busy} onChange={(v) => (v ? setExplain(true) : turnOff("near"))} onTry={() => { void tryOut("near"); }}
         body="Kayıtlı bir yerin yakınında birkaç dakika kalırsan haber verir. Günde en çok bir kez, 09.00 ile 21.00 arasında. Gittiğin yerleri söylemez." />
-      <Row title="Cuma önerisi" on={s.weekend} busy={busy} onChange={(v) => (v ? void turnOn("weekend") : turnOff("weekend"))} onTry={() => { void tryOut("weekend"); }}
-        body="Cuma akşamüstü, hafta sonu için kayıtlı yerlerinden birini önerir. Yağmur bekleniyorsa kapalı bir yer seçer." />
+      {(!simpleHome || s.weekend) && <Row title="Cuma önerisi" on={s.weekend} busy={busy} onChange={(v) => (v ? void turnOn("weekend") : turnOff("weekend"))} onTry={() => { void tryOut("weekend"); }}
+        body="Cuma akşamüstü, hafta sonu için kayıtlı yerlerinden birini önerir. Yağmur bekleniyorsa kapalı bir yer seçer." />}
       {!!status?.muted && (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
           <T size="label" tone="muted" style={{ flex: 1 }}>{plural(status.muted, "yer")} için hatırlatmayı kapattın.</T>
@@ -87,7 +88,7 @@ function Reminders() {
         </View>
       )}
       <T size="label" tone="muted">Yakınlığı telefonun hesaplar. Konumun TripOS’a gönderilmez, nerede olduğunun kaydı tutulmaz.</T>
-      <T size="caption" tone="faint">Hava tahmini: MET Norway (CC BY 4.0)</T>
+      {(!simpleHome || s.weekend) && <T size="caption" tone="faint">Hava tahmini: MET Norway (CC BY 4.0)</T>}
       {explain && (
         <Sheet title="Uygulama kapalıyken konum" onClose={() => setExplain(false)}>
           <T>TripOS, kayıtlı bir yerin yakınından geçtiğinde haber verebilmek için konum verini uygulama kapalıyken ya da kullanılmıyorken de kullanır.</T>

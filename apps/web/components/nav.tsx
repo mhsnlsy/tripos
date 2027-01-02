@@ -16,7 +16,7 @@ const items = [
 ];
 
 /** Share links open without the app's navigation: the visitor may not have an account. */
-const usePublic = () => usePathname() === "/shared";
+const usePublic = () => ["/shared", "/ortak"].includes(usePathname());
 
 const useActive = () => {
   const path = usePathname();

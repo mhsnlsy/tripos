@@ -7,7 +7,9 @@ import { radius, themes } from "@tripos/design-system";
 import { mapsPlaceUrl } from "../lib/format";
 import { IconButton, InScroll, T, usePalette } from "./ui";
 
-export interface MapPlace { id: string; name: string; address?: string | null; latitude: number | null; longitude: number | null }
+export interface MapPlace { id: string; name: string; address?: string | null; latitude: number | null; longitude: number | null;
+  /** The pin's own colour, and whether it is drawn hollow (somewhere already visited). */
+  color?: string; hollow?: boolean }
 
 // Map provider adapter: MapLibre GL JS with OpenFreeMap tiles, the same as the website.
 // It runs in a WebView so the app needs no native map SDK. Swap the style URLs to change providers.
@@ -33,16 +35,18 @@ ${dark ? ".maplibregl-canvas{filter:invert(1) hue-rotate(180deg) brightness(.9) 
 <script src="${MAPLIBRE}/maplibre-gl.js"></script>
 <script>
 const post=(m)=>window.ReactNativeWebView.postMessage(JSON.stringify(m));
-let map,data={places:[],numbered:false},ready=false,popup,sel=null;
+let map,data={places:[],numbered:false},ready=false,popup,sel=null,fitted="";
 function esc(s){return String(s??"").replace(/[&<>"]/g,(x)=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[x]))}
 function show(d){
   data=d; if(!ready) return;
   const pts=d.places.filter(p=>p.latitude!==null&&p.longitude!==null);
-  const f=pts.map((p,i)=>({type:"Feature",geometry:{type:"Point",coordinates:[p.longitude,p.latitude]},properties:{id:p.id,n:String(i+1)}}));
+  const f=pts.map((p,i)=>({type:"Feature",geometry:{type:"Point",coordinates:[p.longitude,p.latitude]},properties:{id:p.id,n:String(i+1),c:p.color||"${c.accent}",h:!!p.hollow}}));
   map.getSource("places").setData({type:"FeatureCollection",features:f});
   map.getSource("route").setData({type:"Feature",properties:{},geometry:{type:"LineString",coordinates:d.numbered&&pts.length>1?pts.map(p=>[p.longitude,p.latitude]):[]}});
   map.setLayoutProperty("numbers","visibility",d.numbered?"visible":"none");
   paintSel();
+  // Only a change in where the places are moves the view: a new colour or a visited mark leaves it where it is.
+  const where=JSON.stringify(pts.map(p=>[p.id,p.latitude,p.longitude]).sort()); if(where===fitted) return; fitted=where;
   if(pts.length===1) map.jumpTo({center:[pts[0].longitude,pts[0].latitude],zoom:14});
   else if(pts.length>1){const b=new maplibregl.LngLatBounds();pts.forEach(p=>b.extend([p.longitude,p.latitude]));map.fitBounds(b,{padding:50,maxZoom:15,duration:0});}
 }
@@ -70,7 +74,7 @@ try{
     map.addSource("route",{type:"geojson",data:{type:"Feature",properties:{},geometry:{type:"LineString",coordinates:[]}}});
     map.addLayer({id:"route",type:"line",source:"route",layout:{"line-cap":"round","line-join":"round"},paint:{"line-color":"${c.accent}","line-width":2.5,"line-opacity":0.75,"line-dasharray":[0.5,2]}});
     map.addSource("places",{type:"geojson",data:{type:"FeatureCollection",features:[]}});
-    map.addLayer({id:"points",type:"circle",source:"places",paint:{"circle-color":"${c.accent}","circle-radius":8,"circle-stroke-width":2.5,"circle-stroke-color":"${c.surface}"}});
+    map.addLayer({id:"points",type:"circle",source:"places",paint:{"circle-color":["case",["get","h"],"${c.surface}",["get","c"]],"circle-radius":8,"circle-stroke-width":["case",["get","h"],3.5,2.5],"circle-stroke-color":["case",["get","h"],["get","c"],"${c.surface}"]}});
     map.addLayer({id:"numbers",type:"symbol",source:"places",layout:{"text-field":["get","n"],"text-font":["Noto Sans Bold"],"text-size":11,"text-allow-overlap":true},paint:{"text-color":"${c.onAccent}"}});
     map.on("click","points",(e)=>{const id=e.features&&e.features[0]&&e.features[0].properties.id;if(id){sel=id;paintSel();if(${popups})card(id);post({type:"select",id})}});
     ready=true; show(data); post({type:"ready"});
@@ -99,7 +103,7 @@ export function PlaceMap({ places, numbered, focus, onSelect, height = 300, styl
   const [full, setFull] = useState(false);
   const inset = useSafeAreaInsets();
   const located = places.filter((p) => p.latitude !== null && p.longitude !== null);
-  const payload = JSON.stringify({ places: located.map(({ id, name, address, latitude, longitude }) => ({ id, name, address: address ?? null, latitude, longitude })), numbered: !!numbered });
+  const payload = JSON.stringify({ places: located.map(({ id, name, address, latitude, longitude, color, hollow }) => ({ id, name, address: address ?? null, latitude, longitude, color, hollow })), numbered: !!numbered });
 
   useEffect(() => { if (ready) web.current?.injectJavaScript(`window.tripos.show(${payload});true;`); }, [ready, payload]);
   useEffect(() => { if (ready && focus) web.current?.injectJavaScript(`window.tripos.focus(${JSON.stringify(focus)});true;`); }, [ready, focus]);

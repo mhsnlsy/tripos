@@ -17,12 +17,12 @@ const config: ExpoConfig = {
     adaptiveIcon: { foregroundImage: "./assets/adaptive-icon.png", backgroundColor: "#171717" },
     // The app needs nothing from the phone beyond the network.
     blockedPermissions: ["android.permission.RECORD_AUDIO", "android.permission.SYSTEM_ALERT_WINDOW"],
-    // Share links (https://tripos.muhsinulusoy.dev/s/<token>) open in the app. The site's
+    // Share links (https://tripos.muhsinulusoy.dev/s/<token>) and shared map invites (/m/<token>) open in the app. The site's
     // /.well-known/assetlinks.json names this app's signing certificate, so Android opens them without asking.
     intentFilters: [{
       action: "VIEW",
       autoVerify: true,
-      data: [{ scheme: "https", host: "tripos.muhsinulusoy.dev", pathPrefix: "/s/" }],
+      data: [{ scheme: "https", host: "tripos.muhsinulusoy.dev", pathPrefix: "/s/" }, { scheme: "https", host: "tripos.muhsinulusoy.dev", pathPrefix: "/m/" }],
       category: ["BROWSABLE", "DEFAULT"],
     }],
   },
