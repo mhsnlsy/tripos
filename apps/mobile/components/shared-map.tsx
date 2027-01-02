@@ -265,7 +265,7 @@ function MapView({ current, maps }: { current: SharedMapSummary; maps: SharedMap
       )}
       <View style={{ flex: 1 }}>
         {map.places.length ? (
-          <PlaceMap places={pins} focus={focus} onSelect={select} popups={false} height="100%" style={{ borderRadius: 0, borderWidth: 0, borderTopWidth: 1 }} />
+          <PlaceMap hidden={sheet === "add"} places={pins} focus={focus} onSelect={select} popups={false} height="100%" style={{ borderRadius: 0, borderWidth: 0, borderTopWidth: 1 }} />
         ) : (
           <View style={{ padding: space.lg }}>
             <EmptyState icon="share-2" title="İlk yeri ekle" body="TikTok ya da Instagram’da bir mekân videosunda Paylaş’a dokun, TripOS’u seç. Yer buraya düşer." />

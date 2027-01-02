@@ -88,10 +88,12 @@ try{
  * Places on a map. `numbered` draws stop numbers and the walking order (trip days).
  * `focus` flies to one place and opens its card; `onSelect` reports a tap on a pin.
  */
-export function PlaceMap({ places, numbered, focus, onSelect, height = 300, style, popups = true }: {
+export function PlaceMap({ places, numbered, focus, onSelect, height = 300, style, popups = true, hidden }: {
   places: MapPlace[]; numbered?: boolean; focus?: string | null; onSelect?: (id: string) => void; height?: number | "100%"; style?: StyleProp<ViewStyle>;
   /** Off where cards beside the map already show the chosen place, so it isn't shown twice. */
   popups?: boolean;
+  /** Stops drawing the map without losing where it is, while something with a keyboard covers it. */
+  hidden?: boolean;
 }) {
   const c = usePalette();
   const dark = useColorScheme() === "dark";
@@ -119,7 +121,7 @@ export function PlaceMap({ places, numbered, focus, onSelect, height = 300, styl
   return (
     <View style={[{ height, borderRadius: radius.lg, overflow: "hidden", borderWidth: 1, borderColor: c.border, backgroundColor: c.surfaceMuted }, style]}
       accessibilityLabel={`${located.length} yerli harita`}>
-      <View style={{ flex: 1 }} pointerEvents={preview ? "none" : "auto"}>
+      <View style={{ flex: 1, display: hidden ? "none" : "flex" }} pointerEvents={preview ? "none" : "auto"}>
       <WebView ref={web} source={source} originWhitelist={["https://*"]} onMessage={onMessage} javaScriptEnabled domStorageEnabled
         setSupportMultipleWindows={false} overScrollMode="never" nestedScrollEnabled
         onShouldStartLoadWithRequest={(r) => {
