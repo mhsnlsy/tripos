@@ -282,8 +282,8 @@ def google_import():
     print("IMPORT: closed after", at, "look-ups,", len(asked), "in all,", len(set(asked)), "different", flush=True)
     assert len(asked) <= 307 and "清水寺" in asked, f"places looked up twice or missing: {len(asked)}"
     find(text="Doğru yer mi? · 1"); find(text="Moda Cd. 12, Kadıköy"); tap(text="Ihlamurdere Cd. 40, Beşiktaş"); gone(text="Doğru yer mi? · 1")
-    scroll_to("Haritada bulunamadı · 2"); shot("import-not-found"); tap(desc="Bilinmeyen Sahaf alma"); find(text="Haritada bulunamadı · 1")
-    tap(desc="Bilinmeyen Çay Bahçesi konumsuz kaydet"); find(desc="Yerlerime git", timeout=40); shot("import-finished")
+    scroll_to("Haritada bulunamadı · 2"); shot("import-not-found"); scroll_to(desc="Bilinmeyen Sahaf alma"); tap(desc="Bilinmeyen Sahaf alma"); gone(desc="Bilinmeyen Sahaf alma"); swipe(up=False)
+    scroll_to(desc="Bilinmeyen Çay Bahçesi konumsuz kaydet"); tap(desc="Bilinmeyen Çay Bahçesi konumsuz kaydet"); find(desc="Yerlerime git", timeout=40); shot("import-finished")
     saved = [r["body"]["place"] for r in requests("POST", "/v1/places")]
     assert any(p["providerPlaceId"] == "branch/2" for p in saved), "the chosen branch was not saved"
     bare = [p for p in saved if p["name"] == "Bilinmeyen Çay Bahçesi"]
@@ -294,8 +294,8 @@ def google_import():
     assert sorted(t for t in titles if t != "Saved") == ["Gitmek istediklerim", "Kyoto 京都", "Uzun liste"], f"collections: {titles}"
     notes = [r["body"].get("note") for r in requests("PATCH", None)]
     assert "sabah erken git" in notes and "fıstıklı, az şerbetli" in notes and 'gün batımında, "üst kat"' in notes, f"notes: {notes}"
-    tap(desc="Yerlerime git"); tap(text="Koleksiyon"); find(text="Kyoto 京都"); shot("import-collections"); tap(text="Gitmek istediklerim")
-    find(text="Bilinmeyen Çay Bahçesi"); shot("import-collection"); tap(text="Bilinmeyen Çay Bahçesi"); find(desc="Yol tarifi"); shot("import-place-no-position")
+    tap(desc="Yerlerime git"); tap(text="Koleksiyon"); scroll_to("Kyoto 京都"); shot("import-collections"); scroll_to("Gitmek istediklerim"); tap(text="Gitmek istediklerim")
+    time.sleep(2); shot("import-collection"); scroll_to("Bilinmeyen Çay Bahçesi"); tap(text="Bilinmeyen Çay Bahçesi"); find(desc="Yol tarifi"); shot("import-place-no-position")
     back_to_tabs()
     # The same list again, this time from the Share menu: everything is already there.
     uri = sys.argv[5] if len(sys.argv) > 5 else ""
