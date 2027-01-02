@@ -390,6 +390,157 @@ paths:
       responses:
         '200': { description: 'The shared trip (kind trip, with days and stops) or collection (kind collection, with places)' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /map-invites/{token}:
+    get:
+      summary: Who invites to which shared map, without an account
+      description: Never cached. 404 once the invite is used, cancelled or 14 days old. The public web address is /m/{token}.
+      operationId: getMapInvite
+      tags: [Shared maps]
+      security: []
+      parameters:
+        - { in: path, name: token, required: true, schema: { type: string, pattern: '^[A-Za-z0-9_-]{24,64}$' } }
+      responses:
+        '200': { description: 'The map title and the name of the person asking (title, from)' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /maps:
+    get:
+      summary: The caller's shared maps
+      operationId: listMaps
+      tags: [Shared maps]
+      responses:
+        '200': { description: 'items, each with id, title, placeCount and members (name, me)' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      summary: Start a shared map
+      operationId: createMap
+      tags: [Shared maps]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [title, name], properties: { title: { type: string, maxLength: 80 }, name: { type: string, maxLength: 40, description: What the other person sees } } }
+      responses:
+        '201': { description: Success, content: { application/json: { schema: { type: object, required: [id], properties: { id: { type: string, format: uuid } } } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /maps/join:
+    post:
+      summary: Join a shared map with an invite, which is then used up
+      operationId: joinMap
+      tags: [Shared maps]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [token, name], properties: { token: { type: string }, name: { type: string, maxLength: 40 } } }
+      responses:
+        '200': { description: Success, content: { application/json: { schema: { type: object, required: [id], properties: { id: { type: string, format: uuid } } } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /maps/{mapId}:
+    get:
+      summary: A shared map with its people and places
+      description: 404 for anyone who is not on the map, as for every route below.
+      operationId: getMap
+      tags: [Shared maps]
+      parameters:
+        - { in: path, name: mapId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: 'id, title, owner, invite (owner only), members and places' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      summary: Rename a shared map
+      operationId: renameMap
+      tags: [Shared maps]
+      parameters:
+        - { in: path, name: mapId, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [title], properties: { title: { type: string, maxLength: 80 } } }
+      responses:
+        '204': { description: Done }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /maps/{mapId}/invite:
+    put:
+      summary: Open or cancel the owner's invite link
+      operationId: setMapInvite
+      tags: [Shared maps]
+      parameters:
+        - { in: path, name: mapId, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [enabled], properties: { enabled: { type: boolean } } }
+      responses:
+        '200': { description: Success, content: { application/json: { schema: { $ref: '#/components/schemas/ShareLink' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /maps/{mapId}/leave:
+    post:
+      summary: Leave a shared map, or as its owner remove the other person
+      description: Places stay on the map. A map nobody is left on is deleted.
+      operationId: leaveMap
+      tags: [Shared maps]
+      parameters:
+        - { in: path, name: mapId, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, properties: { memberId: { type: [string, 'null'], format: uuid } } }
+      responses:
+        '204': { description: Done }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /maps/{mapId}/places:
+    post:
+      summary: Copy places from the caller's library onto a shared map
+      description: Notes stay private; the link of the post a place came from goes along.
+      operationId: addToMap
+      tags: [Shared maps]
+      parameters:
+        - { in: path, name: mapId, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [placeIds], properties: { placeIds: { type: array, minItems: 1, maxItems: 200, items: { type: string, format: uuid } } } }
+      responses:
+        '200': { description: 'added, the number that were not on the map yet' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /maps/{mapId}/places/{placeId}:
+    patch:
+      summary: Mark a place on a shared map as visited, or take the mark back
+      operationId: visitMapPlace
+      tags: [Shared maps]
+      parameters:
+        - { in: path, name: mapId, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: placeId, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [visited], properties: { visited: { type: boolean } } }
+      responses:
+        '204': { description: Done }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      summary: Take a place off a shared map
+      operationId: removeMapPlace
+      tags: [Shared maps]
+      parameters:
+        - { in: path, name: mapId, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: placeId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204': { description: Done }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /weather:
     get:
       summary: Daytime rain and temperature for the coming days around a position

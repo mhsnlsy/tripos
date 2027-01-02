@@ -43,11 +43,11 @@ export function useSendShare(onDone?: () => void, { replace = false }: { replace
 }
 
 /** The paste box: a link, a caption or a friend's notes go in, places come out. */
-export function Composer({ examples, autoFocus }: { examples?: boolean; autoFocus?: boolean }) {
+export function Composer({ examples, autoFocus, onLeave }: { examples?: boolean; autoFocus?: boolean; /** Called just before another screen opens, so a sheet around it can close. */ onLeave?: () => void }) {
   const c = usePalette();
   const g = useGradients();
   const [value, setValue] = useState("");
-  const send = useSendShare(() => setValue(""));
+  const send = useSendShare(() => { setValue(""); onLeave?.(); });
   const kind = detectPlatform(value);
   const submit = () => {
     const text = value.trim();
@@ -56,6 +56,7 @@ export function Composer({ examples, autoFocus }: { examples?: boolean; autoFocu
     if (canReadMedia && kind === "tiktok") {
       savePendingShare(text);
       setValue("");
+      onLeave?.();
       router.push("/incoming");
       return;
     }
@@ -77,6 +78,7 @@ export function Composer({ examples, autoFocus }: { examples?: boolean; autoFocu
       const path = await mediaReader.copyToCache(asset.uri, mime);
       savePendingShare(value.trim(), { path, mime });
       setValue("");
+      onLeave?.();
       router.push("/incoming");
     } catch (err) {
       setPickError(err instanceof Error ? new Error(`Dosya açılamadı. ${err.message}`) : err);

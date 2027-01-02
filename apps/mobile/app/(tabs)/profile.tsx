@@ -11,6 +11,7 @@ import { oauthProviders, providerName, signInWith, type OAuthProvider } from "..
 import { clearPeople } from "../../lib/people";
 import { canRemind, useReminderSettings } from "../../lib/reminders";
 import { hasPendingShare } from "../../lib/pending-share";
+import { forgetMaps, pendingInvite } from "../../lib/shared-maps";
 import { supabase, useSession } from "../../lib/supabase";
 
 type Mode = "signin" | "signup" | "reset";
@@ -32,9 +33,13 @@ function Account({ email }: { email: string | undefined }) {
   const [typed, setTyped] = useState("");
   const remove = useMutation({
     mutationFn: () => api("/account", "DELETE"),
-    onSuccess: async () => { setOpen(false); clearPeople(); forgetImport(); await supabase.auth.signOut({ scope: "local" }); qc.clear(); router.replace("/"); },
+    onSuccess: async () => { setOpen(false); clearPeople(); forgetImport(); forgetMaps(); await supabase.auth.signOut({ scope: "local" }); qc.clear(); router.replace("/"); },
   });
-  useEffect(() => { if (hasPendingShare()) router.replace("/incoming"); }, []);
+  useEffect(() => {
+    // What was waiting for sign-in: an invite to a shared map, then something shared from another app.
+    const invite = pendingInvite();
+    if (invite) router.replace(`/m/${invite}`); else if (hasPendingShare()) router.replace("/incoming");
+  }, []);
   return (
     <Screen title="Profil">
       <Section title="Hesap">
@@ -45,7 +50,7 @@ function Account({ email }: { email: string | undefined }) {
             </View>
             <View style={{ flex: 1 }}><T weight="semibold">{email}</T><T size="label" tone="muted">E-postayla giriş yapıldı</T></View>
           </View>
-          <Button label="Çıkış yap" icon="log-out" variant="secondary" onPress={() => { forgetImport(); void supabase.auth.signOut().then(() => qc.clear()); }} />
+          <Button label="Çıkış yap" icon="log-out" variant="secondary" onPress={() => { forgetImport(); forgetMaps(); void supabase.auth.signOut().then(() => qc.clear()); }} />
         </Card>
       </Section>
       {canRemind && (
@@ -64,7 +69,7 @@ function Account({ email }: { email: string | undefined }) {
       <Section title="Gizlilik">
         <Card>
           <T weight="semibold">Verilerini kim görebilir</T>
-          <T tone="muted">Paylaşımların, yerlerin, koleksiyonların ve gezilerin sadece sana görünür. Yer bulmak için paylaştığın metin Cloudflare Workers AI ile işlenir, yer adları OpenStreetMap’te aranır. Konumun, gittiğin yerler ve öneren kişilerin adları telefonunda kalır.</T>
+          <T tone="muted">Paylaşımların, yerlerin ve koleksiyonların sadece sana görünür. Ortak haritaya eklediğin yerleri ve haritadaki adını, o haritadaki diğer kişi de görür. Yer bulmak için paylaştığın metin Cloudflare Workers AI ile işlenir, yer adları OpenStreetMap’te aranır. Konumun, gittiğin yerler ve öneren kişilerin adları telefonunda kalır.</T>
         </Card>
         <Card>
           <T weight="semibold">Hesabı sil</T>
@@ -74,7 +79,7 @@ function Account({ email }: { email: string | undefined }) {
       </Section>
       {open && (
         <Sheet title="Hesabın silinsin mi?" onClose={() => setOpen(false)}>
-          <T tone="muted">TripOS’ta kaydettiğin her şey kalıcı olarak silinir. Onaylamak için SİL yaz.</T>
+          <T tone="muted">TripOS’ta kaydettiğin her şey kalıcı olarak silinir. Ortak haritaya eklediğin yerler, haritadaki diğer kişide adın olmadan kalır. Onaylamak için SİL yaz.</T>
           <TextField value={typed} onChangeText={setTyped} accessibilityLabel="Onaylamak için SİL yaz" autoCapitalize="characters" autoFocus />
           <Button label="Hesabımı sil" variant="danger" size="lg" block disabled={!["SİL", "SIL"].includes(typed.trim().toLocaleUpperCase("tr")) || remove.isPending} onPress={() => remove.mutate()} />
           <ErrorNote error={remove.error} />
@@ -133,6 +138,7 @@ function Auth() {
   return (
     <Screen title={copy[mode].title}>
       <T tone="muted" style={{ marginTop: -8 }}>{copy[mode].sub}</T>
+      {!!pendingInvite() && <Notice icon="map">Giriş yap, seni çağıran haritaya katıl.</Notice>}
       {hasPendingShare() && <Notice icon="share-2">Giriş yap, TripOS az önce paylaştığın içerikteki yerleri arasın.</Notice>}
       {mode !== "reset" && oauthProviders.length > 0 && (
         <View style={{ gap: 8 }}>

@@ -5,14 +5,14 @@ export const metadata: Metadata = { title: "Privacy policy" };
 
 export default function Privacy() {
   return (
-    <LegalPage title="Privacy policy" updated="December 28, 2026">
+    <LegalPage title="Privacy policy" updated="January 2, 2027">
       <p>TripOS turns posts, links and videos you share into places you can keep for your trips. This page says what we keep, why, and how to remove it.</p>
 
       <h2>What we keep</h2>
       <ul>
         <li><strong>Your account:</strong> your email address, and if you sign in with Google, the name and profile picture Google shares with us. Passwords are stored only as a secure hash by our sign-in provider.</li>
         <li><strong>What you share with TripOS:</strong> the links and text you send, and the text the app reads from a shared video or screenshot.</li>
-        <li><strong>What you save:</strong> places, collections, trips and the share links you turn on.</li>
+        <li><strong>What you save:</strong> places, collections, trips, the share links you turn on, and the shared maps you join with the name you chose for them.</li>
         <li><strong>Usage limits:</strong> how many seconds of video speech were turned into text each day, so we can apply the daily limit.</li>
       </ul>
 
@@ -37,6 +37,7 @@ export default function Privacy() {
 
       <h2>Sharing</h2>
       <p>Your places, collections and trips are private. If you turn on a share link, anyone with that link can view that one collection or trip until you turn the link off.</p>
+      <p>A shared map is for two people. Each sees the places put on that map, who added them, the link of the post they came from, which were marked as visited, and the name the other chose. Nothing else in your library is shown. An invite link works once and expires after 14 days; until then, whoever has it can see the map&apos;s name and yours. If you leave a map or delete your account, the places you added stay on it for the other person, without your name.</p>
 
       <h2>Deleting your data</h2>
       <p>Go to Profile and choose Delete account. Your account and everything you saved are permanently deleted.</p>

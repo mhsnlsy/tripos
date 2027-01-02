@@ -7,6 +7,8 @@ import { Button, Card, CategoryIcon, EmptyState, LoadingState, Notice, Option, S
 import type { ImportedPlace } from "../lib/api";
 import { fileImport } from "../modules/file-import/src";
 import { answer, canImport, choosePlaces, forgetImport, importCounts, loadExport, startImport, useImport, useImportTrouble, withoutPosition, type ImportItem, type ImportState } from "../lib/google-import";
+import { simpleHome } from "../lib/features";
+import { useCurrentMap, useSharedMaps } from "../lib/shared-maps";
 import { useSession } from "../lib/supabase";
 
 const TAKEOUT = "https://takeout.google.com/";
@@ -52,6 +54,9 @@ function Choose({ problem }: { problem: string | null }) {
 
 function Lists({ s, user }: { s: ImportState; user: string }) {
   const n = s.items.filter((i) => !i.off).length;
+  // Off unless ticked: a whole Google list is often private.
+  const map = useCurrentMap(useSharedMaps(simpleHome).data?.items);
+  const [onMap, setOnMap] = useState(false);
   return (
     <>
       <T tone="muted">Her liste aynı adla bir koleksiyon olur. Yerleri tek tek seçmek için “Seç”e dokun.</T>
@@ -74,7 +79,8 @@ function Lists({ s, user }: { s: ImportState; user: string }) {
       </View>
       {!!s.empty.length && <T size="label" tone="muted">{s.empty.length === 1 ? `“${s.empty[0]}” listesi boş, alınmayacak.` : `${s.empty.length} boş liste alınmayacak.`}</T>}
       {s.notPlaces > 0 && <T size="label" tone="muted">{`Haritada yer olmayan ${s.notPlaces} kayıt alınmayacak.`}</T>}
-      <Button label={n ? `${n} yeri aktar` : "Yer seç"} size="lg" block disabled={!n} onPress={() => startImport(user)} />
+      {map && <Option title={`“${map.title}” haritasına da ekle`} detail="İşaretlersen haritadaki kişi de bu yerleri görür" selected={onMap} onPress={() => setOnMap(!onMap)} />}
+      <Button label={n ? `${n} yeri aktar` : "Yer seç"} size="lg" block disabled={!n} onPress={() => startImport(user, onMap && map ? map.id : null)} />
       <Button label="Başka dosya seç" variant="ghost" block onPress={forgetImport} />
     </>
   );

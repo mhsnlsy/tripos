@@ -3,13 +3,16 @@
 Usage: python3 drive.py <screenshot dir> <mock request log>
 Exits non-zero with a screenshot and a UI dump named fail-* when a step does not behave as expected.
 """
-import hashlib, json, re, struct, subprocess, sys, time, urllib.request, xml.etree.ElementTree as ET
+import hashlib, json, re, struct, subprocess, sys, time, urllib.error, urllib.request, xml.etree.ElementTree as ET
 from pathlib import Path
 
 OUT = Path(sys.argv[1]); OUT.mkdir(parents=True, exist_ok=True)
 LOG = Path(sys.argv[2])
 PKG = "app.tripos.mobile"
 step_no = 0
+# The app opens on the shared map (lib/features.ts). The old Home and its features keep their tests for when it is turned off.
+SIMPLE = "simpleHome: boolean = true" in (Path(__file__).parent.parent / "lib" / "features.ts").read_text()
+HOME = "Ortak harita" if SIMPLE else "Ana sayfa"
 
 def adb(*args, check=True):
     return subprocess.run(["adb", *args], capture_output=True, text=True, check=check, timeout=60).stdout
@@ -155,12 +158,13 @@ def share_screenshots(uris):
     adb("shell", "am", "start", "-a", "android.intent.action.SEND_MULTIPLE", "-t", "image/png",
         "--esal", "android.intent.extra.STREAM", ",".join(uris), "-n", f"{PKG}/.MainActivity")
 
-def fill_sign_in():
-    type_into("E-posta", "e2e@tripos.test"); type_into("Şifre", "correct-horse-1"); hide_keyboard()
+def fill_sign_in(email="e2e@tripos.test"):
+    type_into("E-posta", email); type_into("Şifre", "correct-horse-1"); hide_keyboard()
     # With "Continue with Google" above the form, the Sign in button can sit below the fold.
     swipe(up=True)
 
 def tab(name):
+    if SIMPLE: name = {"Ana sayfa": HOME, "Yerler": "Yerlerim"}.get(name, name)
     tap(desc=f"{name} sekmesi")
 
 def notifications(expect, name):
@@ -252,6 +256,7 @@ def reminders():
     adb("shell", "am", "start", "-n", f"{PKG}/.MainActivity"); time.sleep(4)
 
 def google_import():
+    adds_before = len([r for r in map_adds() if r["user"] == "e2e@tripos.test"])
     """Profil -> Google Haritalar'dan aktar: a ZIP through the file picker, closed half way, then the open questions."""
     back_to_tabs(); tab("Profil"); scroll_to("Google Haritalar’dan aktar"); shot("import-row"); tap(text="Google Haritalar’dan aktar")
     find(desc="Dosyayı seç"); shot("import-start"); tap(desc="Dosyayı seç"); time.sleep(4); shot("import-picker")
@@ -310,19 +315,187 @@ def google_import():
     assert uri, "the test list did not reach the phone"
     count = len(requests("POST", "/v1/collections"))
     adb("shell", "am", "start", "-a", "android.intent.action.SEND", "-t", "text/csv", "-d", uri, "--eu", "android.intent.extra.STREAM", uri, "--grant-read-uri-permission", "-n", f"{PKG}/.MainActivity")
-    find(desc="4 yeri aktar", timeout=40); shot("import-shared"); tap(desc="4 yeri aktar"); find(text="Aktarma bitti", timeout=60); shot("import-again")
+    find(desc="4 yeri aktar", timeout=40)
+    if SIMPLE:
+        # Nothing went on the shared map from the first import: it has to be asked for, and here it is.
+        assert not [r for r in map_adds() if r["user"] == "e2e@tripos.test"][adds_before:], "the import put places on the shared map unasked"
+        tap(text="“Bizim harita” haritasına da ekle")
+    shot("import-shared"); tap(desc="4 yeri aktar"); find(text="Aktarma bitti", timeout=60); shot("import-again")
     assert len(requests("POST", "/v1/collections")) == count, "a second collection of the same name was made"
-    scroll_to(desc="Kalanları bırak, bitir"); tap(desc="Kalanları bırak, bitir"); tap(desc="Bitir"); find(desc="Yerler sekmesi")
+    if SIMPLE: assert len([r for r in map_adds() if r["user"] == "e2e@tripos.test"]) > adds_before, "the ticked import put nothing on the shared map"
+    scroll_to(desc="Kalanları bırak, bitir"); tap(desc="Kalanları bırak, bitir"); tap(desc="Bitir"); find(desc="Yerlerim sekmesi" if SIMPLE else "Yerler sekmesi")
+
+def nearby():
+    """Yakınımda: the phone's position is read only when tapped; the saved places within a walk come nearest first."""
+    adb("emu", "geo", "fix", "28.9772", "41.0223"); time.sleep(2); adb("emu", "geo", "fix", "28.9772", "41.0223")
+    tab("Yerler"); time.sleep(2); tap(text="Liste"); time.sleep(1)
+    tap(text="Yakınımda")
+    for label in ("While using the app", "Uygulamayı kullanırken", "Only this time"):
+        if next(nodes(dump(), text=label, contains=True), None) is not None: tap(text=label, contains=True); break
+    find(text="Yakınında", contains=True, timeout=40); find(text="yürüme", contains=True); shot("nearby")
+    first = [n.get("text") for n in nodes(dump(), text="yürüme", contains=True)]
+    print("nearby rows:", first, flush=True)
+    assert first and first[0].startswith(("0 m", "50 m", "100 m")), f"the nearest place is not first: {first}"
+    tap(text="Harita"); time.sleep(4); shot("nearby-map"); tap(text="Yakınımda")
+
+def map_adds():
+    return [r for r in requests("POST", None) if re.fullmatch(r"/v1/maps/[0-9a-f-]{36}/places", r["path"])]
+
+class Person:
+    """Someone else with an account, using TripOS somewhere else: their requests go straight to the server."""
+    def __init__(self, email):
+        self.token = None; self.token = self("POST", "/auth/v1/token", {"email": email})[1]["access_token"]
+    def __call__(self, method, path, body=None):
+        req = urllib.request.Request("http://127.0.0.1:8787" + path, method=method, data=None if body is None else json.dumps(body).encode(),
+            headers={"Content-Type": "application/json", **({"Authorization": f"Bearer {self.token}"} if self.token else {})})
+        try:
+            with urllib.request.urlopen(req, timeout=10) as r: raw = r.read(); return r.status, json.loads(raw) if raw else None
+        except urllib.error.HTTPError as e: return e.code, None
+    def save(self, name):
+        place = next(p for p in self("GET", "/v1/places/search?q=")[1]["items"] if p["name"] == name)
+        return self("POST", "/v1/places", {"place": place, "collectionId": None})[1]["placeId"]
+
+def open_link(path):
+    adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-c", "android.intent.category.BROWSABLE", "-d", f"https://tripos.muhsinulusoy.dev{path}", "-n", f"{PKG}/.MainActivity")
+
+def sign_in(email):
+    fill_sign_in(email); tap(desc="Giriş yap", last=True)
+
+def sign_out():
+    back_to_tabs(); tab("Profil"); scroll_to(desc="Çıkış yap"); tap(desc="Çıkış yap"); find(text="TripOS’a giriş yap")
+
+def never(text, why):
+    assert next(nodes(dump(), text=text, contains=True), None) is None, why
+
+def simple_main():
+    """The shared map with three accounts: Ali (e2e@) on this phone, Ayşe and Can elsewhere; Can then signs in here too."""
+    adb("shell", "am", "start", "-n", f"{PKG}/.MainActivity")
+    find(text="Attığınız yerler tek haritada.", timeout=90); time.sleep(2); shot("welcome")
+    scroll_to(desc="Giriş yap"); tap(desc="Giriş yap"); find(text="TripOS’a giriş yap"); fill_sign_in(); shot("sign-in")
+    tap(desc="Giriş yap", last=True); find(desc="Çıkış yap", timeout=40); find(text="e2e@tripos.test"); shot("settings")
+    for hidden in ("Geziler sekmesi", "Ana sayfa sekmesi"): assert next(nodes(dump(), desc=hidden), None) is None, f"{hidden} still shows"
+
+    # Ali makes the map and puts the first place on it.
+    tab("Ana sayfa"); find(text="Ortak haritanı aç"); shot("start"); type_into("Haritada görünecek adın", "Ali"); hide_keyboard()
+    tap(desc="Haritayı oluştur"); find(text="İlk yeri ekle", timeout=40); shot("map-empty")
+    tap(desc="Yer ekle"); find(text="Haritaya ekle"); time.sleep(1); shot("add-sheet")
+    type_into("Yer aranacak bağlantı ya da metin", "Galata Tower"); hide_keyboard(); tap(desc="Yerleri bul")
+    find(text="1 yer bulundu", timeout=40); shot("found-one"); tap(desc="“Bizim harita” haritasına ekle")
+    find(text="Galata Tower", timeout=40); find(text="Sen ekledi"); time.sleep(6); shot("map-one")
+
+    # From the Share menu: one place goes on the map, the other is kept private.
+    share("Namlı Gurme, Karaköy Güllüoğlu https://www.tiktok.com/@istanbul/video/7300000000000000001")
+    find(text="2 yer bulundu", timeout=60); shot("found-two"); scroll_to(desc="Namlı Gurme haritaya ekle"); tap(desc="Namlı Gurme haritaya ekle"); find(text="Kaydedildi")
+    swipe(up=False); scroll_to(desc="Sadece bana kaydet"); tap(desc="Sadece bana kaydet"); gone(desc="Sadece bana kaydet")
+    warm = [r for r in requests("POST", "/v1/shares") if r["body"].get("sourceUrl", "").endswith("7300000000000000001")]
+    assert any("phone reader" in (r["body"].get("readNotes") or "") for r in warm), "share menu did not try the video"
+    back_to_tabs(); tab("Ana sayfa"); find(text="Namlı Gurme", timeout=40); find(text="2 yer", contains=True)
+
+    # The invite, and Ayşe joining with it.
+    tap(desc="Arkadaşını haritaya çağır"); link = find(text="/m/e2eInvite", contains=True).get("text"); time.sleep(1); shot("invite")
+    token = link.rsplit("/", 1)[1]; tap(desc="Kapat"); find(desc="Davet bekliyor, linki yeniden gönder")
+    ayse, can = Person("ayse@tripos.test"), Person("can@tripos.test")
+    map_id = Person("e2e@tripos.test")("GET", "/v1/maps")[1]["items"][0]["id"]
+    assert ayse("GET", f"/v1/maps/{map_id}")[0] == 404, "the map can be read before joining"
+    assert ayse("POST", "/v1/maps/join", {"token": token, "name": "Ayşe"})[0] == 200
+    assert can("POST", "/v1/maps/join", {"token": token, "name": "Can"})[0] == 404, "the invite worked twice"
+    assert can("GET", f"/v1/maps/{map_id}")[0] == 404 and can("POST", f"/v1/maps/{map_id}/places", {"placeIds": []})[0] == 404, "a third person got in"
+    seen = ayse("GET", f"/v1/maps/{map_id}")[1]
+    assert sorted(p["name"] for p in seen["places"]) == ["Galata Tower", "Namlı Gurme"], f"Ayşe sees {seen['places']}"
+    assert next(p for p in seen["places"] if p["name"] == "Namlı Gurme")["sourceUrl"], "the video did not come along"
+    assert ayse("GET", "/v1/places")[1]["items"] == [], "Ayşe sees Ali's library"
+    ayse.save("Galata Tower")  # private: never put on the map
+    hagia = ayse("POST", "/v1/places", {"place": {"provider": "osm", "providerPlaceId": "way/4", "name": "Hagia Sophia", "category": "attraction", "address": "Sultanahmet", "city": "Istanbul", "country": "Türkiye", "latitude": 41.0086, "longitude": 28.9802}, "collectionId": None})[1]["placeId"]
+    assert ayse("POST", f"/v1/maps/{map_id}/places", {"placeIds": [hagia]})[1] == {"added": 1}
+    tower = next(p["id"] for p in seen["places"] if p["name"] == "Galata Tower")
+    assert ayse("PATCH", f"/v1/maps/{map_id}/places/{tower}", {"visited": True})[0] == 204
+
+    # It all turns up on Ali's phone by itself.
+    find(text="Hagia Sophia", timeout=45); find(text="Ayşe ekledi"); find(text="1 tanesine gidildi", contains=True)
+    assert next(nodes(dump(), desc="Arkadaşını haritaya çağır"), None) is None and next(nodes(dump(), desc="Davet bekliyor, linki yeniden gönder"), None) is None, "still inviting with two people on the map"
+    time.sleep(6); shot("map-two-people"); assert map_pans("shared"), "the shared map did not move when dragged"
+    tap(desc="Hagia Sophia, ayrıntılar"); find(text="Ayşe ekledi", contains=True); time.sleep(1); shot("pin"); tap(desc="Gittik"); time.sleep(2)
+    assert next(p for p in ayse("GET", f"/v1/maps/{map_id}")[1]["places"] if p["name"] == "Hagia Sophia")["visitedAt"], "Ayşe doesn't see the visit"
+
+    # Yerlerimden seç: the place kept private is chosen later.
+    tap(desc="Yer ekle"); scroll_to("Yerlerimden seç"); tap(text="Yerlerimden seç"); find(desc="Yerlerimde ara"); tap(text="Karaköy Güllüoğlu"); shot("pick-mine"); tap(desc="1 yeri haritaya ekle")
+    find(text="4 yer", contains=True, timeout=40)
+    # By name.
+    tap(desc="Yer ekle"); tap(text="Adıyla ara"); type_into("Yer ara", "Galata"); hide_keyboard(); tap(desc="Ara"); tap(text="Galata Tower", last=True); time.sleep(2)
+    assert len(ayse("GET", f"/v1/maps/{map_id}")[1]["places"]) == 4, "the same place went on the map twice"
+
+    # The people sheet: a new name, then Ayşe is taken off and can't come back with the old link.
+    tap(desc="Bizim harita, haritadaki kişiler"); find(text="Ali (sen)"); time.sleep(1); shot("people")
+    tap(desc="Ayşe haritadan çıkar"); find(text="Ayşe çıkarılsın mı?"); shot("remove-person"); tap(desc="Çıkar"); find(desc="Arkadaşını haritaya çağır", timeout=40)
+    assert ayse("GET", f"/v1/maps/{map_id}")[0] == 404 and ayse("POST", "/v1/maps/join", {"token": token, "name": "Ayşe"})[0] == 404, "a removed person can still get in"
+    find(text="Ayrılan kişi ekledi", timeout=40)
+    # A cancelled invite stops working.
+    tap(desc="Arkadaşını haritaya çağır"); link = find(text="/m/e2eInvite", contains=True).get("text"); tap(desc="Daveti iptal et"); find(text="Davet iptal edildi", contains=True); shot("invite-cancelled")
+    assert ayse("POST", "/v1/maps/join", {"token": link.rsplit("/", 1)[1], "name": "Ayşe"})[0] == 404, "a cancelled invite still works"
+    tap(desc="Kapat")
+
+    # Can opens Ayşe's invite on this phone while signed out, signs in, joins, adds a place, and leaves.
+    hers = ayse("POST", "/v1/maps", {"title": "Ayse ve Can", "name": "Ayşe"})[1]["id"]
+    ayse("POST", f"/v1/maps/{hers}/places", {"placeIds": [hagia]})
+    invite = ayse("PUT", f"/v1/maps/{hers}/invite", {"enabled": True})[1]["token"]
+    sign_out(); open_link(f"/m/{invite}"); find(text="Ayşe seni “Ayse ve Can” haritasına çağırdı", timeout=40); shot("join-signed-out")
+    tap(desc="Katılmak için giriş yap"); find(text="TripOS’a giriş yap"); sign_in("can@tripos.test")
+    find(desc="Haritaya katıl", timeout=40); type_into("Haritada görünecek adın", "Can"); hide_keyboard(); shot("join"); tap(desc="Haritaya katıl")
+    find(text="Ayse ve Can", timeout=40); find(text="Hagia Sophia", timeout=40); time.sleep(5); shot("joined-map")
+    never("Bizim harita", "Can sees Ali's map"); never("Namlı Gurme", "Can sees a place of Ali's")
+    tab("Yerler"); find(text="Kaydettiğin yerler burada toplanır", timeout=40); shot("joined-own-places"); tab("Ana sayfa")
+    tap(desc="Yer ekle"); tap(text="Adıyla ara"); type_into("Yer ara", "Galata"); hide_keyboard(); tap(desc="Ara"); tap(text="Galata Tower", last=True)
+    find(text="2 yer", contains=True, timeout=40)
+    assert {(p["name"], p["addedBy"] is None) for p in ayse("GET", f"/v1/maps/{hers}")[1]["places"]} == {("Hagia Sophia", False), ("Galata Tower", False)}
+    tap(desc="Ayse ve Can, haritadaki kişiler"); find(text="Can (sen)"); never("haritadan çıkar", "someone who doesn't own the map is offered to remove the owner")
+    scroll_to(desc="Haritadan ayrıl"); tap(desc="Haritadan ayrıl"); find(text="Haritadan ayrılıyor musun?"); time.sleep(1); shot("leave"); tap(desc="Ayrıl"); find(text="Ortak haritanı aç", timeout=40)
+    left = ayse("GET", f"/v1/maps/{hers}")[1]
+    assert len(left["members"]) == 1 and len(left["places"]) == 2, "leaving took places along or left the person on"
+    open_link(f"/m/{invite}"); find(text="Bu davet artık geçerli değil", timeout=40); shot("invite-used"); tap(desc="Haritama git")
+
+    # Ali again: the map is where it was. A share made while signed out waits for him.
+    sign_out(); share("https://www.tiktok.com/@istanbul/video/7300000000000000003"); find(text="Bu yerleri bulmak için giriş yap"); shot("share-signed-out")
+    tap(desc="Giriş yap"); find(text="TripOS’a giriş yap"); sign_in("e2e@tripos.test"); find(text="1 yer bulundu", timeout=60)
+    back_to_tabs(); tab("Ana sayfa"); find(text="Bizim harita", timeout=40);
+    share("https://www.tiktok.com/@istanbul/video/7300000000000000002", cold=True); find(text="1 yer bulundu", timeout=60); shot("share-from-cold")
+    tap(desc="“Bizim harita” haritasına ekle"); find(text="4 yer", contains=True, timeout=40)
+    tap(desc="Yer ekle"); scroll_to("Son paylaştıkların"); shot("recent-shares"); tap(desc="Kapat")
+
+    video = sys.argv[3] if len(sys.argv) > 3 else ""
+    assert video, "no test video"
+    share_video(video); find(text="2 yer bulundu", timeout=120); shot("share-video")
+    sent = requests("POST", "/v1/shares")[-1]["body"].get("sharedText", "")
+    assert "[On screen in the video]" in sent and "Galata" in sent and "[Said in the video]" in sent and "Güllüoğlu" in sent, f"video text: {sent!r}"
+    back_to_tabs()
+    shots = [u for u in (sys.argv[4] if len(sys.argv) > 4 else "").split(",") if u]
+    assert shots, "no test screenshots"
+    share_screenshots(shots); find(text="2 yer bulundu", timeout=120); shot("screenshots-places"); back_to_tabs()
+
+    # The old read-only links still open. The collection's own page still turns one on.
+    tab("Yerler"); tap(text="Koleksiyon"); time.sleep(1); tap(text="Kaydedilenler"); find(text="Karaköy Güllüoğlu"); shot("collection")
+    assert next(nodes(dump(), text="gezi planla", contains=True), None) is None, "trips still show on a collection"
+    tap(desc="Koleksiyonu paylaş"); tap(desc="Bağlantıyla paylaşım"); old = find(text="/s/e2eShareToken", contains=True).get("text"); tap(desc="Kapat"); time.sleep(1)
+    tap(text="Karaköy Güllüoğlu"); find(desc="Ortak haritaya"); shot("place"); never("Geziye ekle", "trips still show on a place"); never("Kim önerdi?", "the recommender still shows")
+    tap(desc="Ortak haritaya"); back_to_tabs(); open_link("/s/" + old.rsplit("/", 1)[1]); find(text="Seninle paylaşıldı.", contains=True, timeout=40); shot("open-share-link"); back_to_tabs()
+
+    nearby()
+    # The reminder that stays: near a saved place, off until turned on.
+    tab("Profil"); scroll_to("Hatırlatmalar"); tap(text="Hatırlatmalar"); find(desc="Yakınından geçince"); never("Cuma önerisi", "the Friday suggestion still shows"); shot("reminders")
+    back_to_tabs()
+    google_import()
+    adb("shell", "cmd", "uimode", "night", "yes"); time.sleep(3); back_to_tabs(); tab("Ana sayfa"); time.sleep(8); shot("dark-map"); tap(desc="Yer ekle"); time.sleep(1); shot("dark-add"); tap(desc="Kapat")
+    adb("shell", "cmd", "uimode", "night", "no")
+    print("E2E PASSED", flush=True)
 
 def back_to_tabs(tries=4):
     """Goes back until the tab bar shows; a shared link can open above another stacked page."""
     for _ in range(tries):
         tree = dump()
-        if next(nodes(tree, desc="Ana sayfa sekmesi"), None) is not None: return
+        if next(nodes(tree, desc=f"{HOME} sekmesi"), None) is not None: return
         if next(nodes(tree, desc="Geri"), None) is not None: tap(desc="Geri")
         else: adb("shell", "input", "keyevent", "4"); time.sleep(0.8)
         time.sleep(1)
-    find(desc="Ana sayfa sekmesi")
+    find(desc=f"{HOME} sekmesi")
 
 def main():
     adb("shell", "am", "start", "-n", f"{PKG}/.MainActivity")
@@ -478,17 +651,7 @@ def main():
     adb("shell", "am", "force-stop", PKG); time.sleep(1); adb("shell", "monkey", "-p", PKG, "-c", "android.intent.category.LAUNCHER", "1"); time.sleep(4)
     find(text="Sıradaki durak · 2/2", timeout=40); tap(desc="Bugünkü gezi planını aç"); find(desc="Gidildi"); shot("today-plan")
     back_to_tabs()
-    # Yakınımda: the phone's position is read only when tapped; the saved places within a walk come nearest first.
-    adb("emu", "geo", "fix", "28.9772", "41.0223"); time.sleep(2); adb("emu", "geo", "fix", "28.9772", "41.0223")
-    tab("Yerler"); time.sleep(2); tap(text="Liste"); time.sleep(1)
-    tap(text="Yakınımda")
-    for label in ("While using the app", "Uygulamayı kullanırken", "Only this time"):
-        if next(nodes(dump(), text=label, contains=True), None) is not None: tap(text=label, contains=True); break
-    find(text="Yakınında", contains=True, timeout=40); find(text="yürüme", contains=True); shot("nearby")
-    first = [n.get("text") for n in nodes(dump(), text="yürüme", contains=True)]
-    print("nearby rows:", first, flush=True)
-    assert first and first[0].startswith(("0 m", "50 m", "100 m")), f"the nearest place is not first: {first}"
-    tap(text="Harita"); time.sleep(4); shot("nearby-map"); tap(text="Yakınımda")
+    nearby()
     reminders()
     google_import()
     # Dark theme: the same main screens, for a look at the colours (screenshots only).
@@ -500,7 +663,7 @@ def main():
     print("E2E PASSED", flush=True)
 
 try:
-    main()
+    (simple_main if SIMPLE else main)()
 except Exception as e:
     print("E2E FAILED:", e, flush=True)
     try:

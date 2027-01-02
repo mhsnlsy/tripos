@@ -4,12 +4,14 @@ import { router } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 import { radius, space } from "@tripos/design-system";
+import { AddSheet } from "../../components/add-sheet";
 import { ImportRow } from "../../components/import-row";
 import { PlaceMap } from "../../components/place-map";
 import { Button, CategoryIcon, Chip, EmptyState, ErrorState, LoadingState, Notice, Screen, Segmented, SignedIn, T, TextField, fill, useGradients, usePalette } from "../../components/ui";
 import { api, type Place } from "../../lib/api";
 import { CollectionsPanel } from "./collections";
 import { categoryLabel, plural } from "../../lib/format";
+import { simpleHome } from "../../lib/features";
 import { useImport } from "../../lib/google-import";
 import { usePeople } from "../../lib/people";
 import { NEAR_M, byDistance, useNearby, walkLabel } from "../../lib/nearby";
@@ -48,6 +50,7 @@ function PlacesView() {
   const [text, setText] = useState("");
   const [cat, setCat] = useState<string | null>(null);
   const [focus, setFocus] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
   const strip = useRef<FlatList<Place>>(null);
   const items = useMemo(() => q.data?.items ?? [], [q.data]);
   const cats = useMemo(() => {
@@ -93,9 +96,10 @@ function PlacesView() {
   if (!items.length) return (
     <Screen title="Yerlerim">
       <EmptyState icon="map-pin" title="Kaydettiğin yerler burada toplanır" body="Bir videoyu ya da gönderiyi TripOS'a paylaş, bulunan yerlerden istediklerini kaydet. Hepsi burada haritada ve listede görünür.">
-        <Button label="Bir gönderi paylaş" icon="share" onPress={() => router.push("/")} />
+        <Button label={simpleHome ? "Yer ekle" : "Bir gönderi paylaş"} icon={simpleHome ? "plus" : "share"} onPress={() => { if (simpleHome) setAdding(true); else router.push("/"); }} />
       </EmptyState>
       <ImportRow />
+      {adding && <AddSheet map={null} onClose={() => setAdding(false)} />}
     </Screen>
   );
 
@@ -135,10 +139,12 @@ function PlacesView() {
 
   return (
     <Screen title="Yerlerim" pad={false} scroll={false}
+      actions={simpleHome ? <Button label="Yer ekle" icon="plus" size="sm" onPress={() => setAdding(true)} /> : undefined}
       meta={here ? `Yakınında ${plural(shown.length, "yer")}` : shown.length === items.length ? plural(items.length, "yer") : `${items.length} yerden ${shown.length} tanesi`}>
       <View style={{ paddingHorizontal: space.lg }}>
         <Segmented value={mode} onChange={setMode} options={[["map", "Harita"], ["list", "Liste"], ["collections", "Koleksiyon"]]} />
       </View>
+      {adding && <AddSheet map={null} onClose={() => setAdding(false)} />}
       {importing && <View style={{ paddingHorizontal: space.lg, marginTop: space.sm }}><ImportRow /></View>}
       {mode !== "collections" && <View style={{ marginTop: space.sm }}>{filters}</View>}
       {mode === "collections" ? (

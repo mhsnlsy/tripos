@@ -13,6 +13,8 @@ import {
   fill, useGradients,
 } from "../../components/ui";
 import { api, type PlaceDetail, type PlaceSource } from "../../lib/api";
+import { simpleHome } from "../../lib/features";
+import { addToMap, useCurrentMap, useSharedMaps, type SharedMapSummary } from "../../lib/shared-maps";
 import { setRecommender, usePeople } from "../../lib/people";
 import { setVisited, useVisits } from "../../lib/visits";
 import { collectionName, categoryLabel, hostOf, mapsPlaceUrl, platformName, timeAgo } from "../../lib/format";
@@ -65,7 +67,7 @@ function Cover({ uri, label }: { uri: string; label: string }) {
 }
 
 /** A square-ish button with an icon over its label, for the main things to do with a place. */
-function ActionTile({ icon, label, onPress, on }: { icon: "navigation" | "globe" | "edit-3" | "bookmark" | "map" | "check" | "check-circle"; label: string; onPress: () => void; on?: boolean }) {
+function ActionTile({ icon, label, onPress, on }: { icon: "navigation" | "globe" | "edit-3" | "bookmark" | "map" | "check" | "check-circle" | "users"; label: string; onPress: () => void; on?: boolean }) {
   const c = usePalette();
   const g = useGradients();
   return (
@@ -96,6 +98,12 @@ function PlaceView({ id }: { id: string }) {
       setSheet(null); refresh(); toast(name ? `${collectionName(name)} koleksiyonuna eklendi` : "Koleksiyona eklendi");
     },
   });
+  const map = useCurrentMap(useSharedMaps(simpleHome).data?.items);
+  const share = useMutation({
+    mutationFn: (m: SharedMapSummary) => addToMap(m.id, [id]),
+    onSuccess: (n, m) => { for (const k of ["maps", "map"]) void qc.invalidateQueries({ queryKey: [k] }); toast(n ? `“${m.title}” haritasına eklendi` : `Zaten “${m.title}” haritasında`); },
+    onError: (e) => toast(e instanceof Error ? e.message : "Eklenemedi, yeniden dene"),
+  });
   const forget = useMutation({
     // A place is in your library while it is in one of your collections, so taking it out of all of them removes it.
     mutationFn: async (collectionIds: string[]) => { for (const cid of collectionIds) await api(`/collections/${cid}/places/${id}`, "DELETE"); },
@@ -122,10 +130,10 @@ function PlaceView({ id }: { id: string }) {
           <T tone="muted" selectable style={{ flex: 1 }}>{p.address}</T>
         </View>
       )}
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+      {!simpleHome && <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
         <View style={{ flex: 1 }}><RecommenderLine name={from} ask="Kim önerdi?" onPress={() => setSheet("friend")} /></View>
         {visited && !!from && <Button label="Haber ver" icon="send" size="sm" variant="secondary" onPress={() => tellFriend(p.name, from)} />}
-      </View>
+      </View>}
       <View style={{ flexDirection: "row", gap: 8 }}>
         <ActionTile icon="navigation" label="Yol tarifi" onPress={() => { void Linking.openURL(mapsPlaceUrl(p)); }} />
         {!!p.website && <ActionTile icon="globe" label="Web sitesi" onPress={() => openWeb(p.website)} />}
@@ -133,9 +141,10 @@ function PlaceView({ id }: { id: string }) {
       </View>
       <View style={{ flexDirection: "row", gap: 8 }}>
         <ActionTile icon={visited ? "check-circle" : "check"} label={visited ? "Gidildi" : "Gittim"} on={visited}
-          onPress={() => { if (visited) { setVisited(id, false); toast("Gittim işareti kaldırıldı"); } else mark(p); }} />
+          onPress={() => { if (visited) { setVisited(id, false); toast("Gittim işareti kaldırıldı"); } else if (simpleHome) setVisited(id, true); else mark(p); }} />
         <ActionTile icon="bookmark" label="Koleksiyon" onPress={() => { addTo.reset(); setSheet("collection"); }} />
-        <ActionTile icon="map" label="Geziye ekle" onPress={() => setSheet("trip")} />
+        {!simpleHome && <ActionTile icon="map" label="Geziye ekle" onPress={() => setSheet("trip")} />}
+        {simpleHome && map && <ActionTile icon="users" label="Ortak haritaya" onPress={() => share.mutate(map)} />}
       </View>
       {!!p.note && (
         <>
@@ -163,7 +172,7 @@ function PlaceView({ id }: { id: string }) {
           </List>
         </>
       )}
-      {!!p.trips.length && (
+      {!simpleHome && !!p.trips.length && (
         <>
           <SectionHead title="Geziler" />
           <List>

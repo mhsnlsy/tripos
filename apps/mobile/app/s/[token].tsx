@@ -3,6 +3,7 @@ import { useLocalSearchParams } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { Button, Card, CategoryIcon, EmptyState, ErrorState, LoadingState, Screen, T } from "../../components/ui";
 import { getShared, type SharedPlace } from "../../lib/api";
+import { homeName } from "../../lib/features";
 import { categoryLabel, mapsPlaceUrl, plural } from "../../lib/format";
 
 /** Opens https://tripos.muhsinulusoy.dev/s/<token> links in the app: a read-only trip or collection. */
@@ -13,18 +14,18 @@ export default function SharedLink() {
 
   if (!valid || q.data === null) {
     return (
-      <Screen back="Ana sayfa">
+      <Screen back={homeName}>
         <EmptyState icon="link-2" title="Bu bağlantı çalışmıyor" body="Sahibi kapatmış olabilir. Yeni bir bağlantı iste." />
       </Screen>
     );
   }
-  if (q.isPending) return <Screen back="Ana sayfa"><LoadingState /></Screen>;
-  if (q.error) return <Screen back="Ana sayfa"><ErrorState error={q.error} onRetry={() => void q.refetch()} /></Screen>;
+  if (q.isPending) return <Screen back={homeName}><LoadingState /></Screen>;
+  if (q.error) return <Screen back={homeName}><ErrorState error={q.error} onRetry={() => void q.refetch()} /></Screen>;
   const s = q.data;
   const count = s.kind === "trip" ? s.days.reduce((n, d) => n + d.places.length, 0) : s.places.length;
   const meta = [s.kind === "trip" ? s.destination : null, plural(count, "yer")].filter(Boolean).join(" · ");
   return (
-    <Screen back="Ana sayfa" title={s.title} meta={meta}>
+    <Screen back={homeName} title={s.title} meta={meta}>
       <T size="label" tone="muted">Seninle paylaşıldı. Bakabilirsin, değiştirebilen sadece sahibi.</T>
       {s.kind === "collection" && s.description ? <T tone="muted">{s.description}</T> : null}
       {s.kind === "trip"

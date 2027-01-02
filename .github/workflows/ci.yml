@@ -36,3 +36,25 @@ jobs:
         run: pnpm openapi:check
       - name: Website build
         run: pnpm --filter @tripos/web build
+
+  # The database rules, and the API on top of them, against a real PostgreSQL with PostGIS.
+  database:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      db:
+        image: postgis/postgis:17-3.5
+        env: { POSTGRES_PASSWORD: postgres }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 3s --health-timeout 3s --health-retries 20
+    env: { PGHOST: 127.0.0.1, PGUSER: postgres, PGPASSWORD: postgres }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - name: Access rules
+        run: bash database/tests/run.sh | tail -3
+      - name: API against the database
+        run: bash database/tests/run-api.sh

@@ -7,6 +7,7 @@ import { radius, space } from "@tripos/design-system";
 import { Composer } from "../../components/composer";
 import { PlaceMap } from "../../components/place-map";
 import { TodayCard } from "../../components/today-card";
+import { SharedHome } from "../../components/shared-map";
 import { WeekendCard } from "../../components/weekend-card";
 import {
   Button, Card, CategoryIcon, ErrorState, IconTile, List, Row, LoadingState, Pill, Screen, SectionHead, T, usePalette, type IconName, type PillTone,
@@ -14,6 +15,7 @@ import {
 } from "../../components/ui";
 import { api, type Analysis, type HomeData, type Place, type Trip, type TripDetail } from "../../lib/api";
 import { dateRange, platformName, plural, timeAgo, todayIso, tripTiming } from "../../lib/format";
+import { simpleHome } from "../../lib/features";
 import { todayOf } from "../../lib/today";
 import { canRemind, setReminders, useReminderSettings } from "../../lib/reminders";
 import { adoptVisits, useVisits } from "../../lib/visits";
@@ -29,14 +31,18 @@ const SAMPLE = [
 /** What TripOS is for, in one line, and the three steps of the one way through it. Shown at the top of Home. */
 function HowItWorks({ compact }: { compact?: boolean }) {
   const g = useGradients();
-  const steps: [IconName, string, string][] = [
+  const steps: [IconName, string, string][] = simpleHome ? [
+    ["user-plus", "Arkadaşını çağır", "Haritanı oluştur, davet linkini gönder."],
+    ["share", "Videoyu paylaş", "TikTok ya da Instagram'da Paylaş'a dokun, TripOS'u seç."],
+    ["map", "İkiniz de görün", "Kim ekledi, hangi videoda vardı, gittiniz mi: hepsi haritada."],
+  ] : [
     ["share", "Paylaş", "TikTok, Instagram ya da YouTube'da Paylaş'a dokun, TripOS'u seç."],
     ["check-circle", "Yerleri seç", "TripOS videodaki yerleri bulur, istediklerini kaydedersin."],
     ["map", "Geziye çevir", "Kaydettiklerini bir geziye ekle, günlere bölünmüş rota hazır."],
   ];
   return (
     <View style={{ borderRadius: radius.lg, padding: compact ? 12 : space.md, gap: compact ? 8 : 12, backgroundColor: "#F0531C", ...fill(g.hero), boxShadow: "0px 8px 24px rgba(240, 83, 28, 0.25)" }}>
-      <T size={compact ? "body" : "title"} weight="semibold" style={{ color: "#FFFFFF" }}>Gördüğün yerleri geziye çevir</T>
+      <T size={compact ? "body" : "title"} weight="semibold" style={{ color: "#FFFFFF" }}>{simpleHome ? "Nasıl çalışır" : "Gördüğün yerleri geziye çevir"}</T>
       {compact ? (
         <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
           {steps.map(([icon, title], i) => (
@@ -76,8 +82,9 @@ function Welcome() {
     <Screen>
       <View style={{ gap: 6 }}>
         <T size="label" weight="semibold" tone="accent">TripOS</T>
-        <T size="display" weight="semibold">Videoda gördün, gezine ekle.</T>
-        <T tone="muted">Bir videoyu ya da gönderiyi TripOS'a paylaş. İçindeki yerleri bulur, haritada doğrular, sen de istediklerini gezine eklersin.</T>
+        <T size="display" weight="semibold">{simpleHome ? "Attığınız yerler tek haritada." : "Videoda gördün, gezine ekle."}</T>
+        <T tone="muted">{simpleHome ? "Arkadaşınla birbirinize attığınız mekân videolarını TripOS'a paylaşın. İçindeki yerler ikinizin ortak haritasına düşsün."
+          : "Bir videoyu ya da gönderiyi TripOS'a paylaş. İçindeki yerleri bulur, haritada doğrular, sen de istediklerini gezine eklersin."}</T>
       </View>
       <View style={{ gap: 8 }}>
         <Button label="Hesap oluştur" icon="arrow-right" size="lg" block onPress={() => router.push({ pathname: "/profile", params: { mode: "signup" } })} />
@@ -234,5 +241,5 @@ function Dashboard() {
 export default function Home() {
   const session = useSession();
   if (session === undefined) return <Screen><LoadingState /></Screen>;
-  return session ? <Dashboard /> : <Welcome />;
+  return !session ? <Welcome /> : simpleHome ? <SharedHome /> : <Dashboard />;
 }

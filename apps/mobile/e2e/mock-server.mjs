@@ -10,9 +10,17 @@ const COVER = readFileSync(new URL("./cover.jpg", import.meta.url));
 const COVER_URL = "http://127.0.0.1:8787/e2e/cover.jpg";
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
 const now = () => Math.floor(Date.now() / 1000);
-const user = { id: "00000000-0000-4000-8000-000000000001", aud: "authenticated", role: "authenticated", email: "e2e@tripos.test", app_metadata: { provider: "email" }, user_metadata: {}, created_at: new Date().toISOString() };
-const jwt = () => `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ sub: user.id, aud: "authenticated", role: "authenticated", email: user.email, exp: now() + 3600, iat: now() })}.sig`;
-const session = () => ({ access_token: jwt(), token_type: "bearer", expires_in: 3600, expires_at: now() + 3600, refresh_token: "refresh-e2e", user });
+// Anyone can sign in with any address; each address is an account of its own.
+const FIRST = "e2e@tripos.test";
+const users = new Map();
+const userOf = (email) => {
+  if (!users.has(email)) users.set(email, { id: `00000000-0000-4000-8000-${String(users.size + 1).padStart(12, "0")}`, aud: "authenticated", role: "authenticated", email, app_metadata: { provider: "email" }, user_metadata: {}, created_at: new Date().toISOString() });
+  return users.get(email);
+};
+userOf(FIRST);
+const jwt = (user) => `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ sub: user.id, aud: "authenticated", role: "authenticated", email: user.email, exp: now() + 3600, iat: now() })}.sig`;
+const session = (user) => ({ access_token: jwt(user), token_type: "bearer", expires_in: 3600, expires_at: now() + 3600, refresh_token: `refresh-${user.email}`, user });
+const caller = (req) => { try { return userOf(JSON.parse(Buffer.from(req.headers.authorization.split(".")[1], "base64url").toString()).email); } catch { return null; } };
 
 const MATCHES = {
   "Namlı Gurme": { provider: "osm", providerPlaceId: "node/1", name: "Namlı Gurme", category: "restaurant", address: "Rıhtım Cd. 1, Karaköy", city: "Istanbul", country: "Türkiye", latitude: 41.0227, longitude: 28.9771 },
@@ -20,7 +28,53 @@ const MATCHES = {
   "Galata Tower": { provider: "osm", providerPlaceId: "node/3", name: "Galata Tower", category: "viewpoint", address: "Bereketzade, Galata", city: "Istanbul", country: "Türkiye", latitude: 41.0256, longitude: 28.9742 },
 };
 const HAGIA_SOPHIA = { provider: "osm", providerPlaceId: "way/4", name: "Hagia Sophia", category: "attraction", address: "Sultanahmet", city: "Istanbul", country: "Türkiye", latitude: 41.0086, longitude: 28.9802 };
-const state = { analyses: new Map(), places: new Map(), collections: new Map(), trips: new Map(), shares: new Map() };
+// What one account holds. `state` is the caller's during a request (requests are handled one at a time); without a
+// sign-in it is the first account's, whose share link the test opens.
+const states = new Map();
+const stateOf = (email) => { if (!states.has(email)) states.set(email, { analyses: new Map(), places: new Map(), collections: new Map(), trips: new Map(), shares: new Map() }); return states.get(email); };
+let state = stateOf(FIRST), me = null;
+
+// Shared maps, with the same answers as database/migrations/0013_shared_maps.sql. The real rules are tested against a
+// real database (database/tests/20_shared_maps.sql and apps/api/test/maps.integration.test.ts).
+const maps = new Map();
+const NOPE = [404, { message: "Not found" }];
+const memberOf = (id) => maps.get(id)?.members.find((m) => m.user === me?.id);
+const pinOut = (m, p) => ({ ...p, addedBy: m.members.find((x) => x.user === p.addedBy)?.id ?? null, visitedBy: m.members.find((x) => x.user === p.visitedBy)?.id ?? null, providerPlaceId: undefined });
+const drop = (m, member) => {
+  m.members = m.members.filter((x) => x !== member); m.invite = null;
+  if (!m.members.length) maps.delete(m.id); else if (member.owner) m.members[0].owner = true;
+};
+const mapRoutes = [
+  ["GET", /^\/v1\/map-invites\/([^/]+)$/, ([t]) => { const m = [...maps.values()].find((x) => x.invite === t); return m ? [200, { title: m.title, from: m.members.find((x) => x.owner).name }] : NOPE; }],
+  ["GET", /^\/v1\/maps$/, () => [200, { items: [...maps.values()].filter((m) => memberOf(m.id)).map((m) => ({ id: m.id, title: m.title, placeCount: m.places.length, members: m.members.map((x) => ({ name: x.name, me: x.user === me.id })) })) }]],
+  ["POST", /^\/v1\/maps$/, (_m, body) => { const m = { id: randomUUID(), title: body.title, invite: null, places: [], members: [{ id: randomUUID(), user: me.id, name: body.name, owner: true }] }; maps.set(m.id, m); return [201, { id: m.id }]; }],
+  ["POST", /^\/v1\/maps\/join$/, (_m, body) => {
+    const m = [...maps.values()].find((x) => x.invite === body.token); if (!m) return NOPE;
+    if (!memberOf(m.id)) { m.members.push({ id: randomUUID(), user: me.id, name: body.name, owner: false }); m.invite = null; }
+    return [200, { id: m.id }];
+  }],
+  ["GET", /^\/v1\/maps\/([0-9a-f-]{36})$/, ([id]) => { const x = memberOf(id), m = maps.get(id); return x ? [200, { id, title: m.title, owner: x.owner, invite: x.owner ? m.invite : null, members: m.members.map(({ user, ...r }) => ({ ...r, me: user === me.id })), places: [...m.places].reverse().map((p) => pinOut(m, p)) }] : NOPE; }],
+  ["PATCH", /^\/v1\/maps\/([0-9a-f-]{36})$/, ([id], body) => { if (!memberOf(id)) return NOPE; maps.get(id).title = body.title; return [204, undefined]; }],
+  ["PUT", /^\/v1\/maps\/([0-9a-f-]{36})\/invite$/, ([id], body) => { const m = maps.get(id); if (!memberOf(id)?.owner) return NOPE; m.invite = body.enabled ? (m.invite ?? `e2eInvite${randomUUID().replace(/-/g, "")}`.slice(0, 24)) : null; return [200, { token: m.invite }]; }],
+  ["POST", /^\/v1\/maps\/([0-9a-f-]{36})\/leave$/, ([id], body) => {
+    const x = memberOf(id), m = maps.get(id); if (!x) return NOPE;
+    const gone = body.memberId && body.memberId !== x.id ? (x.owner ? m.members.find((y) => y.id === body.memberId) : null) : x;
+    if (!gone) return NOPE;
+    drop(m, gone); return [204, undefined];
+  }],
+  ["POST", /^\/v1\/maps\/([0-9a-f-]{36})\/places$/, ([id], body) => {
+    const m = maps.get(id); if (!memberOf(id) || body.placeIds.some((p) => !state.places.has(p))) return NOPE;
+    let added = 0;
+    for (const pid of body.placeIds) {
+      const p = state.places.get(pid); if (m.places.some((x) => x.providerPlaceId === p.providerPlaceId)) continue;
+      const from = [...state.analyses.values()].reverse().find((a) => a.source.url && a.candidates.some((c) => c.place?.id === pid));
+      m.places.push({ ...publicPlace(p), id: randomUUID(), providerPlaceId: p.providerPlaceId, sourceUrl: from?.source.url ?? null, addedAt: new Date().toISOString(), addedBy: me.id, visitedAt: null, visitedBy: null }); added++;
+    }
+    return [200, { added }];
+  }],
+  ["PATCH", /^\/v1\/maps\/([0-9a-f-]{36})\/places\/([^/]+)$/, ([id, pid], body) => { const p = memberOf(id) && maps.get(id).places.find((x) => x.id === pid); if (!p) return NOPE; p.visitedAt = body.visited ? new Date().toISOString() : null; p.visitedBy = body.visited ? me.id : null; return [204, undefined]; }],
+  ["DELETE", /^\/v1\/maps\/([0-9a-f-]{36})\/places\/([^/]+)$/, ([id, pid]) => { const m = memberOf(id) && maps.get(id); if (!m || !m.places.some((x) => x.id === pid)) return NOPE; m.places = m.places.filter((x) => x.id !== pid); return [204, undefined]; }],
+];
 
 function candidatesFor(text) {
   const names = Object.keys(MATCHES).filter((n) => text.includes(n));
@@ -47,6 +101,7 @@ const publicPlace = (p) => ({ id: p.id, name: p.name, category: p.category, addr
 const tripDetail = (t) => ({ ...t, days: t.days.map((d) => ({ id: d.id, number: d.number, date: d.date, places: d.items.map((i) => ({ ...publicPlace(state.places.get(i.placeId)), itemId: i.id, note: i.note, startTime: i.startTime ?? null, minutes: i.minutes ?? null })) })) });
 
 const routes = [
+  ...mapRoutes,
   ["GET", /^\/__ping$/, () => [200, { ok: true }]],
   // A trip dated today, for the Today card on Home: two stops today, one tomorrow.
   ["POST", /^\/__seed-today$/, (_m, body) => {
@@ -63,8 +118,8 @@ const routes = [
   ["GET", /^\/v1\/weather$/, () => [200, { credit: "MET Norway", days: Array.from({ length: 10 }, (_, i) => ({ date: new Date(Date.now() + i * 86_400_000).toISOString().slice(0, 10), rainMm: 6.5, maxC: 9 })) }]],
   // The real API sends the audio to a speech model; the mock answers with a fixed transcript.
   ["POST", /^\/v1\/media\/transcribe$/, () => [200, { text: "We stopped for baklava at Karaköy Güllüoğlu on the way up.", language: "en" }]],
-  ["POST", /^\/auth\/v1\/token$/, () => [200, session()]],
-  ["GET", /^\/auth\/v1\/user$/, () => [200, user]],
+  ["POST", /^\/auth\/v1\/token$/, (_m, body) => [200, session(userOf(body.email ?? String(body.refresh_token ?? "").replace("refresh-", "") ?? FIRST))]],
+  ["GET", /^\/auth\/v1\/user$/, () => (me ? [200, me] : [401, { message: "no session" }])],
   ["POST", /^\/auth\/v1\/logout$/, () => [204]],
   ["GET", /^\/v1\/home$/, () => [200, {
     placeCount: state.places.size,
@@ -85,8 +140,8 @@ const routes = [
   }],
   ["POST", /^\/v1\/candidates\/([^/]+)$/, ([id], body) => {
     for (const a of state.analyses.values()) for (const c of a.candidates) if (c.id === id) {
-      if (body.decision === "save") { const p = savePlace(body.place, body.collectionId); c.status = "confirmed"; c.place = publicPlace(p); }
-      else if (body.decision === "reject") c.status = "rejected"; else c.status = "pending";
+      if (body.decision === "save") { const p = savePlace(body.place, body.collectionId); c.status = "confirmed"; c.place = publicPlace(p); return [200, { placeId: p.id }]; }
+      if (body.decision === "reject") c.status = "rejected"; else c.status = "pending";
       return [200, { ok: true }];
     }
     return [404, { message: "Not found" }];
@@ -181,8 +236,10 @@ createServer(async (req, res) => {
   const route = routes.find(([m, re]) => m === req.method && re.test(url.pathname));
   // Slow enough that closing the app lands in the middle of a long import.
   if (url.pathname === "/v1/places/match") await new Promise((r) => setTimeout(r, 80));
+  // Set again after the wait: another request may have come in between.
+  me = caller(req); state = stateOf(me?.email ?? FIRST);
   const [status, out] = route ? route[2](url.pathname.match(route[1]).slice(1), body, url) : [404, { message: "No mock for this route" }];
-  appendFileSync(LOG, JSON.stringify({ method: req.method, path: url.pathname, status, auth: !!req.headers.authorization, body, query: url.search }) + "\n");
+  appendFileSync(LOG, JSON.stringify({ method: req.method, path: url.pathname, status, auth: !!req.headers.authorization, user: me?.email ?? null, body, query: url.search }) + "\n");
   res.writeHead(status, { "Content-Type": "application/json" });
   res.end(out === undefined ? "" : JSON.stringify(out));
 }).listen(8787, "127.0.0.1", () => console.log("mock listening on 8787"));
