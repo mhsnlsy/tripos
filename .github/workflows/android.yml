@@ -130,7 +130,7 @@ jobs:
           ram-size: 4096M
           cores: 4
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -feature -Vulkan
           script: bash apps/mobile/e2e/run.sh dist/TripOS-x86_64.apk dist/TripOS-e2e.apk e2e-screens
       - uses: actions/upload-artifact@v4
         if: always()
