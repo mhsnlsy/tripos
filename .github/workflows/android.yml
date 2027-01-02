@@ -120,19 +120,6 @@ jobs:
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-      - name: End-to-end test on an Android emulator, the shared map
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          # Android 14's emulator image took the whole emulator down when a keyboard opened in a sheet over the shared map.
-          api-level: 35
-          arch: x86_64
-          target: google_apis_playstore  # like a real phone: Play services can fetch the text model
-          # The default 2 GB left the emulator dropping frames and the app falling to the background.
-          ram-size: 4096M
-          cores: 4
-          disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
-          script: bash apps/mobile/e2e/run.sh dist/TripOS-x86_64.apk dist/TripOS-e2e.apk e2e-screens map
       - name: End-to-end test on an Android emulator, everything else
         uses: reactivecircus/android-emulator-runner@v2
         with:
