@@ -32,7 +32,7 @@ export default function JoinMap() {
   });
   if (dead) return <Screen back={homeName}><EmptyState icon="link-2" title="Bu davet artık geçerli değil" body="Kullanılmış, iptal edilmiş ya da süresi dolmuş olabilir. Arkadaşından yeni bir link iste. Bu haritaya zaten katıldıysan ana ekranda duruyor."><Button label={session ? "Haritama git" : "Giriş yap"} onPress={() => router.replace(session ? "/" : "/profile")} /></EmptyState></Screen>;
   if (q.isPending || session === undefined) return <Screen back={homeName}><LoadingState /></Screen>;
-  if (q.error) return <Screen back={homeName}><ErrorState error={q.error} onRetry={() => void q.refetch()} /></Screen>;
+  if (q.error || !q.data) return <Screen back={homeName}><ErrorState error={q.error} onRetry={() => void q.refetch()} /></Screen>;
   return (
     <Screen back={homeName} title={`${q.data.from} seni “${q.data.title}” haritasına çağırdı`}>
       <T tone="muted">Birbirinize attığınız mekân videoları tek haritada toplanır. İkiniz de yer ekleyebilirsiniz.</T>
