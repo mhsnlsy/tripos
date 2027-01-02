@@ -115,7 +115,7 @@ echo "test list: ${LIST_URI:-not found}"
 
 status=0
 # What the emulator itself was using, for when it dies under the test.
-( while sleep 5; do echo "$(date -u +%T) $(free -m | awk '/Mem/{print "free " $7 " MB"}') disk $(df -m --output=avail / | tail -1 | tr -d ' ') MB$(ps -eo rss,nlwp,comm --sort=-rss | awk '/qemu/{printf " emulator %d MB %d threads", $1/1024, $2}')"; done > /tmp/host.log 2>&1 ) &
+( while sleep 5; do echo "$(date -u +%T) $(free -m | awk '/Mem/{print "free " $7 " MB"}') disk $(df -m --output=avail / | tail -1 | tr -d ' ') MB$(ps -eo rss,nlwp,comm --sort=-rss | awk '/qemu/{printf " emulator %d MB %d threads", $1/1024, $2}')"; done ) > /tmp/host.log 2>&1 < /dev/null &
 HOST=$!
 python3 apps/mobile/e2e/drive.py "$OUT" /tmp/mock.log "$VIDEO_URI" "$SHOT_URIS" "$LIST_URI" || status=$?
 # An emulator that died mid-run leaves adb waiting for it for ever, so what follows gives up instead.
