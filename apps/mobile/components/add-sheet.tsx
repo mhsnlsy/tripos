@@ -45,7 +45,7 @@ export function AddSheet({ map, onClose }: { map: SharedMapSummary | null; onClo
       <List>
         <Row title="Adıyla ara" leading={<IconTile icon="search" />} trailing={go} onPress={() => setStep("search")} last={!map && !canImport} />
         {map && <Row title="Yerlerimden seç" leading={<IconTile icon="map-pin" />} trailing={go} onPress={() => setStep("mine")} last={!canImport} />}
-        {canImport && <Row title="Google Haritalar’dan aktar" leading={<IconTile icon="download" />} trailing={go} last onPress={() => { onClose(); router.push("/import"); }} />}
+        {canImport && <Row title="Google Haritalar’dan" leading={<IconTile icon="download" />} trailing={go} last onPress={() => { onClose(); router.push("/import"); }} />}
       </List>
       {!!posts.length && (
         <View style={{ gap: 8 }}>

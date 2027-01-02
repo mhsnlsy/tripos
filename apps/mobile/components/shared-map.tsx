@@ -272,7 +272,7 @@ function MapView({ current, maps }: { current: SharedMapSummary; maps: SharedMap
           </View>
         )}
         <View pointerEvents="box-none" style={{ position: "absolute", left: 0, right: 0, bottom: space.md, gap: space.md }}>
-          <View style={{ alignItems: "flex-end", paddingHorizontal: space.lg }}><Button label="Yer ekle" icon="plus" size="lg" onPress={() => setSheet("add")} /></View>
+          <View pointerEvents="box-none" style={{ flexDirection: "row", justifyContent: "flex-end", paddingHorizontal: space.lg }}><Button label="Yer ekle" icon="plus" size="lg" onPress={() => setSheet("add")} /></View>
           {!!map.places.length && (
             <FlatList ref={strip} data={map.places} keyExtractor={(p) => p.id} horizontal showsHorizontalScrollIndicator={false} extraData={[focus, map]}
               style={{ flexGrow: 0, height: STRIP_H }} contentContainerStyle={{ paddingHorizontal: space.lg, gap: space.sm }}

@@ -428,7 +428,9 @@ def simple_main():
     tap(desc="Bizim harita, haritadaki kişiler"); find(text="Ali (sen)"); time.sleep(1); shot("people")
     tap(desc="Ayşe haritadan çıkar"); find(text="Ayşe çıkarılsın mı?"); shot("remove-person"); tap(desc="Çıkar"); find(desc="Arkadaşını haritaya çağır", timeout=40)
     assert ayse("GET", f"/v1/maps/{map_id}")[0] == 404 and ayse("POST", "/v1/maps/join", {"token": token, "name": "Ayşe"})[0] == 404, "a removed person can still get in"
-    find(text="Ayrılan kişi ekledi", timeout=40)
+    # Her place stays, one card along in the strip.
+    x, y = center(find(text="Karaköy Güllüoğlu")); adb("shell", "input", "swipe", str(x + 200), str(y), str(max(20, x - 500)), str(y), "300"); time.sleep(1.5)
+    find(text="Ayrılan kişi ekledi", contains=True, timeout=40)
     # A cancelled invite stops working.
     tap(desc="Arkadaşını haritaya çağır"); link = find(text="/m/e2eInvite", contains=True).get("text"); tap(desc="Daveti iptal et"); find(text="Davet iptal edildi", contains=True); shot("invite-cancelled")
     assert ayse("POST", "/v1/maps/join", {"token": link.rsplit("/", 1)[1], "name": "Ayşe"})[0] == 404, "a cancelled invite still works"
@@ -447,7 +449,7 @@ def simple_main():
     tap(desc="Yer ekle"); tap(text="Adıyla ara"); type_into("Yer ara", "Galata"); hide_keyboard(); tap(desc="Ara"); tap(text="Galata Tower", last=True)
     find(text="2 yer", contains=True, timeout=40)
     assert {(p["name"], p["addedBy"] is None) for p in ayse("GET", f"/v1/maps/{hers}")[1]["places"]} == {("Hagia Sophia", False), ("Galata Tower", False)}
-    tap(desc="Ayse ve Can, haritadaki kişiler"); find(text="Can (sen)"); never("haritadan çıkar", "someone who doesn't own the map is offered to remove the owner")
+    tap(desc="Ayse ve Can, haritadaki kişiler"); find(text="Can (sen)"); never("Çıkar", "someone who doesn't own the map is offered to remove the owner")
     scroll_to(desc="Haritadan ayrıl"); tap(desc="Haritadan ayrıl"); find(text="Haritadan ayrılıyor musun?"); time.sleep(1); shot("leave"); tap(desc="Ayrıl"); find(text="Ortak haritanı aç", timeout=40)
     left = ayse("GET", f"/v1/maps/{hers}")[1]
     assert len(left["members"]) == 1 and len(left["places"]) == 2, "leaving took places along or left the person on"
