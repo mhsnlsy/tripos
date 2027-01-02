@@ -58,9 +58,9 @@ export function isMapsUrl(url: string): boolean {
   const m = /^https?:\/\/([^/?#]+)([^?#]*)/i.exec(url.trim());
   if (!m) return false;
   const host = m[1]!.toLowerCase(), path = m[2] ?? "";
-  if (/^maps\.google\.[a-z.]+$/.test(host) || host === "maps.app.goo.gl") return true;
+  if (/^maps\.google\.(com|(com?\.)?[a-z]{2})$/.test(host) || host === "maps.app.goo.gl") return true;
   if (host === "goo.gl") return path.startsWith("/maps");
-  return /^(www\.)?google\.[a-z.]+$/.test(host) && /^\/maps(\/|$)/.test(path);
+  return /^(www\.)?google\.(com|(com?\.)?[a-z]{2})$/.test(host) && /^\/maps(\/|$)/.test(path);
 }
 
 const decode = (s: string) => { try { return decodeURIComponent(s.replace(/\+/g, " ")); } catch { return s.replace(/\+/g, " "); } };
