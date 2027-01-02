@@ -271,13 +271,13 @@ def google_import():
     tap(desc="Uzun liste listesinden yer seç"); find(text="300 yerden 300 tanesi seçili"); shot("import-pick")
     tap(desc="Tümünü bırak"); find(text="300 yerden 0 tanesi seçili"); tap(desc="Tümünü seç"); find(text="300 yerden 300 tanesi seçili")
     type_into("Listede ara", "ornek yer 001"); hide_keyboard(); tap(text="Örnek Yer 001"); find(text="300 yerden 299 tanesi seçili"); shot("import-pick-search")
-    tap(desc="Tamam"); find(text="300 yerden 299 tanesi"); find(desc="305 yeri aktar"); shot("import-lists-part")
+    tap(desc="Tamam"); find(text="300 yerden 299 tanesi"); scroll_to(desc="305 yeri aktar"); shot("import-lists-part")
     # The choice survives the app being closed before the import starts.
     adb("shell", "am", "force-stop", PKG); time.sleep(1); adb("shell", "monkey", "-p", PKG, "-c", "android.intent.category.LAUNCHER", "1"); time.sleep(4)
     tab("Profil"); scroll_to("Google Haritalar’dan aktar"); tap(text="Google Haritalar’dan aktar"); find(text="300 yerden 299 tanesi")
     before = len(requests("POST", "/v1/places/match"))
     # While it runs the count changes all the time, and the screen can't be read until it stands still: pictures only.
-    tap(desc="305 yeri aktar"); time.sleep(3); shot("import-running")
+    scroll_to(desc="305 yeri aktar"); tap(desc="305 yeri aktar"); time.sleep(3); shot("import-running")
     # Closed in the middle: nothing is lost, and it goes on by itself when the app opens.
     adb("shell", "am", "force-stop", PKG); time.sleep(3)
     at = len(requests("POST", "/v1/places/match")) - before
@@ -317,7 +317,7 @@ def google_import():
     assert uri, "the test list did not reach the phone"
     count = len(requests("POST", "/v1/collections"))
     adb("shell", "am", "start", "-a", "android.intent.action.SEND", "-t", "text/csv", "-d", uri, "--eu", "android.intent.extra.STREAM", uri, "--grant-read-uri-permission", "-n", f"{PKG}/.MainActivity")
-    find(desc="4 yeri aktar", timeout=40)
+    find(text="Hangi listeler gelsin?", timeout=40); scroll_to(desc="4 yeri aktar")
     if SIMPLE:
         # Nothing went on the shared map from the first import: it has to be asked for, and here it is.
         assert not [r for r in map_adds() if r["user"] == "e2e@tripos.test"][adds_before:], "the import put places on the shared map unasked"
