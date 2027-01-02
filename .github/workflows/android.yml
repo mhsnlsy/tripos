@@ -123,7 +123,7 @@ jobs:
       - name: End-to-end test on an Android emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: 35
           arch: x86_64
           target: google_apis_playstore  # like a real phone: Play services can fetch the text model
           # The default 2 GB left the emulator dropping frames and the app falling to the background.
