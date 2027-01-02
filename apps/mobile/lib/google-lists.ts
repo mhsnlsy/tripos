@@ -210,8 +210,21 @@ export function plainName(s: string): string {
 const GENERIC = new Set(("the a an of and ve de da at in cafe kafe coffee kahve kahvesi restaurant restoran lokanta lokantasi hotel otel otoparki museum muzesi muze "
   + "istanbul ankara izmir turkiye turkey fatih beyoglu besiktas kadikoy uskudar sisli tokyo kyoto osaka japan main store branch sube subesi merkez official").split(" "));
 const bigrams = (s: string) => { const m = new Map<string, number>(); for (let i = 0; i < s.length - 1; i++) { const g = s.slice(i, i + 2); m.set(g, (m.get(g) ?? 0) + 1); } return m; };
+/** Shared letter pairs of two words, 0 to 1. */
+function overlap(a: string, b: string): number {
+  if (a.length < 2 || b.length < 2) return 0;
+  const gb = bigrams(b);
+  let shared = 0;
+  for (const [g, n] of bigrams(a)) shared += Math.min(n, gb.get(g) ?? 0);
+  return (2 * shared) / (a.length + b.length - 2);
+}
+/** One word spelled two ways ("saray", "sarayi"). Short words, numbers and other scripts differ on purpose. */
+const sameWord = (a: string, b: string) => a === b || (Math.min(a.length, b.length) >= 5 && /^[a-z]+$/.test(a + b) && overlap(a, b) >= 0.75);
 
-/** How alike two names are, 0 to 1. 0.9 and over: the same name, give or take a generic word or a letter. */
+/**
+ * How alike two names are, 0 to 1. 0.9 and over: the same name, give or take a generic word or a spelling. Names that
+ * are long and alike but differ in a number or a word ("Kapı 1", "Kapı 2") stay under that.
+ */
 export function nameLikeness(a: string, b: string): number {
   const x = plainName(a), y = plainName(b);
   if (!x || !y) return 0;
@@ -221,13 +234,10 @@ export function nameLikeness(a: string, b: string): number {
   const core = (t: string[]) => t.filter((w) => !GENERIC.has(w)).join("");
   const kx = core(tx), ky = core(ty);
   if (kx.length >= 3 && kx === ky) return 0.95;
+  if (tx.length === ty.length && tx.every((w, i) => sameWord(w, ty[i]!))) return 0.92;
   const [short, long] = tx.length <= ty.length ? [tx, ty] : [ty, tx];
   const within = short.join("").length >= 4 && short.every((w) => long.includes(w));
-  let shared = 0;
-  const gx = bigrams(cx), gy = bigrams(cy);
-  for (const [g, n] of gx) shared += Math.min(n, gy.get(g) ?? 0);
-  const dice = cx.length > 1 && cy.length > 1 ? (2 * shared) / (cx.length + cy.length - 2) : 0;
-  return Math.min(0.94, Math.max(within ? 0.75 : 0, dice));
+  return Math.min(0.89, Math.max(within ? 0.75 : 0, overlap(cx, cy)));
 }
 export const SAME_NAME = 0.9;
 

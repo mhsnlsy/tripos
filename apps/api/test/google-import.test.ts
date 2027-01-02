@@ -74,10 +74,11 @@ describe("links", () => {
 
 describe("names", () => {
   it.each([
-    ["Karaköy Güllüoğlu", "KARAKOY GULLUOGLU"], ["Sensō-ji", "Senso-ji"], ["Mikla Restaurant", "Mikla"], ["Kız Kulesi", "Kiz Kulesi"], ["清水寺", "清水寺"],
+    ["Karaköy Güllüoğlu", "KARAKOY GULLUOGLU"], ["Sensō-ji", "Senso-ji"], ["Mikla Restaurant", "Mikla"], ["Kız Kulesi", "Kiz Kulesi"], ["清水寺", "清水寺"], ["Topkapı Sarayı", "Topkapi Saray"],
   ])("%s is %s", (a, b) => expect(nameLikeness(a, b)).toBeGreaterThanOrEqual(SAME_NAME));
   it.each([
     ["Osaka", "Osaka Castle"], ["Galata", "Galata Kulesi"], ["Topkapı Sarayı", "Dolmabahçe Sarayı"], ["カフェ 花", "カフェ 空"], ["Starbucks", "Starbucks Reserve Galataport"],
+    ["Örnek Yer 001", "Örnek Yer 002"], ["Ankara Üniversitesi A Kapısı", "Ankara Üniversitesi B Kapısı"], ["京都市立病院", "京都私立病院"], ["Büyük Otogar Tuvaleti (Kadın)", "Büyük Otogar Tuvaleti (Erkek)"],
   ])("%s is not %s", (a, b) => expect(nameLikeness(a, b)).toBeLessThan(SAME_NAME));
   it("drops what follows the name", () => {
     expect(shortName("Karaköy Güllüoğlu - Nadir Güllü")).toBe("Karaköy Güllüoğlu");
