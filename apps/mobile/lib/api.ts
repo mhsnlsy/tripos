@@ -6,6 +6,9 @@ export interface PlaceMatch {
   provider: "osm"; providerPlaceId: string; name: string; category: string;
   address: string | null; city: string | null; country: string | null; latitude: number; longitude: number;
 }
+/** A place to save from a Google Maps export. "google": the open map doesn't have it, so it may have no position. */
+export type ImportedPlace = Omit<PlaceMatch, "provider" | "latitude" | "longitude"> & { provider: "osm" | "google"; latitude: number | null; longitude: number | null };
+export interface ImportMatch { status: "sure" | "check" | "none"; place: ImportedPlace | null; options: ImportedPlace[] }
 export interface Place {
   id: string; name: string; category: string; address: string | null; city: string | null; country: string | null;
   latitude: number | null; longitude: number | null; note?: string | null;

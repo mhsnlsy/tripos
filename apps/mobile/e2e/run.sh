@@ -99,8 +99,22 @@ for words in "Karaköy Güllüoğlu" "Galata Tower" "Karaköy Güllüoğlu" ""; 
 done
 echo "test screenshots: $SHOT_URIS"
 
+# 5. A made-up Google Takeout ZIP in Downloads, for the file picker, and one of its lists for the Share menu.
+python3 apps/mobile/e2e/make-export.py /tmp/takeout-ornek.zip /tmp/Gezilecekler.csv
+adb push /tmp/takeout-ornek.zip /sdcard/Download/takeout-ornek.zip > /dev/null
+adb push /tmp/Gezilecekler.csv /sdcard/Download/Gezilecekler.csv > /dev/null
+adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/takeout-ornek.zip > /dev/null
+adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/Gezilecekler.csv > /dev/null
+LIST_URI=""
+for t in $(seq 1 20); do
+  ID=$(adb shell content query --uri content://media/external/file --projection _id --where "_display_name=\'Gezilecekler.csv\'" | grep -o '_id=[0-9]*' | head -1 | cut -d= -f2)
+  [ -n "$ID" ] && { LIST_URI="content://media/external/file/$ID"; break; }
+  sleep 1
+done
+echo "test list: ${LIST_URI:-not found}"
+
 status=0
-python3 apps/mobile/e2e/drive.py "$OUT" /tmp/mock.log "$VIDEO_URI" "$SHOT_URIS" || status=$?
+python3 apps/mobile/e2e/drive.py "$OUT" /tmp/mock.log "$VIDEO_URI" "$SHOT_URIS" "$LIST_URI" || status=$?
 cp /tmp/mock.log "$OUT/mock-requests.log" || true
 adb logcat -d | grep -E "ReactNativeJS|AndroidRuntime|ShareIntent|MediaReader|NetworkSecurity|cleartext|ActivityManager.*(tripos|ANR|crash)" \
   | grep -vE "uiautomator|RuntimeInit|default boot image|lock profiling|Shutting down VM" | tail -300 > "$OUT/logcat.txt" || true

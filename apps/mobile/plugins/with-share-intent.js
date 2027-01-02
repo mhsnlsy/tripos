@@ -16,7 +16,9 @@ module.exports = function withShareIntent(config) {
         $: { "android:label": "TripOS" },
         action: [{ $: { "android:name": "android.intent.action.SEND" } }],
         category: [{ $: { "android:name": "android.intent.category.DEFAULT" } }],
-        data: [{ $: { "android:mimeType": "text/plain" } }, { $: { "android:mimeType": "video/*" } }, { $: { "android:mimeType": "image/*" } }],
+        data: [{ $: { "android:mimeType": "text/plain" } }, { $: { "android:mimeType": "video/*" } }, { $: { "android:mimeType": "image/*" } },
+          // A Google Maps export: the ZIP, or one list out of it.
+          ...["application/zip", "application/x-zip-compressed", "text/csv", "text/comma-separated-values", "application/json", "application/geo+json"].map((t) => ({ $: { "android:mimeType": t } }))],
       });
     const multi = main["intent-filter"].some((f) => f.action?.some((a) => a.$["android:name"] === "android.intent.action.SEND_MULTIPLE"));
     if (!multi)

@@ -148,6 +148,18 @@ paths:
       responses:
         '200': { description: Success }
         '401': { $ref: '#/components/responses/Unauthorized' }
+  /places/match:
+    post:
+      summary: Find one place of a Google Maps export on OpenStreetMap
+      operationId: matchPlace
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [key, name], properties: { key: { type: string }, name: { type: string } } }
+      responses:
+        '200': { description: Success }
+        '401': { $ref: '#/components/responses/Unauthorized' }
   /collections:
     get:
       summary: List the user's collections

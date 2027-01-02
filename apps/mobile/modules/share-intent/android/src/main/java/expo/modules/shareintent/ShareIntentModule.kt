@@ -7,7 +7,7 @@ import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
 /**
- * Hands what another app's Share menu sends to TripOS (ACTION_SEND: text, or one video or picture; ACTION_SEND_MULTIPLE:
+ * Hands what another app's Share menu sends to TripOS (ACTION_SEND: text, or one video, picture or exported list; ACTION_SEND_MULTIPLE:
  * several pictures) to JavaScript.
  * The launch intent is read once with getInitialShare(); shares that arrive while the app is open
  * come as "onShare" events. Each intent is marked as used so a reload or a rotation can't send it twice.
@@ -20,7 +20,7 @@ class ShareIntentModule : Module() {
     val text = intent.getStringExtra(Intent.EXTRA_TEXT)
     val subject = intent.getStringExtra(Intent.EXTRA_SUBJECT)
     val type = intent.type?.lowercase()
-    val stream = if (type != null && (type.startsWith("video/") || type.startsWith("image/"))) {
+    val stream = if (type != null && (type.startsWith("video/") || type.startsWith("image/") || type in LIST_FILES)) {
       @Suppress("DEPRECATION")
       if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java) else intent.getParcelableExtra(Intent.EXTRA_STREAM)
     } else null
@@ -56,6 +56,8 @@ class ShareIntentModule : Module() {
   }
 
   companion object {
+    /** An exported list, or a ZIP of them (modules/file-import reads it). Kept in step with plugins/with-share-intent.js. */
+    private val LIST_FILES = setOf("application/zip", "application/x-zip-compressed", "text/csv", "text/comma-separated-values", "application/json", "application/geo+json")
     private const val USED = "app.tripos.share.used"
   }
 }

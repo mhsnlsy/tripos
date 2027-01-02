@@ -10,10 +10,12 @@ import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-
 import { getInitialShare, onShare, type SharedPayload } from "../modules/share-intent/src";
 import { TellFriendHost } from "../components/friend";
 import { ToastHost, usePalette } from "../components/ui";
+import { loadExport, useImportRunner } from "../lib/google-import";
 import { savePendingShare, type SharedFile } from "../lib/pending-share";
 import { forgetReminders, useReminderSync } from "../lib/reminders";
 import { supabase } from "../lib/supabase";
 import { MAX_SCREENSHOTS } from "../lib/read-media";
+import { isImportType } from "../modules/file-import/src";
 import { mediaReader } from "../modules/media-reader/src";
 
 // Refetch when the app comes back to the foreground, as a browser tab does on focus.
@@ -22,6 +24,12 @@ AppState.addEventListener("change", (s) => focusManager.setFocused(s === "active
 /** What another app's Share menu sends goes to the incoming screen, which reads it and sends it for analysis. */
 async function receive(p: SharedPayload | null) {
   if (p?.uris?.length) console.log(`TripOS: ${p.uris.length} pictures shared at once`);
+  if (p?.uri && isImportType(p.mimeType)) {
+    // An exported Google Maps list: read it now, while the other app's permission lasts, and show what's in it.
+    const problem = await loadExport(p.uri);
+    router.push({ pathname: "/import", params: problem ? { problem } : {} });
+    return;
+  }
   const text = [p?.subject, p?.text].filter(Boolean).join("\n").trim();
   let file: SharedFile | null = null;
   if (p?.uri && p.mimeType && mediaReader) {
@@ -47,9 +55,10 @@ async function receive(p: SharedPayload | null) {
   router.push("/incoming");
 }
 
-/** Keeps the phone's reminders in step with the saved places. A component of its own because it needs the query client. */
+/** Keeps the phone's reminders in step with the saved places, and carries on an unfinished import. A component of its own because it needs the query client. */
 function ReminderSync() {
   useReminderSync();
+  useImportRunner();
   useEffect(() => {
     const { data } = supabase.auth.onAuthStateChange((event) => { if (event === "SIGNED_OUT") void forgetReminders(); });
     return () => data.subscription.unsubscribe();
