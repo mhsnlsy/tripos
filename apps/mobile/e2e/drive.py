@@ -473,6 +473,10 @@ def simple_main():
     share_video(video); find(text="2 yer bulundu", timeout=120); shot("share-video")
     sent = requests("POST", "/v1/shares")[-1]["body"].get("sharedText", "")
     assert "[On screen in the video]" in sent and "Galata" in sent and "[Said in the video]" in sent and "Güllüoğlu" in sent, f"video text: {sent!r}"
+    back_to_tabs()
+    # The dark theme, as pictures. Here and not in the other part: redrawing the map dark can take the Android 14 emulator down.
+    adb("shell", "cmd", "uimode", "night", "yes"); time.sleep(3); back_to_tabs(); tab("Ana sayfa"); time.sleep(8); shot("dark-map"); tap(desc="Yer ekle"); time.sleep(1); shot("dark-add"); tap(desc="Kapat")
+    adb("shell", "cmd", "uimode", "night", "no")
     print("E2E PASSED: map", flush=True)
 
 def simple_rest():
@@ -500,8 +504,6 @@ def simple_rest():
     tab("Profil"); scroll_to("Hatırlatmalar"); tap(text="Hatırlatmalar"); find(desc="Yakınından geçince"); never("Cuma önerisi", "the Friday suggestion still shows"); shot("reminders")
     back_to_tabs()
     google_import()
-    adb("shell", "cmd", "uimode", "night", "yes"); time.sleep(3); back_to_tabs(); tab("Ana sayfa"); time.sleep(8); shot("dark-map"); tap(desc="Yer ekle"); time.sleep(1); shot("dark-add"); tap(desc="Kapat")
-    adb("shell", "cmd", "uimode", "night", "no")
     print("E2E PASSED: rest", flush=True)
 
 def back_to_tabs(tries=4):
