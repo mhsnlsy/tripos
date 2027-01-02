@@ -19,12 +19,14 @@ export interface ImportItem {
   from: GooglePlace;
   list: number;
   status: ImportStatus;
+  /** Unticked by the person before the import started. */
+  off?: boolean;
   options?: ImportedPlace[];
   /** What the person chose for it, to be saved as it is. */
   pick?: ImportedPlace;
   placeId?: string;
 }
-export interface ImportList { title: string; description: string | null; on: boolean; count: number; collectionId?: string }
+export interface ImportList { title: string; description: string | null; collectionId?: string }
 export interface ImportState {
   /** choose: the lists are shown and nothing is saved yet. run: working, or done when nothing waits. */
   phase: "choose" | "run";
@@ -45,6 +47,9 @@ function read(): ImportState | null {
   if (cache !== undefined) return cache;
   try { cache = JSON.parse(localStorage.getItem(KEY) ?? "null") as ImportState | null; } catch { cache = null; }
   if (cache && !Array.isArray(cache.items)) cache = null;
+  // A choice left open in the first version, which ticked whole lists.
+  const old = cache?.lists as { on?: boolean }[] | undefined;
+  if (cache?.phase === "choose" && old?.some((l) => l.on === false)) cache = { ...cache, items: cache.items.map((i) => (old[i.list]?.on === false ? { ...i, off: true } : i)), lists: cache.lists.map(({ title, description }) => ({ title, description })) };
   return cache ?? null;
 }
 function write(next: ImportState | null) {
@@ -82,21 +87,24 @@ export async function loadExport(uri: string): Promise<string | null> {
   if (!found.lists.length) return found.empty.length ? "Bu dosyadaki listeler boş." : "Bu dosyada Google Haritalar listesi bulunamadı. Google’dan indirdiğin ZIP dosyasını seç.";
   write({
     phase: "choose", id: String(Date.now()), user: null, empty: found.empty, notPlaces: found.notPlaces,
-    lists: found.lists.map((l) => ({ title: l.title, description: l.description, on: true, count: l.places.length })),
+    lists: found.lists.map((l) => ({ title: l.title, description: l.description })),
     items: found.lists.flatMap((l, list) => l.places.map((from) => ({ from, list, status: "wait" as const }))),
   });
   return null;
 }
 
-export function toggleList(index: number) {
+/** Ticks or unticks places before the import starts. */
+export function choosePlaces(items: ImportItem[], on: boolean) {
   const s = read();
-  if (s?.phase === "choose") write({ ...s, lists: s.lists.map((l, i) => (i === index ? { ...l, on: !l.on } : l)) });
+  if (s?.phase !== "choose") return;
+  const these = new Set(items);
+  write({ ...s, items: s.items.map((i) => (these.has(i) && !i.off !== on ? { ...i, off: !on } : i)) });
 }
-/** Starts bringing in the chosen lists. */
+/** Starts bringing in the ticked places. */
 export function startImport(user: string) {
   const s = read();
   if (s?.phase !== "choose") return;
-  write({ ...s, phase: "run", user, items: s.items.filter((i) => s.lists[i.list]!.on) });
+  write({ ...s, phase: "run", user, items: s.items.filter((i) => !i.off) });
   void run();
 }
 export function forgetImport() { setTrouble(null); write(null); }

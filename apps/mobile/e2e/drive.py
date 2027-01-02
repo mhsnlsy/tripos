@@ -260,9 +260,17 @@ def google_import():
     tap(text="takeout-ornek.zip")
     find(text="Hangi listeler gelsin?", timeout=40); find(text="Uzun liste"); find(text="Kyoto 京都"); find(text="“Boş liste” listesi boş, alınmayacak.")
     find(text="Haritada yer olmayan 1 kayıt alınmayacak."); shot("import-lists")
+    # One list opened: clear it, take all again, find one by name and leave it out.
+    tap(desc="Uzun liste listesinden yer seç"); find(text="300 yerden 300 tanesi seçili"); shot("import-pick")
+    tap(desc="Tümünü bırak"); find(text="300 yerden 0 tanesi seçili"); tap(desc="Tümünü seç"); find(text="300 yerden 300 tanesi seçili")
+    type_into("Listede ara", "ornek yer 001"); hide_keyboard(); tap(text="Örnek Yer 001"); find(text="300 yerden 299 tanesi seçili"); shot("import-pick-search")
+    tap(desc="Tamam"); find(text="300 yerden 299 tanesi"); find(desc="305 yeri aktar"); shot("import-lists-part")
+    # The choice survives the app being closed before the import starts.
+    adb("shell", "am", "force-stop", PKG); time.sleep(1); adb("shell", "monkey", "-p", PKG, "-c", "android.intent.category.LAUNCHER", "1"); time.sleep(4)
+    tab("Profil"); scroll_to("Google Haritalar’dan aktar"); tap(text="Google Haritalar’dan aktar"); find(text="300 yerden 299 tanesi")
     before = len(requests("POST", "/v1/places/match"))
     # While it runs the count changes all the time, and the screen can't be read until it stands still: pictures only.
-    tap(desc="306 yeri aktar"); time.sleep(3); shot("import-running")
+    tap(desc="305 yeri aktar"); time.sleep(3); shot("import-running")
     # Closed in the middle: nothing is lost, and it goes on by itself when the app opens.
     adb("shell", "am", "force-stop", PKG); time.sleep(3)
     at = len(requests("POST", "/v1/places/match")) - before
@@ -280,7 +288,7 @@ def google_import():
     find(text="Aktarma bitti", timeout=240); shot("import-done")
     asked = [r["body"]["name"] for r in requests("POST", "/v1/places/match")[before:]]
     print("IMPORT: closed after", at, "look-ups,", len(asked), "in all,", len(set(asked)), "different", flush=True)
-    assert len(asked) <= 307 and "清水寺" in asked, f"places looked up twice or missing: {len(asked)}"
+    assert len(asked) <= 306 and "清水寺" in asked and "Örnek Yer 001" not in asked and "Örnek Yer 002" in asked, f"places looked up twice or missing: {len(asked)}"
     find(text="Doğru yer mi? · 1"); find(text="Moda Cd. 12, Kadıköy"); tap(text="Ihlamurdere Cd. 40, Beşiktaş"); gone(text="Doğru yer mi? · 1")
     scroll_to("Haritada bulunamadı · 2"); shot("import-not-found"); scroll_to(desc="Bilinmeyen Sahaf alma"); tap(desc="Bilinmeyen Sahaf alma"); gone(desc="Bilinmeyen Sahaf alma"); swipe(up=False)
     scroll_to(desc="Bilinmeyen Çay Bahçesi konumsuz kaydet"); tap(desc="Bilinmeyen Çay Bahçesi konumsuz kaydet"); find(desc="Yerlerime git", timeout=40); shot("import-finished")
