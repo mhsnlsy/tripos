@@ -1,4 +1,4 @@
-import { createContext, useEffect, useState, type ComponentProps, type ReactNode } from "react";
+import { createContext, useEffect, useState, type ComponentProps, type ReactNode, type Ref } from "react";
 import {
   ActivityIndicator, Animated, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, Text, TextInput, View,
   useColorScheme, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle,
@@ -113,7 +113,7 @@ export function IconButton({ icon, label, onPress, disabled, bordered, tint }: {
   );
 }
 
-export function TextField({ multiline, style, ...props }: TextInputProps) {
+export function TextField({ multiline, style, ...props }: TextInputProps & { ref?: Ref<TextInput> }) {
   const c = usePalette();
   return (
     <TextInput placeholderTextColor={c.textFaint} {...props} multiline={multiline}
