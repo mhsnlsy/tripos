@@ -231,6 +231,9 @@ function MapView({ current, maps }: { current: SharedMapSummary; maps: SharedMap
   const [openPin, setOpenPin] = useState<string | null>(null);
   const [focus, setFocus] = useState<string | null>(null);
   const strip = useRef<FlatList<MapPin>>(null);
+  // While a sheet is open its keyboard shrinks the window, and the map behind would redraw at every height on the way.
+  // It keeps the height it had instead.
+  const [mapH, setMapH] = useState(0);
   const onViewable = useRef(({ viewableItems }: { viewableItems: ViewToken<MapPin>[] }) => {
     const first = viewableItems.find((v) => v.isViewable)?.item;
     if (first) setFocus(first.id);
@@ -246,6 +249,7 @@ function MapView({ current, maps }: { current: SharedMapSummary; maps: SharedMap
   const cardW = Math.min(width - space.lg * 2 - 28, 360), step = cardW + space.sm;
   const pins = map.places.map((p) => ({ ...p, color: colorOf(map.members.find((m) => m.id === p.addedBy)), hollow: !!p.visitedAt }));
   const pin = map.places.find((p) => p.id === openPin);
+  const covered = !!sheet || !!pin;
   const select = (id: string) => { setFocus(id); const i = map.places.findIndex((p) => p.id === id); if (i >= 0) strip.current?.scrollToOffset({ offset: i * step, animated: true }); };
   return (
     <Screen pad={false} scroll={false}>
@@ -263,7 +267,7 @@ function MapView({ current, maps }: { current: SharedMapSummary; maps: SharedMap
           <Button label={map.invite ? "Davet bekliyor, linki yeniden gönder" : "Arkadaşını haritaya çağır"} icon="user-plus" variant={map.places.length ? "secondary" : "primary"} block onPress={() => setSheet("invite")} />
         </View>
       )}
-      <View style={{ flex: 1 }}>
+      <View style={covered && mapH ? { height: mapH } : { flex: 1 }} onLayout={(e) => { if (!covered) setMapH(e.nativeEvent.layout.height); }}>
         {map.places.length ? (
           <PlaceMap places={pins} focus={focus} onSelect={select} popups={false} height="100%" style={{ borderRadius: 0, borderWidth: 0, borderTopWidth: 1 }} />
         ) : (
