@@ -120,7 +120,7 @@ export function PlaceMap({ places, numbered, focus, onSelect, height = 300, styl
     <View style={[{ height, borderRadius: radius.lg, overflow: "hidden", borderWidth: 1, borderColor: c.border, backgroundColor: c.surfaceMuted }, style]}
       accessibilityLabel={`${located.length} yerli harita`}>
       <View style={{ flex: 1 }} pointerEvents={preview ? "none" : "auto"}>
-      <WebView ref={web} source={source} originWhitelist={["https://*"]} onMessage={onMessage} javaScriptEnabled domStorageEnabled
+      <WebView ref={web} androidLayerType="hardware" source={source} originWhitelist={["https://*"]} onMessage={onMessage} javaScriptEnabled domStorageEnabled
         setSupportMultipleWindows={false} overScrollMode="never" nestedScrollEnabled
         onShouldStartLoadWithRequest={(r) => {
           // The map page itself loads; any link in it (map credits) opens in the browser instead.
