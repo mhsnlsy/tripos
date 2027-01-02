@@ -6,7 +6,7 @@ import { PlaceSearch } from "../components/place-search";
 import { Button, Card, CategoryIcon, EmptyState, LoadingState, Notice, Option, Screen, SectionHead, Sheet, T, usePalette } from "../components/ui";
 import type { ImportedPlace } from "../lib/api";
 import { fileImport } from "../modules/file-import/src";
-import { answer, canImport, forgetImport, importCounts, loadExport, startImport, toggleList, useImport, useImportTrouble, withoutPosition, type ImportItem, type ImportState } from "../lib/google-import";
+import { answer, canImport, choosePlaces, forgetImport, importCounts, loadExport, startImport, useImport, useImportTrouble, withoutPosition, type ImportItem, type ImportState } from "../lib/google-import";
 import { useSession } from "../lib/supabase";
 
 const TAKEOUT = "https://takeout.google.com/";
@@ -51,16 +51,30 @@ function Choose({ problem }: { problem: string | null }) {
 }
 
 function Lists({ s, user }: { s: ImportState; user: string }) {
-  const n = s.lists.reduce((a, l) => a + (l.on ? l.count : 0), 0);
+  const n = s.items.filter((i) => !i.off).length;
   return (
     <>
-      <T tone="muted">Her liste aynı adla bir koleksiyon olur.</T>
+      <T tone="muted">Her liste aynı adla bir koleksiyon olur. Yerleri tek tek seçmek için “Seç”e dokun.</T>
+      {/* A list picked by hand opens when tapped, so a stray tap can't clear the choice. */}
       <View style={{ gap: 8 }}>
-        {s.lists.map((l, i) => <Option key={`${i}-${l.title}`} title={l.title} detail={`${l.count} yer`} selected={l.on} onPress={() => toggleList(i)} />)}
+        {s.lists.map((l, index) => {
+          const all = s.items.filter((i) => i.list === index);
+          const on = all.filter((i) => !i.off).length;
+          const open = () => router.push({ pathname: "/import-list", params: { list: String(index) } });
+          const part = on > 0 && on < all.length;
+          return (
+            <View key={`${index}-${l.title}`} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <View style={{ flex: 1 }}>
+                <Option title={l.title} detail={part ? `${all.length} yerden ${on} tanesi` : `${all.length} yer`} selected={on > 0} onPress={part ? open : () => choosePlaces(all, !on)} />
+              </View>
+              <Button label="Seç" accessibilityLabel={`${l.title} listesinden yer seç`} size="sm" variant="secondary" onPress={open} />
+            </View>
+          );
+        })}
       </View>
       {!!s.empty.length && <T size="label" tone="muted">{s.empty.length === 1 ? `“${s.empty[0]}” listesi boş, alınmayacak.` : `${s.empty.length} boş liste alınmayacak.`}</T>}
       {s.notPlaces > 0 && <T size="label" tone="muted">{`Haritada yer olmayan ${s.notPlaces} kayıt alınmayacak.`}</T>}
-      <Button label={n ? `${n} yeri aktar` : "Liste seç"} size="lg" block disabled={!n} onPress={() => startImport(user)} />
+      <Button label={n ? `${n} yeri aktar` : "Yer seç"} size="lg" block disabled={!n} onPress={() => startImport(user)} />
       <Button label="Başka dosya seç" variant="ghost" block onPress={forgetImport} />
     </>
   );

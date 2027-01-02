@@ -8,6 +8,6 @@ export function ImportRow() {
   if (!canImport) return null;
   const n = s?.phase === "run" ? importCounts(s) : null;
   const left = n ? n.check + n.none : 0;
-  const detail = n ? (n.wait ? `Aktarılıyor · ${n.total - n.wait}/${n.total}` : left ? `${left} yer seni bekliyor` : "Bitti") : "Kayıtlı yerlerini listeleriyle getir";
+  const detail = n ? (n.wait ? `Aktarılıyor · ${n.total - n.wait}/${n.total}` : left ? `${left} yer seni bekliyor` : "Bitti") : s ? "Seçimin bekliyor" : "Kayıtlı yerlerini listeleriyle getir";
   return <List><Row title="Google Haritalar’dan aktar" detail={detail} last leading={<IconTile icon="download" />} onPress={() => router.push("/import")} /></List>;
 }
