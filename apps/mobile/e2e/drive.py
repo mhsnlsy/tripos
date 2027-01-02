@@ -421,7 +421,7 @@ def simple_main():
     tap(desc="Yer ekle"); scroll_to("Yerlerimden seç"); tap(text="Yerlerimden seç"); find(desc="Yerlerimde ara"); tap(text="Karaköy Güllüoğlu"); shot("pick-mine"); tap(desc="1 yeri haritaya ekle")
     find(text="4 yer", contains=True, timeout=40)
     # By name.
-    tap(desc="Yer ekle"); tap(text="Adıyla ara"); type_into("Yer ara", "Galata"); hide_keyboard(); tap(desc="Ara"); tap(text="Galata Tower", last=True); time.sleep(2)
+    tap(desc="Yer ekle"); shot("add-again"); tap(text="Adıyla ara"); time.sleep(1); shot("search"); type_into("Yer ara", "Galata"); hide_keyboard(); tap(desc="Ara"); tap(text="Galata Tower", last=True); time.sleep(2)
     assert len(ayse("GET", f"/v1/maps/{map_id}")[1]["places"]) == 4, "the same place went on the map twice"
 
     # The people sheet: a new name, then Ayşe is taken off and can't come back with the old link.
