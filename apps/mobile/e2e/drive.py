@@ -421,7 +421,7 @@ def simple_main():
     tap(desc="Yer ekle"); scroll_to("Yerlerimden seç"); tap(text="Yerlerimden seç"); find(desc="Yerlerimde ara"); tap(text="Karaköy Güllüoğlu"); shot("pick-mine"); tap(desc="1 yeri haritaya ekle")
     find(text="4 yer", contains=True, timeout=40)
     # By name.
-    tap(desc="Yer ekle"); tap(text="Adıyla ara"); type_into("Yer ara", "Galata"); hide_keyboard(); tap(desc="Ara"); tap(text="Galata Tower", last=True); time.sleep(2)
+    tap(desc="Yer ekle"); shot("add-again"); tap(text="Adıyla ara"); time.sleep(1); shot("search"); type_into("Yer ara", "Galata"); hide_keyboard(); tap(desc="Ara"); tap(text="Galata Tower", last=True); time.sleep(2)
     assert len(ayse("GET", f"/v1/maps/{map_id}")[1]["places"]) == 4, "the same place went on the map twice"
 
     # The people sheet: a new name, then Ayşe is taken off and can't come back with the old link.
@@ -429,8 +429,11 @@ def simple_main():
     tap(desc="Ayşe haritadan çıkar"); find(text="Ayşe çıkarılsın mı?"); shot("remove-person"); tap(desc="Çıkar"); find(desc="Arkadaşını haritaya çağır", timeout=40)
     assert ayse("GET", f"/v1/maps/{map_id}")[0] == 404 and ayse("POST", "/v1/maps/join", {"token": token, "name": "Ayşe"})[0] == 404, "a removed person can still get in"
     # Her place stays, one card along in the strip.
-    x, y = center(find(text="Karaköy Güllüoğlu")); adb("shell", "input", "swipe", str(x + 200), str(y), str(max(20, x - 500)), str(y), "300"); time.sleep(1.5)
-    find(text="Ayrılan kişi ekledi", contains=True, timeout=40)
+    for _ in range(4):
+        w = int(re.search(r"(\d+)x\d+", adb("shell", "wm", "size")).group(1)); _, y = center(find(text="Karaköy Güllüoğlu"))
+        adb("shell", "input", "swipe", str(int(w * 0.8)), str(y), str(int(w * 0.12)), str(y), "350"); time.sleep(2)
+        if next(nodes(dump(), text="Ayrılan kişi ekledi", contains=True), None) is not None: break
+    find(text="Ayrılan kişi ekledi", contains=True); shot("removed")
     # A cancelled invite stops working.
     tap(desc="Arkadaşını haritaya çağır"); link = find(text="/m/e2eInvite", contains=True).get("text"); tap(desc="Daveti iptal et"); find(text="Davet iptal edildi", contains=True); shot("invite-cancelled")
     assert ayse("POST", "/v1/maps/join", {"token": link.rsplit("/", 1)[1], "name": "Ayşe"})[0] == 404, "a cancelled invite still works"
