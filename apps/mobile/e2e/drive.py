@@ -430,7 +430,8 @@ def simple_main():
     assert ayse("GET", f"/v1/maps/{map_id}")[0] == 404 and ayse("POST", "/v1/maps/join", {"token": token, "name": "Ayşe"})[0] == 404, "a removed person can still get in"
     # Her place stays, one card along in the strip.
     for _ in range(4):
-        x, y = center(find(text="Karaköy Güllüoğlu")); adb("shell", "input", "swipe", str(x + 200), str(y), str(max(40, x - 450)), str(y), "350"); time.sleep(2)
+        w = int(re.search(r"(\d+)x\d+", adb("shell", "wm", "size")).group(1)); _, y = center(find(text="Karaköy Güllüoğlu"))
+        adb("shell", "input", "swipe", str(int(w * 0.8)), str(y), str(int(w * 0.12)), str(y), "350"); time.sleep(2)
         if next(nodes(dump(), text="Ayrılan kişi ekledi", contains=True), None) is not None: break
     find(text="Ayrılan kişi ekledi", contains=True); shot("removed")
     # A cancelled invite stops working.
