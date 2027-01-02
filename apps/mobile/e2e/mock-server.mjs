@@ -1,4 +1,4 @@
-/* global process, Buffer, URL, console */
+/* global process, Buffer, URL, console, setTimeout */
 // A stand-in for Supabase Auth and the TripOS API, for the Android end-to-end test on CI.
 // Keeps everything in memory and logs each request as one JSON line to the file given as argv[2].
 import { createServer } from "node:http";
