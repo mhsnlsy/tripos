@@ -429,8 +429,10 @@ def simple_main():
     tap(desc="Ayşe haritadan çıkar"); find(text="Ayşe çıkarılsın mı?"); shot("remove-person"); tap(desc="Çıkar"); find(desc="Arkadaşını haritaya çağır", timeout=40)
     assert ayse("GET", f"/v1/maps/{map_id}")[0] == 404 and ayse("POST", "/v1/maps/join", {"token": token, "name": "Ayşe"})[0] == 404, "a removed person can still get in"
     # Her place stays, one card along in the strip.
-    x, y = center(find(text="Karaköy Güllüoğlu")); adb("shell", "input", "swipe", str(x + 200), str(y), str(max(20, x - 500)), str(y), "300"); time.sleep(1.5)
-    find(text="Ayrılan kişi ekledi", contains=True, timeout=40)
+    for _ in range(4):
+        x, y = center(find(text="Karaköy Güllüoğlu")); adb("shell", "input", "swipe", str(x + 200), str(y), str(max(40, x - 450)), str(y), "350"); time.sleep(2)
+        if next(nodes(dump(), text="Ayrılan kişi ekledi", contains=True), None) is not None: break
+    find(text="Ayrılan kişi ekledi", contains=True); shot("removed")
     # A cancelled invite stops working.
     tap(desc="Arkadaşını haritaya çağır"); link = find(text="/m/e2eInvite", contains=True).get("text"); tap(desc="Daveti iptal et"); find(text="Davet iptal edildi", contains=True); shot("invite-cancelled")
     assert ayse("POST", "/v1/maps/join", {"token": link.rsplit("/", 1)[1], "name": "Ayşe"})[0] == 404, "a cancelled invite still works"
