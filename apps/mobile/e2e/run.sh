@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Runs inside the Android emulator job. $1: production x86_64 APK, $2: e2e x86_64 APK (talks to the mock server).
+# Runs inside the Android emulator job. $1: production x86_64 APK, $2: e2e x86_64 APK (talks to the mock server),
+# $4: the part of drive.py to run.
 set -euo pipefail
 PROD_APK=$1; E2E_APK=$2; OUT=${3:-e2e-screens}
 mkdir -p "$OUT"
@@ -51,6 +52,7 @@ adb exec-out screencap -p > "$OUT/00-production-build.png"
 
 # 2. The full flow against the mock server.
 adb uninstall app.tripos.mobile >/dev/null
+pkill -f e2e/mock-server.mjs || true; rm -f /tmp/mock.log  # a part that ran before this one
 node apps/mobile/e2e/mock-server.mjs /tmp/mock.log > /tmp/mock.out 2>&1 &
 for i in $(seq 1 20); do curl -sf http://127.0.0.1:8787/__ping > /dev/null && break; sleep 0.5; done
 curl -sf http://127.0.0.1:8787/__ping || { echo "mock server did not start"; cat /tmp/mock.out; exit 1; }
@@ -117,7 +119,7 @@ status=0
 # What the emulator itself was using, for when it dies under the test.
 ( while sleep 5; do echo "$(date -u +%T) $(free -m | awk '/Mem/{print "free " $7 " MB"}') disk $(df -m --output=avail / | tail -1 | tr -d ' ') MB$(ps -eo rss,nlwp,comm --sort=-rss | awk '/qemu/{printf " emulator %d MB %d threads", $1/1024, $2}')"; done ) > /tmp/host.log 2>&1 < /dev/null &
 HOST=$!
-python3 apps/mobile/e2e/drive.py "$OUT" /tmp/mock.log "$VIDEO_URI" "$SHOT_URIS" "$LIST_URI" || status=$?
+python3 apps/mobile/e2e/drive.py "$OUT" /tmp/mock.log "$VIDEO_URI" "$SHOT_URIS" "$LIST_URI" "${4:-}" || status=$?
 # An emulator that died mid-run leaves adb waiting for it for ever, so what follows gives up instead.
 timeout 20 adb shell true || { echo "the emulator is gone: this run says nothing about the app after its last step"; tail -14 /tmp/host.log; }
 kill $HOST 2>/dev/null || true
