@@ -291,10 +291,10 @@ def google_import():
     assert sum(p["providerPlaceId"].startswith("import/") for p in saved) == len({p["providerPlaceId"] for p in saved if p["providerPlaceId"].startswith("import/")}), "a place was saved twice"
     assert not any(p["name"] == "Bilinmeyen Sahaf" for p in saved), "a place left out was saved"
     titles = [r["body"]["title"] for r in requests("POST", "/v1/collections")]
-    assert sorted(t for t in titles if t != "Saved") == ["Gitmek istediklerim", "Kyoto 京都", "Uzun liste"], f"collections: {titles}"
+    assert sorted(t for t in titles if t != "Saved") == ["Gezilecekler", "Kyoto 京都", "Uzun liste"], f"collections: {titles}"
     notes = [r["body"].get("note") for r in requests("PATCH", None)]
     assert "sabah erken git" in notes and "fıstıklı, az şerbetli" in notes and 'gün batımında, "üst kat"' in notes, f"notes: {notes}"
-    tap(desc="Yerlerime git"); tap(text="Koleksiyon"); scroll_to("Kyoto 京都"); shot("import-collections"); scroll_to("Gitmek istediklerim"); tap(text="Gitmek istediklerim")
+    tap(desc="Yerlerime git"); tap(text="Koleksiyon"); scroll_to("Kyoto 京都"); shot("import-collections"); scroll_to("Gezilecekler"); tap(text="Gezilecekler")
     time.sleep(2); shot("import-collection"); scroll_to("Bilinmeyen Çay Bahçesi"); tap(text="Bilinmeyen Çay Bahçesi"); find(desc="Yol tarifi"); shot("import-place-no-position")
     back_to_tabs()
     # The same list again, this time from the Share menu: everything is already there.

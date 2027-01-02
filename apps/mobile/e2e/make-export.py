@@ -14,7 +14,7 @@ def sheet(rows, head=HEAD, intro=None):
 
 KYOTO = "0x600108d385dcfb07"
 files = {
-    "Takeout/Kaydedilenler/Gitmek istediklerim.csv": sheet([
+    "Takeout/Kaydedilenler/Gezilecekler.csv": sheet([
         ["Karaköy Güllüoğlu - Nadir Güllü", "fıstıklı, az şerbetli", link("Karaköy Güllüoğlu", 1), "", ""],
         ["Şubeli Köfteci", "", link("Şubeli Köfteci", 2), "", ""],
         ["Bilinmeyen Çay Bahçesi", "gün batımında, \"üst kat\"", link("Bilinmeyen Çay Bahçesi", 3), "", ""],
@@ -31,4 +31,4 @@ files = {
 }
 with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED) as z:
     for name, text in files.items(): z.writestr(name, text)
-open(sys.argv[2], "w", encoding="utf-8").write(files["Takeout/Kaydedilenler/Gitmek istediklerim.csv"])
+open(sys.argv[2], "w", encoding="utf-8").write(files["Takeout/Kaydedilenler/Gezilecekler.csv"])

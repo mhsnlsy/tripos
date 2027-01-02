@@ -100,14 +100,14 @@ done
 echo "test screenshots: $SHOT_URIS"
 
 # 5. A made-up Google Takeout ZIP in Downloads, for the file picker, and one of its lists for the Share menu.
-python3 apps/mobile/e2e/make-export.py /tmp/takeout-ornek.zip /tmp/gitmek.csv
+python3 apps/mobile/e2e/make-export.py /tmp/takeout-ornek.zip /tmp/Gezilecekler.csv
 adb push /tmp/takeout-ornek.zip /sdcard/Download/takeout-ornek.zip > /dev/null
-adb push /tmp/gitmek.csv /sdcard/Download/gitmek.csv > /dev/null
+adb push /tmp/Gezilecekler.csv /sdcard/Download/Gezilecekler.csv > /dev/null
 adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/takeout-ornek.zip > /dev/null
-adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/gitmek.csv > /dev/null
+adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/Gezilecekler.csv > /dev/null
 LIST_URI=""
 for t in $(seq 1 20); do
-  ID=$(adb shell content query --uri content://media/external/file --projection _id --where "_display_name=\'gitmek.csv\'" | grep -o '_id=[0-9]*' | head -1 | cut -d= -f2)
+  ID=$(adb shell content query --uri content://media/external/file --projection _id --where "_display_name=\'Gezilecekler.csv\'" | grep -o '_id=[0-9]*' | head -1 | cut -d= -f2)
   [ -n "$ID" ] && { LIST_URI="content://media/external/file/$ID"; break; }
   sleep 1
 done
