@@ -119,7 +119,8 @@ status=0
 HOST=$!
 python3 apps/mobile/e2e/drive.py "$OUT" /tmp/mock.log "$VIDEO_URI" "$SHOT_URIS" "$LIST_URI" || status=$?
 # An emulator that died mid-run leaves adb waiting for it for ever, so what follows gives up instead.
-timeout 20 adb shell true || { echo "the emulator is gone: this run says nothing about the app after its last step"; tail -14 /tmp/host.log; sudo dmesg 2>/dev/null | grep -iE "oom|killed|segfault|trap|qemu" | tail; }
+timeout 20 adb shell true || { echo "the emulator is gone: this run says nothing about the app after its last step"; tail -14 /tmp/host.log; sudo dmesg 2>/dev/null | tail -12; cat /proc/sys/kernel/core_pattern
+  sudo coredumpctl info --no-pager 2>/dev/null | head -70; ls -lh /tmp/android-*/emu-crash* /tmp/android-*/*.dmp 2>/dev/null | head; find / -name "*.dmp" -newer /tmp/mock.out 2>/dev/null | head; }
 kill $HOST 2>/dev/null || true
 cp /tmp/mock.log "$OUT/mock-requests.log" || true
 timeout 30 adb logcat -d | grep -E "ReactNativeJS|AndroidRuntime|ShareIntent|MediaReader|NetworkSecurity|cleartext|ActivityManager.*(tripos|ANR|crash)" \
