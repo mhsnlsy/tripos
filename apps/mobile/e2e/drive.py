@@ -9,7 +9,9 @@ from pathlib import Path
 OUT = Path(sys.argv[1]); OUT.mkdir(parents=True, exist_ok=True)
 LOG = Path(sys.argv[2])
 PKG = "app.tripos.mobile"
-step_no = 0
+# "map": the shared map with three accounts. "rest": what the app could do before it. Each has an emulator of its own.
+PART = sys.argv[6] if len(sys.argv) > 6 else ""
+step_no = 50 if PART == "rest" else 0
 # The app opens on the shared map (lib/features.ts). The old Home and its features keep their tests for when it is turned off.
 SIMPLE = "simpleHome: boolean = true" in (Path(__file__).parent.parent / "lib" / "features.ts").read_text()
 HOME = "Ortak harita" if SIMPLE else "Ana sayfa"
@@ -471,7 +473,17 @@ def simple_main():
     share_video(video); find(text="2 yer bulundu", timeout=120); shot("share-video")
     sent = requests("POST", "/v1/shares")[-1]["body"].get("sharedText", "")
     assert "[On screen in the video]" in sent and "Galata" in sent and "[Said in the video]" in sent and "Güllüoğlu" in sent, f"video text: {sent!r}"
-    back_to_tabs()
+    print("E2E PASSED: map", flush=True)
+
+def simple_rest():
+    """Around the shared map: screenshots from the gallery, collections and their links, nearby, reminders and the Google import."""
+    ali = Person("e2e@tripos.test"); made = ali("POST", "/v1/maps", {"title": "Bizim harita", "name": "Ali"})[1]["id"]
+    saved = [ali.save(n) for n in ("Galata Tower", "Namlı Gurme", "Karaköy Güllüoğlu")]
+    assert ali("POST", f"/v1/maps/{made}/places", {"placeIds": saved[:2]})[1] == {"added": 2}
+    adb("shell", "am", "start", "-n", f"{PKG}/.MainActivity")
+    find(text="Attığınız yerler tek haritada.", timeout=90); time.sleep(2); scroll_to(desc="Giriş yap"); tap(desc="Giriş yap"); find(text="TripOS’a giriş yap")
+    sign_in("e2e@tripos.test"); find(desc="Çıkış yap", timeout=40); tab("Ana sayfa"); find(text="Bizim harita", timeout=40)
+
     shots = [u for u in (sys.argv[4] if len(sys.argv) > 4 else "").split(",") if u]
     assert shots, "no test screenshots"
     share_screenshots(shots); find(text="2 yer bulundu", timeout=120); shot("screenshots-places"); back_to_tabs()
@@ -490,7 +502,7 @@ def simple_main():
     google_import()
     adb("shell", "cmd", "uimode", "night", "yes"); time.sleep(3); back_to_tabs(); tab("Ana sayfa"); time.sleep(8); shot("dark-map"); tap(desc="Yer ekle"); time.sleep(1); shot("dark-add"); tap(desc="Kapat")
     adb("shell", "cmd", "uimode", "night", "no")
-    print("E2E PASSED", flush=True)
+    print("E2E PASSED: rest", flush=True)
 
 def back_to_tabs(tries=4):
     """Goes back until the tab bar shows; a shared link can open above another stacked page."""
@@ -668,7 +680,10 @@ def main():
     print("E2E PASSED", flush=True)
 
 try:
-    (simple_main if SIMPLE else main)()
+    if not SIMPLE: main()
+    else:
+        if PART != "rest": simple_main()
+        if PART != "map": simple_rest()
 except Exception as e:
     print("E2E FAILED:", e, flush=True)
     try:
